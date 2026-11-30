@@ -254,18 +254,18 @@ export class AuthViewModel extends BaseViewModel {
 
   /**
    * @param {boolean} [rememberMe=true]
-   * @returns {Promise<import('../../backend/user/authentication.js').AuthOutcome>}
+   * @returns {Promise<import('../../backend/auth/authShared.js').AuthOutcome>}
    */
   login = (rememberMe = true) => this.repository.login(rememberMe);
 
   /**
-   * @returns {Promise<import('../../backend/user/authentication.js').AuthOutcome>}
+   * @returns {Promise<import('../../backend/auth/authShared.js').AuthOutcome>}
    */
   consumeRedirectLogin = () => this.repository.consumeRedirectLogin();
 
   /**
    * @param {string} username
-   * @returns {Promise<import('../../backend/user/authentication.js').AuthOutcome>}
+   * @returns {Promise<import('../../backend/auth/authShared.js').AuthOutcome>}
    */
   validateUsername = (username) => this.repository.validateUsername(username);
 
@@ -286,7 +286,7 @@ export class AuthViewModel extends BaseViewModel {
   isSignedIn = () => this.repository.isSignedIn();
 
   /**
-   * @returns {import('../../backend/user/authentication.js').PlatformAuthModule}
+   * @returns {import('../../backend/auth/authShared.js').PlatformAuthModule}
    */
   getPlatformCapabilities = () => this.repository.getPlatformCapabilities();
 }

@@ -1,4 +1,4 @@
-import { authBackend as defaultAuthBackend, createAuthOutcome } from '../../backend/user/authentication.js';
+import { authBackend as defaultAuthBackend, createAuthOutcome } from '../../backend/auth/index.js';
 import { userRepository as defaultUserRepository } from '../user/UserRepository.js';
 
 /**
@@ -23,7 +23,7 @@ export class AuthRepository {
   /** @type {import('../user/UserRepository.js').UserRepository} */
   userRepository;
 
-  /** @type {Promise<import('../../backend/user/authentication.js').AuthOutcome>|null} */
+  /** @type {Promise<import('../../backend/auth/authShared.js').AuthOutcome>|null} */
   _redirectResultPromise;
 
   /**
@@ -58,7 +58,7 @@ export class AuthRepository {
   }
 
   /**
-   * @returns {import('../../backend/user/authentication.js').PlatformAuthModule}
+   * @returns {import('../../backend/auth/authShared.js').PlatformAuthModule}
    */
   getPlatformCapabilities() {
     return this.authBackend.getPlatformAuthModule();
@@ -140,7 +140,7 @@ export class AuthRepository {
 
   /**
    * @param {import('firebase/auth').User} user
-   * @returns {Promise<import('../../backend/user/authentication.js').AuthOutcome>}
+   * @returns {Promise<import('../../backend/auth/authShared.js').AuthOutcome>}
    */
   async _resolveAuthenticatedOutcome(user) {
     const userProfile = await this.userRepository.saveUser(user, null);
@@ -152,7 +152,7 @@ export class AuthRepository {
   /**
    * Esegue il login con Google e sincronizza il profilo utente nel Repository.
    * @param {boolean} [rememberMe=true]
-   * @returns {Promise<import('../../backend/user/authentication.js').AuthOutcome>}
+   * @returns {Promise<import('../../backend/auth/authShared.js').AuthOutcome>}
    */
   async login(rememberMe = true) {
     const authOutcome = await this.authBackend.signInWithGoogle(rememberMe);
@@ -173,7 +173,7 @@ export class AuthRepository {
 
   /**
    * Risolve eventuali callback di redirect Google (direct OAuth o Firebase) una volta per caricamento.
-   * @returns {Promise<import('../../backend/user/authentication.js').AuthOutcome>}
+   * @returns {Promise<import('../../backend/auth/authShared.js').AuthOutcome>}
    */
   consumeRedirectLogin() {
     if (!this._redirectResultPromise) {
@@ -200,7 +200,7 @@ export class AuthRepository {
    * Valida e assegna uno username univoco all'utente autenticato.
    * @param {string} username
    * @param {import('firebase/auth').User|null} [user=null]
-   * @returns {Promise<import('../../backend/user/authentication.js').AuthOutcome>}
+   * @returns {Promise<import('../../backend/auth/authShared.js').AuthOutcome>}
    */
   async validateUsername(username, user = null) {
     const targetUser = user ?? this.getCurrentAuthUser();

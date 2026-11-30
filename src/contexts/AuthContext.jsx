@@ -14,15 +14,15 @@ import { subscribeNetworkStatus } from "../utils/networkStatus.js";
  * @property {import('../models/User.js').User|null} userProfile
  * @property {string|null} avatarDataUrl
  * @property {boolean} loading
- * @property {(rememberMe?: boolean) => Promise<import('../backend/user/authentication.js').AuthOutcome>} login
+ * @property {(rememberMe?: boolean) => Promise<import('../backend/auth/authShared.js').AuthOutcome>} login
  * @property {() => Promise<void>} logout
  * @property {(user?: import('firebase/auth').User|null) => Promise<void>} deleteUserProfile
  * @property {(updates: Object) => Promise<import('../models/User.js').User>} updateUserProfile
  * @property {(profile: import('../models/User.js').User|null) => void} refreshUserProfile
- * @property {() => Promise<import('../backend/user/authentication.js').AuthOutcome>} consumeRedirectLogin
- * @property {(username: string) => Promise<import('../backend/user/authentication.js').AuthOutcome>} validateUsername
+ * @property {() => Promise<import('../backend/auth/authShared.js').AuthOutcome>} consumeRedirectLogin
+ * @property {(username: string) => Promise<import('../backend/auth/authShared.js').AuthOutcome>} validateUsername
  * @property {() => boolean} isSignedIn
- * @property {() => import('../backend/user/authentication.js').PlatformAuthModule} getPlatformCapabilities
+ * @property {() => import('../backend/auth/authShared.js').PlatformAuthModule} getPlatformCapabilities
  */
 
 /** @type {import('react').Context<AuthContextValue|null>} */

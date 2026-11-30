@@ -10,7 +10,7 @@ import { AuthProvider } from "./contexts/AuthContext.jsx";
 import { LanguageProvider } from "./contexts/LanguageContext.jsx";
 import { DeviceProvider } from "./contexts/DeviceContext.jsx";
 import { NetworkProvider } from "./contexts/NetworkContext.jsx";
-import { prepareOAuthCallbackRoute } from "./backend/user/authentication.js";
+import { prepareOAuthCallbackRoute } from "./backend/auth/index.js";
 
 prepareOAuthCallbackRoute();
 
