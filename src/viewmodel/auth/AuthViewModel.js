@@ -40,6 +40,8 @@ export class AuthViewModel extends BaseViewModel {
     this.repository = repository;
     this._active = false;
     this._sessionId = 0;
+    /** @type {ReturnType<typeof setTimeout>|null} */
+    this._avatarCacheTimer = null;
   }
 
   /**
@@ -90,6 +92,9 @@ export class AuthViewModel extends BaseViewModel {
       try {
         if (!activeUid) {
           await this.repository.clearSessionUser();
+          if (isCurrentSession(currentSessionId, activeUid)) {
+            this.setState({ loading: false });
+          }
           return;
         }
         const cachedProfile = await this.repository.getSessionUser(activeUid);
@@ -102,18 +107,14 @@ export class AuthViewModel extends BaseViewModel {
           ? await this.repository.getCachedSessionAvatar(activeUid, photoURL)
           : null;
         if (isCurrentSession(currentSessionId, activeUid)) {
-          this.setState({ userProfile: domainUser, avatarDataUrl: cachedAvatar });
+          this.setState({ userProfile: domainUser, avatarDataUrl: cachedAvatar, loading: false });
           if (photoURL && !cachedAvatar) {
-            void this._cacheSessionAvatar(activeUid, photoURL, currentSessionId);
+            this._scheduleAvatarCache(activeUid, photoURL, currentSessionId);
           }
         }
       } catch {
         if (isCurrentSession(currentSessionId, activeUid)) {
-          this.setState({ userProfile: null, avatarDataUrl: null });
-        }
-      } finally {
-        if (isCurrentSession(currentSessionId, activeUid)) {
-          this.setState({ loading: false });
+          this.setState({ userProfile: null, avatarDataUrl: null, loading: false });
         }
       }
     };
@@ -128,9 +129,33 @@ export class AuthViewModel extends BaseViewModel {
       this._active = false;
       this._sessionId += 1;
       clearTimeout(fallbackTimer);
+      this._clearAvatarCacheTimer();
       unsubscribe();
     };
   };
+
+  /** @private */
+  _clearAvatarCacheTimer() {
+    if (this._avatarCacheTimer !== null) {
+      clearTimeout(this._avatarCacheTimer);
+      this._avatarCacheTimer = null;
+    }
+  }
+
+  /**
+   * Differisce il download/encoding base64 dell'avatar dopo il primo paint per evitare picchi di memoria su mobile/iOS.
+   * @private
+   * @param {string} uid
+   * @param {string} photoURL
+   * @param {number} sessionId
+   */
+  _scheduleAvatarCache(uid, photoURL, sessionId) {
+    this._clearAvatarCacheTimer();
+    this._avatarCacheTimer = setTimeout(() => {
+      this._avatarCacheTimer = null;
+      void this._cacheSessionAvatar(uid, photoURL, sessionId);
+    }, 1500);
+  }
 
   /**
    * Salva in background la Data URL dell'avatar in IndexedDB per la sessione corrente.

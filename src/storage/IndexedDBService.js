@@ -169,11 +169,15 @@ export class IndexedDBService {
 
       request.onsuccess = () => {
         this._db = request.result;
-        this._db.onversionchange = () => {
-          this._db?.close();
+        const resetConnection = () => {
           this._db = null;
           this._openPromise = null;
         };
+        this._db.onversionchange = () => {
+          this._db?.close();
+          resetConnection();
+        };
+        this._db.onclose = resetConnection;
         resolve(this._db);
       };
 

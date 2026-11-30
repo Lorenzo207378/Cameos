@@ -6,7 +6,7 @@ import {
     indexedDBLocalPersistence,
     browserSessionPersistence
 } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore, memoryLocalCache } from "firebase/firestore";
 
 const firebaseConfig = {
     apiKey: import.meta.env?.VITE_FIREBASE_API_KEY,
@@ -18,21 +18,51 @@ const firebaseConfig = {
     measurementId: import.meta.env?.VITE_FIREBASE_MEASUREMENT_ID
 };
 
+function isIOSWebKit() {
+    if (typeof navigator === "undefined") return false;
+    const ua = navigator.userAgent || "";
+    return /iPad|iPhone|iPod/i.test(ua)
+        || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
 // 1. Inizializza Firebase
 const app = firebaseConfig.apiKey ? initializeApp(firebaseConfig) : null;
+const iosWebKit = isIOSWebKit();
 
-// 2. Inizializza ed esporta Authentication (con popupRedirectResolver per mobile/iOS) e Firestore
+// 2. Inizializza ed esporta Authentication e Firestore.
+// Su iOS WebKit evita indexedDBLocalPersistence/iframe preemptivo (direct OAuth) e forza long-polling su Firestore.
 export const auth = app
     ? (typeof window !== "undefined"
-        ? initializeAuth(app, {
-            persistence: [
-                browserLocalPersistence,
-                indexedDBLocalPersistence,
-                browserSessionPersistence
-            ],
-            popupRedirectResolver: browserPopupRedirectResolver
-        })
+        ? initializeAuth(app, iosWebKit
+            ? {
+                persistence: [
+                    browserLocalPersistence,
+                    browserSessionPersistence
+                ]
+            }
+            : {
+                persistence: [
+                    browserLocalPersistence,
+                    indexedDBLocalPersistence,
+                    browserSessionPersistence
+                ],
+                popupRedirectResolver: browserPopupRedirectResolver
+            })
         : initializeAuth(app))
     : null;
-export const db = app ? getFirestore(app) : null;
+
+function createFirestore(firebaseApp) {
+    if (!firebaseApp) return null;
+    if (!iosWebKit) return getFirestore(firebaseApp);
+    try {
+        return initializeFirestore(firebaseApp, {
+            experimentalForceLongPolling: true,
+            localCache: memoryLocalCache()
+        });
+    } catch {
+        return getFirestore(firebaseApp);
+    }
+}
+
+export const db = createFirestore(app);
 export default app;
