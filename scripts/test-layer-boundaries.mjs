@@ -24,7 +24,13 @@ test('non-social layers preserve dependency boundaries and views do not fetch di
   if(scope!=='incluso')continue;
   const layer=file.split('/')[1];
   if(!forbidden[layer])continue;
-  const source=await readFile(resolve(project,file),'utf8');
+  let source;
+  try {
+   source=await readFile(resolve(project,file),'utf8');
+  } catch (error) {
+   if (error?.code==='ENOENT') continue;
+   throw error;
+  }
   const messages=linter.verify(source,[{files:['**/*.{js,jsx}'],languageOptions:{ecmaVersion:'latest',sourceType:'module',parserOptions:{ecmaFeatures:{jsx:true}}},plugins:{audit:{rules:{boundaries:{create:()=>({
    ImportDeclaration(node){
     const spec=node.source.value;

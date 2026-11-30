@@ -6,6 +6,7 @@ import { useDevice } from '../../contexts/DeviceContext.jsx';
 import MediaPreferencesBar from '../media/MediaPreferencesBar.jsx';
 import { useKeepExpandedCardAnchored } from '../../utils/domUtils.js';
 import { resolveEpisodeView } from '../../utils/formatters.js';
+import { buildTmdbSrcSet } from '../../utils/imageUtils.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import { IMAGE_PLACEHOLDERS } from '../../models/utils/index.js';
 import '../../css/common/mediaIconButton.css';
@@ -93,13 +94,19 @@ export default function TVEpisodeCard({
     if (next) fetchDetailsIfMissing();
   };
 
+  const stillSrcSet = buildTmdbSrcSet(stillSrc, true);
+
   const stillImage = (
     <img
       src={stillSrc}
+      srcSet={stillSrcSet}
+      sizes={stillSrcSet ? '(max-width: 767.98px) 140px, 240px' : undefined}
       alt={epTitle}
       className="w-100 h-100 object-fit-cover"
       loading="lazy"
+      decoding="async"
       onError={(e) => {
+        e.currentTarget.srcset = '';
         e.currentTarget.src = IMAGE_PLACEHOLDERS.STILL;
       }}
     />

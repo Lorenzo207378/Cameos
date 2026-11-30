@@ -117,11 +117,11 @@ export class MediaCatalogViewModel extends BaseViewModel {
   /**
    * Common pagination handler for entities/lists (initial multi-page or incremental append).
    * @param {Object} options
-   * @param {string} options.categoryKey - Key identifier (e.g. 'upcoming', 'action', 'famousCameos')
-   * @param {string} [options.stateProp] - State property to store list (e.g. 'upcomingMovies', 'famousCameos')
+   * @param {string} options.categoryKey - Key identifier (e.g. 'upcoming', 'action')
+   * @param {string} [options.stateProp] - State property to store list (e.g. 'upcomingMovies', 'actorCameos')
    * @param {string} [options.asyncKey] - Operation key for runAsync
    * @param {string} [options.paginationMapProp] - State property holding map of pagination objects (e.g. 'categoryPagination')
-   * @param {string} [options.paginationProp] - Direct state property holding pagination object (e.g. 'famousCameosPagination')
+   * @param {string} [options.paginationProp] - Direct state property holding pagination object (e.g. 'actorCameosPagination')
    * @param {string} [options.groupedListProp] - State property holding map of lists (e.g. 'categoryMovies')
    * @param {Function} options.fetchPage - (page) => Promise<{ results: Array<any>, total_pages?: number, totalPages?: number, hasMore?: boolean }>
    * @param {Function} [options.filterFn] - Optional item filter

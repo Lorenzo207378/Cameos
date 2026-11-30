@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useDevice } from '../../contexts/DeviceContext.jsx';
 import { formatDate } from '../../utils/formatters.js';
+import { buildTmdbSrcSet } from '../../utils/imageUtils.js';
 import { IMAGE_PLACEHOLDERS } from '../../models/utils/modelUtils.js';
 import GlareHover from '../reactbits/GlareHover.jsx';
 import '../../css/media/mediaDetail.css';
@@ -95,7 +96,11 @@ export default function MediaDetail({ media, type = 'movie' }) {
 
   if (!media) return null;
 
+  const isEpisode = type === 'episode';
   const title = type === 'movie' ? media.getTitle(langKey) : media.getName(langKey);
+  const posterSrc = media.getPosterUrl(langKey);
+  const posterSrcSet = buildTmdbSrcSet(posterSrc, isEpisode);
+  const fallbackPoster = isEpisode ? IMAGE_PLACEHOLDERS.STILL : IMAGE_PLACEHOLDERS.POSTER;
   const rows = buildDetailRows(media, type, title, langKey, language || langKey, t('common.notAvailable'));
 
   return (
@@ -127,11 +132,15 @@ export default function MediaDetail({ media, type = 'movie' }) {
             className="w-100 h-100 d-block"
           >
             <img
-              src={media.getPosterUrl(langKey)}
+              src={posterSrc}
+              srcSet={posterSrcSet}
+              sizes={posterSrcSet ? '(max-width: 767.98px) 96px, 160px' : undefined}
               alt={title}
               className="w-100 h-100 object-fit-cover"
+              decoding="async"
               onError={(e) => {
-                e.currentTarget.src = IMAGE_PLACEHOLDERS.POSTER;
+                e.currentTarget.srcset = '';
+                e.currentTarget.src = fallbackPoster;
               }}
             />
           </GlareHover>

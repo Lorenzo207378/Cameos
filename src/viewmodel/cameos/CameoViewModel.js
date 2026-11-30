@@ -20,7 +20,6 @@ import { excludeCameosFromCast } from '../../utils/formatters.js';
  * @property {number} [initialPages]
  * @property {boolean} [append]
  * @property {boolean} [force]
- * @property {boolean} [onlyIfEmpty]
  * @property {string} [language]
  */
 
@@ -36,12 +35,8 @@ import { excludeCameosFromCast } from '../../utils/formatters.js';
 
 /**
  * @typedef {Object} CameoViewModelState
- * @property {Array<import('../../models/Series.js').Series>} cameoHeavySeries
- * @property {Array<import('../../models/Movie.js').Movie>} cameoHeavyMovies
  * @property {{ movie: import('../../models/Movie.js').Movie|null, cameos: Array<import('../../models/Cameo.js').Cameo>, allCast: Array<import('../../models/Cameo.js').Cameo> }} movieCameos
  * @property {Array<CachedMovieCameos>} moviesCameos
- * @property {Array<import('../../models/Cameo.js').Cameo>} famousCameos
- * @property {CameoPagination} famousCameosPagination
  * @property {{ episode: Object|null, cameos: Array<import('../../models/Cameo.js').Cameo>, allGuestStars: Array<Object> }} episodeCameos
  * @property {{ season: Object|null, episodesWithCameos: Array<Object>, seasonCameos: Array<import('../../models/Cameo.js').Cameo> }} seasonCameos
  * @property {Array<import('../../models/Cameo.js').Cameo>} seriesCameos
@@ -61,7 +56,7 @@ import { excludeCameosFromCast } from '../../utils/formatters.js';
 /**
  * CameoViewModel
  * MVVM ViewModel mediating between CameoRepository and Cameo UI components.
- * Holds observable state for cameo-heavy series/movies, episode/season/series/movie cameos, and actor career cameos.
+ * Holds observable state for episode/season/series/movie cameos and actor career cameos.
  */
 export class CameoViewModel extends MediaCatalogViewModel {
   /** @type {import('../../repository/cameos/CameoRepository.js').CameoRepository} */
@@ -75,12 +70,8 @@ export class CameoViewModel extends MediaCatalogViewModel {
   constructor(repository = defaultCameoRepository, options = {}) {
     super(
       {
-        cameoHeavySeries: [],
-        cameoHeavyMovies: [],
         movieCameos: { movie: null, cameos: [], allCast: [] },
         moviesCameos: [],
-        famousCameos: [],
-        famousCameosPagination: { page: 1, totalPages: 1, hasMore: true, loadingMore: false, loading: false, error: null },
         episodeCameos: { episode: null, cameos: [], allGuestStars: [] },
         seasonCameos: { season: null, episodesWithCameos: [], seasonCameos: [] },
         seriesCameos: [],
@@ -105,40 +96,6 @@ export class CameoViewModel extends MediaCatalogViewModel {
   get state() {
     return /** @type {CameoViewModelState} */ (super.state);
   }
-
-  /**
-   * Load TV series known for frequent cameos
-   * @param {Object} [params={}]
-   * @param {string} [params.language]
-   * @returns {Promise<Object|null>}
-   */
-  loadCameoHeavySeries = async (params = {}) => {
-    const language = params.language || this.language;
-    return await this.runAsync(
-      'loadCameoHeavySeries',
-      () => this.repository.getCameoHeavySeries({ ...params, language }),
-      (response) => ({
-        cameoHeavySeries: response.results || []
-      })
-    );
-  };
-
-  /**
-   * Load movies known for frequent cameos
-   * @param {Object} [params={}]
-   * @param {string} [params.language]
-   * @returns {Promise<Object|null>}
-   */
-  loadCameoHeavyMovies = async (params = {}) => {
-    const language = params.language || this.language;
-    return await this.runAsync(
-      'loadCameoHeavyMovies',
-      () => this.repository.getCameoHeavyMovies({ ...params, language }),
-      (response) => ({
-        cameoHeavyMovies: response.results || []
-      })
-    );
-  };
 
   /**
    * Derive cameos synchronously from an already-loaded Movie model without extra network requests.
@@ -293,58 +250,6 @@ export class CameoViewModel extends MediaCatalogViewModel {
         moviesCameos: moviesCameos || []
       })
     );
-  };
-
-  /**
-   * Load famous movie cameos hydrated with live TMDb data with pagination support
-   * @param {CameoPageParams|number} [paramsOrLimit=8]
-   * @param {string} [language]
-   * @returns {Promise<Array<import('../../models/Cameo.js').Cameo>>}
-   */
-  loadFamousCameos = async (paramsOrLimit = 8, language = this.language) => {
-    const params = typeof paramsOrLimit === 'object' && paramsOrLimit !== null ? paramsOrLimit : null;
-    const limit = params ? (params.limit || 8) : (Number(paramsOrLimit) || 8);
-    const lang = params?.language || language;
-    const isAppend = Boolean(params?.append);
-    const force = Boolean(params?.force);
-    const onlyIfEmpty = Boolean(params?.onlyIfEmpty);
-
-    // Historical archive section: keep session-loaded cameos intact across in-app navigation.
-    if (onlyIfEmpty && !isAppend && (this.state.famousCameos.length > 0 || this._pendingOperations.has('loadFamousCameos'))) {
-      return this.state.famousCameos;
-    }
-
-    const page = params?.page;
-    const initialPages = params?.initialPages || Math.max(1, Math.ceil(limit / 8));
-
-    return this.loadPagination({
-      categoryKey: 'famousCameos',
-      stateProp: 'famousCameos',
-      paginationProp: 'famousCameosPagination',
-      asyncKey: 'loadFamousCameos',
-      fetchPage: (p) => this.repository.getFamousCameos({
-        page: p,
-        limit: 8,
-        language: lang,
-        ...(force ? { force: true } : {})
-      }),
-      params: {
-        page,
-        limit: 8,
-        initialPages,
-        retainPages: true,
-        append: isAppend,
-        language: lang
-      }
-    });
-  };
-
-  /**
-   * Load next page of famous movie cameos and append to observable state
-   * @returns {Promise<Array<import('../../models/Cameo.js').Cameo>>}
-   */
-  loadMoreFamousCameos = async () => {
-    return this.loadFamousCameos({ append: true });
   };
 
   /**

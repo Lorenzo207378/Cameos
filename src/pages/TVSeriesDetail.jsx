@@ -18,7 +18,7 @@ import TVSeasonsSection from '../components/tv/TVSeasonsSection.jsx';
 import { getReviewsForTarget } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
-import { useMovieImagesReady } from '../utils/imageUtils.js';
+import { getDetailBackdropSize, useMovieImagesReady } from '../utils/imageUtils.js';
 import { parseSeasonParam } from '../utils/formatters.js';
 import { useSeriesViewModel, useCameoViewModel } from '../viewmodel/index.js';
 import '../css/common/text.css';
@@ -148,7 +148,7 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
   }, [id, selectedSeason, activeSeasonNumber, series, isLoadingSeason]);
 
   const seriesId = series ? String(series.id) : null;
-  const backdropSrc = series?.getBackdropUrl(langKey, 'w1280');
+  const backdropSrc = series?.getBackdropUrl(langKey, getDetailBackdropSize(isMobile));
   const isImageReady = useMovieImagesReady(seriesId, backdropSrc);
   const isReadyNow = Boolean(series && seriesId === String(id) && isImageReady && !loading);
   if (isReadyNow && revealedSeriesId !== seriesId) {

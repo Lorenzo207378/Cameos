@@ -26,7 +26,6 @@ import '/src/css/common/elements.css';
 import TrendingMediaCardSlider from '/src/components/media/TrendingMediaCardSlider.jsx';
 import { Movie } from '/src/models/Movie.js';
 import { Cameo } from '/src/models/Cameo.js';
-import CameoCard from '/src/components/cameo/CameoCard.jsx';
 import { LanguageProvider, useTranslation } from '/src/contexts/LanguageContext.jsx';
 import { AuthContext } from '/src/contexts/AuthContext.jsx';
 import { useMovieImagesReady } from '/src/utils/imageUtils.js';
@@ -222,15 +221,14 @@ window.mountTrendingEdgeFixture = () => {
   root.render(h(StrictMode,{key:++generation},h(MemoryRouter,{initialEntries:['/']},h(TrendingEdgeFixture))));
 };
 window.mountMoviesRetryAndRevisit = async () => {
-  const [{default:Movies},viewModels,{cameoRepository},{AuthContext}] = await Promise.all([
+  const [{default:Movies},viewModels,{AuthContext}] = await Promise.all([
     import('/src/pages/Movies.jsx'),import('/src/viewmodel/useViewModel.js'),
-    import('/src/repository/cameos/CameoRepository.js'),import('/src/contexts/AuthContext.jsx')]);
+    import('/src/contexts/AuthContext.jsx')]);
   viewModels.resetSharedViewModels();
   const vm = viewModels.getSharedMovieViewModel();
   let failWar = true;
-  let failCameos = true;
-  window.moviesEdgeStats = { cameoCalls: 0, warCalls: 0 };
-  window.recoverMoviesSections = () => { failWar = false; failCameos = false; };
+  window.moviesEdgeStats = { warCalls: 0 };
+  window.recoverMoviesSections = () => { failWar = false; };
   const media = (prefix, id) => new Movie({id,titles:{it:prefix+' IT '+id,en:prefix+' EN '+id},release_date:'2099-01-01',status:'Planned'});
   vm.repository = {
     getTrendingMovies: async () => ({results:[1,2].map(id => new Movie({id,titles:{it:'Trend IT '+id,en:'Trend EN '+id},release_date:'2020-01-01'}))}),
@@ -243,15 +241,6 @@ window.mountMoviesRetryAndRevisit = async () => {
       return {results:Array.from({length:12},(_,i)=>media(key,page*100+i)),page,total_pages:2};
     }
   };
-  const originalCameos = cameoRepository.getFamousCameos;
-  cameoRepository.getFamousCameos = async ({page}) => {
-    window.moviesEdgeStats.cameoCalls++;
-    if (failCameos) throw new Error('Cameos unavailable');
-    return {
-      page,totalPages:2,hasMore:page<2,
-      results:[new Cameo({id:page,mediaId:500+page,mediaType:'movie',name:'Actor '+page,character:'Self',mediaTitle:'Film IT '+page,mediaTitles:{it:'Film IT '+page,en:'Movie EN '+page}})]
-    };
-  };
   function MoviesContainer() {
     const [mounted, setMounted] = useState(true);
     const { setLanguage } = useTranslation();
@@ -260,7 +249,6 @@ window.mountMoviesRetryAndRevisit = async () => {
     return mounted ? h(Movies) : h('div',{id:'other-page'},'Detail');
   }
   window.restoreMoviesEdge = () => {
-    cameoRepository.getFamousCameos = originalCameos;
     viewModels.resetSharedViewModels();
   };
   root.render(h(StrictMode,{key:++generation},h(MemoryRouter,null,
@@ -269,16 +257,14 @@ window.mountMoviesRetryAndRevisit = async () => {
         h(DeviceProvider,null,h(MoviesContainer)))))));
 };
 window.mountSeriesRetryAndRevisit = async () => {
-  const [{default:TVSeries},viewModels,{cameoRepository},{AuthContext},{Series}] = await Promise.all([
+  const [{default:TVSeries},viewModels,{AuthContext},{Series}] = await Promise.all([
     import('/src/pages/TVSeries.jsx'),import('/src/viewmodel/useViewModel.js'),
-    import('/src/repository/cameos/CameoRepository.js'),import('/src/contexts/AuthContext.jsx'),
-    import('/src/models/Series.js')]);
+    import('/src/contexts/AuthContext.jsx'),import('/src/models/Series.js')]);
   viewModels.resetSharedViewModels();
   const vm = viewModels.getSharedSeriesViewModel();
   let failSoap = true;
-  let failCameos = true;
-  window.seriesEdgeStats = { cameoCalls: 0, soapCalls: 0 };
-  window.recoverSeriesSections = () => { failSoap = false; failCameos = false; };
+  window.seriesEdgeStats = { soapCalls: 0 };
+  window.recoverSeriesSections = () => { failSoap = false; };
   const item = (prefix, id) => new Series({id,names:{it:prefix+' IT '+id,en:prefix+' EN '+id},first_air_date:'2099-01-01',status:'Planned'});
   vm.repository = {
     getTrendingSeries: async () => ({results:[1,2].map(id => new Series({id,names:{it:'Serie Trend IT '+id,en:'Series Trend EN '+id},first_air_date:'2020-01-01'}))}),
@@ -291,15 +277,6 @@ window.mountSeriesRetryAndRevisit = async () => {
       return {results:Array.from({length:12},(_,i)=>item(key,page*100+i)),page,total_pages:2};
     }
   };
-  const originalCameos = cameoRepository.getFamousCameos;
-  cameoRepository.getFamousCameos = async ({page}) => {
-    window.seriesEdgeStats.cameoCalls++;
-    if (failCameos) throw new Error('Cameos unavailable');
-    return {
-      page,totalPages:2,hasMore:page<2,
-      results:[new Cameo({id:page,mediaId:600+page,mediaType:'movie',name:'Actor '+page,character:'Self',mediaTitle:'Film IT '+page,mediaTitles:{it:'Film IT '+page,en:'Movie EN '+page}})]
-    };
-  };
   function SeriesContainer() {
     const [mounted, setMounted] = useState(true);
     const { setLanguage } = useTranslation();
@@ -308,19 +285,12 @@ window.mountSeriesRetryAndRevisit = async () => {
     return mounted ? h(TVSeries) : h('div',{id:'other-page'},'Detail');
   }
   window.restoreSeriesEdge = () => {
-    cameoRepository.getFamousCameos = originalCameos;
     viewModels.resetSharedViewModels();
   };
   root.render(h(StrictMode,{key:++generation},h(MemoryRouter,null,
     h(LanguageProvider,{userProfile:{language:'it'}},
       h(AuthContext.Provider,{value:{user:null,userProfile:null}},
         h(DeviceProvider,null,h(SeriesContainer)))))));
-};
-window.mountCameoCard = variant => {
-  // The card receives the normalized object supplied by the ViewModel; it only presents its fields.
-  const cameo = new Cameo({id:42,name:'Guest',character:'Self (uncredited)',role:'Brief appearance',
-    mediaId:7,mediaType:'tv',mediaTitle:'Test Series'});
-  root.render(h(StrictMode,{key:++generation},h(MemoryRouter,null,h(CameoCard,{cameo,variant}))));
 };
 window.mountSeason = (count, loading = false, { seasonsCount = 1, withTrailer = false } = {}) => {
   const episodes = Array.from({length:count}, (_, i) => ({id:i+1,episodeNumber:i+1,name:'Episodio '+(i+1),
@@ -924,16 +894,15 @@ window.mountAppDetail = async () => {
       h(DeviceProvider,null,h(AppFixture))))));
 };
 window.mountHome = async (kind, fail = false, blockedCategory = kind === 'movie' ? 'war' : 'soap') => {
-  const [{default:Home},viewModels,{cameoRepository},{AuthContext},{Series}] = await Promise.all([
+  const [{default:Home},viewModels,{AuthContext},{Series}] = await Promise.all([
     kind === 'movie' ? import('/src/pages/Movies.jsx') : import('/src/pages/TVSeries.jsx'),
-    import('/src/viewmodel/useViewModel.js'),import('/src/repository/cameos/CameoRepository.js'),
+    import('/src/viewmodel/useViewModel.js'),
     import('/src/contexts/AuthContext.jsx'),import('/src/models/Series.js')]);
   await import('/src/index.css');
   document.body.classList.add('background-color');
   viewModels.resetSharedViewModels();
   const vm = kind === 'movie' ? viewModels.getSharedMovieViewModel() : viewModels.getSharedSeriesViewModel();
   const categoryGate = new Promise(resolve => { window.finishHomeCategory = resolve; });
-  const cameoGate = new Promise(resolve => { window.finishHomeCameos = resolve; });
   const fillGate = new Promise(resolve => { window.finishHomeFill = resolve; });
   const imageGate = new Promise(resolve => { window.finishHomeImages = resolve; });
   const NativeImage = window.Image;
@@ -950,7 +919,7 @@ window.mountHome = async (kind, fail = false, blockedCategory = kind === 'movie'
     return {results:Array.from({length:12},(_,index)=>media(page*100+index)),page,total_pages:20};
   };
   const upcoming = async ({page}) => {
-    if (page > 2) {
+    if (page > 1) {
       window.homeStats.fillCalls++;
       await fillGate;
       await new Promise(resolve => setTimeout(resolve,40));
@@ -963,16 +932,9 @@ window.mountHome = async (kind, fail = false, blockedCategory = kind === 'movie'
   vm.repository = kind === 'movie'
     ? {getMoviesByCategory:category,getUpcomingMovies:upcoming,getTrendingMovies:trending}
     : {getSeriesByCategory:category,getUpcomingSeries:upcoming,getTrendingSeries:trending};
-  const originalCameos = cameoRepository.getFamousCameos;
-  cameoRepository.getFamousCameos = async ({page}) => {
-    await cameoGate;
-    if (fail) throw new Error('Cameo fixture unavailable');
-    return {results:[],page,total_pages:2};
-  };
   window.restoreHome = () => {
     document.body.classList.remove('background-color');
     window.Image = NativeImage;
-    cameoRepository.getFamousCameos = originalCameos;
     viewModels.resetSharedViewModels();
   };
   root.render(h(StrictMode,{key:++generation},h(MemoryRouter,null,
@@ -1789,21 +1751,6 @@ try {
   console.log('PASS actual App route preserves expanded episodes, resets changed series, and handles failed/retried/empty seasons');
   console.log('PASS episode route and technical sheet use the native name getter');
 
-  for (const variant of ['default','movie-detail']) {
-    await evaluate('window.mountCameoCard('+JSON.stringify(variant)+')');
-    await until('Boolean(document.querySelector(".cameo-card"))','Cameo card must render its supplied model');
-    assert.equal(await evaluate('document.querySelector(".cameo-card h5").textContent'),'Guest');
-    assert.equal(await evaluate('document.querySelector(".cameo-card p.text-warning").textContent'),'Self');
-    assert.ok(await evaluate('Boolean(document.querySelector(".cameo-uncredited-pill"))'));
-    assert.equal(await evaluate('document.querySelector(".cameo-card-action").getAttribute("href")'),'/Cameos/person/42');
-    assert.equal(await evaluate('document.querySelector(".cameo-card-media-link")?.getAttribute("href") || null'),variant === 'default' ? '/Cameos/series/7' : null);
-    if (variant === 'movie-detail') {
-      const justify = await evaluate('getComputedStyle(document.querySelector(".cameo-card-action").parentElement).justifyContent');
-      assert.ok(['flex-end', 'flow-end'].includes(justify), `Unexpected justifyContent: ${justify}`);
-    }
-  }
-  console.log('PASS cameo cards present supplied fields, uncredited status, links and movie-detail actor action');
-
   const nativeCache = await evaluate('window.verifyNativeCache()');
   assert.deepEqual(nativeCache.results,[{native:true,name:'Retained credits',complete:true},{native:true,name:'Retained credits',complete:true}]);
   assert.equal(nativeCache.refreshed,'Updated');
@@ -1827,7 +1774,6 @@ try {
     assert.equal(await evaluate('getComputedStyle(document.querySelector(".main-page")).visibility'), 'visible');
     assert.equal(await evaluate('Boolean(document.querySelector(".main-page[inert]"))'), false);
     assert.ok(await evaluate('Boolean(document.querySelector(".catalog-placeholder-track"))'), 'Offscreen category is still pending');
-    assert.ok(await evaluate('Boolean(document.querySelector(".catalog-cameos-placeholder"))'), 'Offscreen cameos are still pending');
     if (process.env.CATALOG_SCREENSHOTS) {
       const shot = await send('Page.captureScreenshot', {format:'png'});
       const path = join(tmpdir(), 'cameos-catalog-'+kind+'-'+width+'.png');
@@ -1836,9 +1782,8 @@ try {
     }
     await evaluate('window.finishHomeCategory()');
     await until('!document.querySelector(".catalog-placeholder-track")', 'Ready categories replace their placeholders independently');
-    assert.ok(await evaluate('Boolean(document.querySelector(".catalog-cameos-placeholder"))'), 'Slow cameos do not hide ready categories');
-    await evaluate('window.finishHomeCameos(); window.finishHomeFill(); window.finishHomeImages()');
-    await until('!document.querySelector(".carousel-loading, .catalog-cameos-placeholder")', 'Empty cameos and automatic fill settle');
+    await evaluate('window.finishHomeFill(); window.finishHomeImages()');
+    await until('!document.querySelector(".carousel-loading")', 'Automatic fill settles');
     await until('(()=>{const track=document.querySelector(".media-carousel-track");const cards=[...track.querySelectorAll(".media-carousel-item")];return cards.at(-1).getBoundingClientRect().right-cards[0].getBoundingClientRect().left>=track.clientWidth-parseFloat(getComputedStyle(track).paddingLeft)-1;})()', 'Sparse rows still fill their viewport');
     await evaluate('document.querySelector(".media-carousel .carousel-navigation button:last-child").click()');
     await sleep(20);
@@ -1855,13 +1800,13 @@ try {
   assert.ok(await evaluate('Boolean(document.querySelector(".cameos-loading-screen"))'), 'An initial visible category must finish before reveal');
   await evaluate('window.finishHomeCategory()');
   await until('!document.querySelector(".cameos-loading-screen")', 'Visible category completion reveals the page');
-  await evaluate('window.finishHomeCameos(); window.restoreHome()');
+  await evaluate('window.restoreHome()');
 
   for (const kind of ['movie','tv']) {
     await evaluate('window.mountHome('+JSON.stringify(kind)+',true)');
     await until('window.homeStats.initialCalls > 0', 'Failure fixture starts');
-    await evaluate('window.finishHomeCategory(); window.finishHomeCameos(); window.finishHomeFill(); window.finishHomeImages()');
-    await until('document.querySelectorAll(".main-page [role=alert]").length >= 2', 'Failed category and cameo requests show local errors');
+    await evaluate('window.finishHomeCategory(); window.finishHomeFill(); window.finishHomeImages()');
+    await until('document.querySelectorAll(".main-page [role=alert]").length === 1', 'Failed category request shows local error');
     assert.ok(await evaluate('Boolean(document.querySelector(".trending-card-active"))'), 'Other content survives section errors');
     await until('!document.querySelector(".cameos-loading-screen, .catalog-placeholder-track")', 'Errors settle without trapping the page behind the loader');
     await evaluate('window.restoreHome()');
@@ -1870,46 +1815,39 @@ try {
 
   await viewport(1280);
   await evaluate('window.mountMoviesRetryAndRevisit()');
-  await until('!document.querySelector(".cameos-loading-screen") && document.querySelectorAll(".main-page [role=alert] button").length === 2', 'Failed war category and famous cameos must both offer local retry buttons');
-  await evaluate('window.recoverMoviesSections(); document.querySelectorAll(".main-page [role=alert] button").forEach(btn => btn.click())');
-  await until('document.querySelectorAll(".main-page [role=alert]").length === 0 && document.querySelectorAll(".famous-cameos-section .cameo-card").length === 2', 'Retry buttons must recover failed category and famous cameos independently');
-  assert.equal(await evaluate('document.querySelector(".famous-cameos-section .cameo-card-media-link")?.textContent'), 'Film IT 1');
-  const cameoCallsAfterRecovery = await evaluate('window.moviesEdgeStats.cameoCalls');
+  await until('!document.querySelector(".cameos-loading-screen") && document.querySelectorAll(".main-page [role=alert] button").length === 1', 'Failed war category must offer local retry button');
+  await evaluate('window.recoverMoviesSections(); document.querySelector(".main-page [role=alert] button").click()');
+  await until('document.querySelectorAll(".main-page [role=alert]").length === 0 && [...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "war IT 100")', 'Retry button must recover failed war category');
   await evaluate('window.switchMoviesLanguage("en")');
-  await until('document.querySelector(".famous-cameos-section .cameo-card-media-link")?.textContent === "Movie EN 1"', 'Language switch must translate cameo movie titles immediately without refetching');
-  assert.equal(await evaluate('window.moviesEdgeStats.cameoCalls'), cameoCallsAfterRecovery, 'Language switch must not refetch historical famous cameos');
+  await until('[...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "war EN 100")', 'Language switch must translate movie titles');
   await evaluate('window.toggleMoviesMount(false)');
   await until('Boolean(document.querySelector("#other-page"))', 'Navigating away unmounts Movies');
   await evaluate('window.toggleMoviesMount(true)');
-  await until('!document.querySelector(".cameos-loading-screen") && document.querySelectorAll(".famous-cameos-section .cameo-card").length === 2', 'Returning to Movies remounts cleanly with retained data');
-  assert.equal(await evaluate('window.moviesEdgeStats.cameoCalls'), cameoCallsAfterRecovery, 'Returning to Movies during navigation must never refetch famous cameos');
+  await until('!document.querySelector(".cameos-loading-screen") && [...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "war EN 100")', 'Returning to Movies remounts cleanly with retained data');
   await evaluate('window.switchMoviesLanguage("it")');
-  await until('document.querySelector(".famous-cameos-section .cameo-card-media-link")?.textContent === "Film IT 1"', 'Restoring Italian language updates cameo movie titles immediately');
+  await until('[...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "war IT 100")', 'Restoring Italian language updates movie titles');
   await evaluate('window.restoreMoviesEdge()');
-  console.log('PASS Movies.jsx section retry recovery, live bilingual cameo translation and zero-refetch navigation revisit');
+  console.log('PASS Movies.jsx section retry recovery, language switch and clean navigation revisit');
 
   await evaluate('window.mountSeriesRetryAndRevisit()');
-  await until('!document.querySelector(".cameos-loading-screen") && document.querySelectorAll(".main-page [role=alert] button").length === 2', 'Failed soap category and famous cameos on TVSeries must both offer local retry buttons');
-  await evaluate('window.recoverSeriesSections(); document.querySelectorAll(".main-page [role=alert] button").forEach(btn => btn.click())');
-  await until('document.querySelectorAll(".main-page [role=alert]").length === 0 && document.querySelectorAll(".famous-cameos-section .cameo-card").length === 2', 'Retry buttons on TVSeries must recover failed category and famous cameos independently');
+  await until('!document.querySelector(".cameos-loading-screen") && document.querySelectorAll(".main-page [role=alert] button").length === 1', 'Failed soap category on TVSeries must offer local retry button');
+  await evaluate('window.recoverSeriesSections(); document.querySelector(".main-page [role=alert] button").click()');
+  await until('document.querySelectorAll(".main-page [role=alert]").length === 0 && [...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "soap IT 100")', 'Retry button on TVSeries must recover failed soap category');
   assert.deepEqual(
     await evaluate('Array.from(document.querySelectorAll(".media-carousel .media-carousel-title-link"), el => el.getAttribute("href").split("/").pop())'),
     ['upcoming','crime','drama','comedy','sciFiFantasy','animation','mystery','actionAdventure','family','kids','warPolitics','western','soap'],
     'TVSeries must render all 13 categories in exact visual order with kids between family and warPolitics'
   );
-  const seriesCameoCalls = await evaluate('window.seriesEdgeStats.cameoCalls');
   await evaluate('window.switchSeriesLanguage("en")');
-  await until('document.querySelector(".famous-cameos-section .cameo-card-media-link")?.textContent === "Movie EN 1"', 'TVSeries language switch must translate cameo titles without refetching');
-  assert.equal(await evaluate('window.seriesEdgeStats.cameoCalls'), seriesCameoCalls);
+  await until('[...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "soap EN 100")', 'TVSeries language switch must translate series titles');
   await evaluate('window.toggleSeriesMount(false)');
   await until('Boolean(document.querySelector("#other-page"))', 'Navigating away unmounts TVSeries');
   await evaluate('window.toggleSeriesMount(true)');
-  await until('!document.querySelector(".cameos-loading-screen") && document.querySelectorAll(".famous-cameos-section .cameo-card").length === 2', 'Returning to TVSeries remounts cleanly with retained data');
-  assert.equal(await evaluate('window.seriesEdgeStats.cameoCalls'), seriesCameoCalls, 'Returning to TVSeries during navigation must never refetch famous cameos');
+  await until('!document.querySelector(".cameos-loading-screen") && [...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "soap EN 100")', 'Returning to TVSeries remounts cleanly with retained data');
   await evaluate('window.switchSeriesLanguage("it")');
-  await until('document.querySelector(".famous-cameos-section .cameo-card-media-link")?.textContent === "Film IT 1"', 'Restoring Italian language on TVSeries updates cameo titles immediately');
+  await until('[...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "soap IT 100")', 'Restoring Italian language on TVSeries updates series titles');
   await evaluate('window.restoreSeriesEdge()');
-  console.log('PASS TVSeries.jsx 13-category order with kids, section retry recovery, live bilingual cameo translation and zero-refetch revisit');
+  console.log('PASS TVSeries.jsx 13-category order with kids, section retry recovery, language switch and clean revisit');
 
   await viewport(1280);
   await evaluate('window.mountMovieDetailEdge("error")');

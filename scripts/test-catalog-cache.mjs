@@ -3,13 +3,10 @@ import test from 'node:test';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
-import { CameoRepository } from '../src/repository/cameos/CameoRepository.js';
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
 import { Movie } from '../src/models/Movie.js';
 import { Series } from '../src/models/Series.js';
-import { Cameo } from '../src/models/Cameo.js';
 import { CATALOG_CACHE_TTL_MS } from '../src/repository/catalogCache.js';
 
 const catalogs = [
@@ -93,46 +90,22 @@ for (const catalog of catalogs) {
     await vm[feed]({ categories: ['drama'] });
     await vm[loadMore]('drama', { append: true });
     const listKey = Model === Movie ? 'dramaMovies' : 'dramaSeries';
-    assert.equal(vm.state.categoryPagination.drama.page, 3);
+    assert.equal(vm.state.categoryPagination.drama.page, 2);
     const previous = vm.state[listKey];
     const initialCalls = calls;
     const revisit = vm[feed]({ categories: ['drama'] });
     assert.equal(vm.state[listKey], previous, 'refresh keeps displayed content');
     await revisit;
     assert.equal(calls, initialCalls);
-    assert.deepEqual(vm.state[listKey].map(item => item.id), [1, 2, 3]);
+    assert.deepEqual(vm.state[listKey].map(item => item.id), [1, 2]);
     now += CATALOG_CACHE_TTL_MS;
     version = 2;
     await vm[feed]({ categories: ['drama'] });
-    assert.equal(calls, initialCalls + 6, 'all loaded pages revalidate even when feedLoaded is true');
-    assert.equal(vm.state.categoryPagination.drama.page, 3);
+    assert.equal(calls, initialCalls + 4, 'all loaded pages revalidate even when feedLoaded is true');
+    assert.equal(vm.state.categoryPagination.drama.page, 2);
     const first = vm.state[listKey][0];
     assert.equal(Model === Movie ? first.getTitle('it') : first.getName('it'), 'Version 2');
     await vm[feed]({ categories: ['drama'], language: 'en-US' });
-    assert.equal(vm.state.categoryPagination.drama.page, 2, 'a different language starts its own pagination');
+    assert.equal(vm.state.categoryPagination.drama.page, 1, 'a different language starts its own pagination');
   });
 }
-
-test('famous cameos: cached pages, concurrent reads, revisits and expiry', async t => {
-  let now = 1_000_000;
-  t.mock.method(Date, 'now', () => now);
-  let calls = 0;
-  const repo = new CameoRepository({ getFamousCameos: async ({ page }) => {
-    calls++;
-    return { page, totalPages: 5, results: [new Cameo({ id: page, mediaId: page, name: 'Guest' })] };
-  } }, new IndexedDBService());
-  repo.setOnlineOverride(true);
-  await Promise.all([repo.getFamousCameos(), repo.getFamousCameos()]);
-  assert.equal(calls, 1);
-  const vm = new CameoViewModel(repo);
-  await vm.loadFamousCameos(16);
-  await vm.loadMoreFamousCameos();
-  assert.equal(calls, 3);
-  await vm.loadFamousCameos(16);
-  assert.equal(calls, 3);
-  assert.equal(vm.state.famousCameosPagination.page, 3);
-  assert.ok(vm.state.famousCameos[0] instanceof Cameo);
-  now += CATALOG_CACHE_TTL_MS;
-  await vm.loadFamousCameos(16);
-  assert.equal(calls, 6);
-});

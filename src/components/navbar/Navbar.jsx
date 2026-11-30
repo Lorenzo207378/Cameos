@@ -14,7 +14,7 @@ import '../../css/components/navbar.css';
 import SearchBar from './SearchBar.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 
-const logoUrl = new URL('../../assets/app-icon.png', import.meta.url).href;
+const logoUrl = new URL('../../assets/app-icon.svg', import.meta.url).href;
 const FLUSH_NAVBAR_PATHS = [
     APP_ROUTES.homeRoot,
     APP_ROUTES.home,

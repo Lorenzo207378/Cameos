@@ -89,7 +89,7 @@ Al mount su `/movie/:id`, `MovieDetail.jsx` esegue **un solo flusso di rete** e 
   - Tollera il fallimento parziale di una lingua (`Promise.allSettled`) fondendo in un unico payload bilingue `titles`, `overviews`, `taglines`, `posterUrl`, `backdropUrl`, `videosByLanguage`, `credits` (`cast` e `crew`) e `watch/providers`.
   - Restituisce `new Movie(data)`, in cui `dedupeCast` ([formatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters.js)) fonde eventuali crediti duplicati dello stesso attore, `formatWatchProviders` normalizza/reidrata le piattaforme streaming in istanze `WatchProvider` e `formatTrailers` normalizza i trailer YouTube/Vimeo bilingue.
 - **Classificazione pura camei (`cameoClassification.js`)** ([cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/cameoClassification.js)):
-  - `MAIN_CAST_CUTOFF = 8`: soglia che separa il cast principale (primi 8 attori accreditati) dai ruoli secondari; `DEFAULT_CAMEO_MIN_POPULARITY = 2`: soglia unificata condivisa con serie, episodi e pagina persona (`CameoBackend.getActorMovieCameos`), distinta da `FAMOUS_CAMEO_MIN_POPULARITY = 4` riservata ai camei celebri in homepage.
+  - `MAIN_CAST_CUTOFF = 8`: soglia che separa il cast principale (primi 8 attori accreditati) dai ruoli secondari; `DEFAULT_CAMEO_MIN_POPULARITY = 2`: soglia unificata condivisa con film, serie, episodi e pagina persona (`CameoBackend.getActorMovieCameos`).
   - `extractCameosFromMovieCast(movieData, { minPopularity = DEFAULT_CAMEO_MIN_POPULARITY, language, excludeMainCast = false })`:
     1. Raggruppa eventuali crediti ripetuti per lo stesso attore (`order` minimo, popolarità massima, ruoli fusi via `mergeCharacterRoles`), analizza i ruoli tramite `analyzeCameoRole` (rileva `self`/`himself`/`herself`/`se stesso`/`cameo`/`uncredited` o corrispondenza col nome dell'attore) e verifica `isFamousGuest = (order || 0) >= 8 && popularity >= minPopularity`.
     2. Costruisce istanze [Cameo](file:///C:/GitHub_Repositories/Cameos/src/models/Cameo.js) complete di `cameoBadge` (`Cameo (Se stesso)`, `Cameo`, `Special Guest Star`), `mediaTitles` bilingue e `mediaTitle`.
@@ -109,7 +109,7 @@ Al mount su `/movie/:id`, `MovieDetail.jsx` esegue **un solo flusso di rete** e 
 | `force` | `handleRetryMovie` → `loadMovieDetails` | `true` (solo su Retry) | Su errore rete/cache, forza il bypass del TTL di 5 minuti se online, mantenendo il fallback automatico su IndexedDB se offline. |
 | `minPopularity` | `extractMovieCameos` (default `DEFAULT_CAMEO_MIN_POPULARITY`) | `2` (omesso nella View) | Soglia unificata di popolarità TMDB (`cameoClassification.js`) per promuovere a `Special Guest Star` gli attori accreditati oltre le prime 8 posizioni (`order >= 8`), simmetrica con `PersonDetail`. |
 | `excludeMainCast` | `extractMovieCameos` (default) | `true` | Evita che protagonisti già in cima a `CastCarousel` compaiano anche in `CameoCarousel` (es. attori che interpretano se stessi in meta-film). |
-| `size` | `movie.getBackdropUrl(langKey, 'w1280')` | `'w1280'` | Richiede direttamente al modello la variante HD del backdrop tramite `resolveLocalizedImage`, evitando manipolazioni di stringhe URL nella View. |
+| `size` | `movie.getBackdropUrl(langKey, getDetailBackdropSize(isMobile))` | `'w780'` (mobile) / `'w1280'` (desktop) | Richiede direttamente al modello la variante adeguata al viewport tramite `getDetailBackdropSize(isMobile)` ([imageUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/imageUtils.js)), riutilizzata identica anche da `MediaTrailerCard` per evitare doppi download. |
 | `langKey` | Getter di `Movie` in `MovieDetail`, `MediaOverview`, `MediaDetail` | `'it'` o `'en'` | Parametro esplicito su `getTitle`, `getTagline`, `getOverview`, `getGenres`, `getRuntime`, `getBudget`, `getRevenue`, `getStatusLabel`, `getPosterUrl`, `getBackdropUrl` per tradurre live senza dipendere da `localStorage`. |
 
 ---
@@ -128,7 +128,7 @@ flowchart TD
     Route -->|"!isPageReady || !movie"| Loader["LoadingScreen"]
     Route -->|"isPageReady && movie"| Page["div.film-detail-page"]
 
-    Page --> Bg["DetailBackdrop (w1280)"]
+    Page --> Bg["DetailBackdrop (w780 mobile / w1280 desktop)"]
     Page --> Content["div.carousel-page-padding"]
     Content --> TopBar["Top Bar: Pulsante Indietro + MediaTrailerCard"]
     Content --> Heading["Hero: h1 movieTitle + p movieTagline"]
@@ -192,7 +192,7 @@ Componenti condivisi tra `MovieDetail.jsx`, `TVSeriesDetail.jsx` e `TVSeriesEpis
 | `DetailNotFound` | `onRetry` | `() => void` | `undefined` | Se fornito, attiva `role="alert"` e mostra il pulsante primario `common.retry` |
 
 #### 2. `MediaTrailerCard` ([MediaTrailerCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaTrailerCard.jsx))
-Anteprima compatta (desktop) o pillola (mobile) che apre un `<dialog>` nativo via `createPortal` con selettore YouTube/Vimeo e gestione stato offline.
+Anteprima compatta (desktop) o pillola (mobile) che apre un `<dialog>` nativo via `createPortal` con selettore YouTube/Vimeo e gestione stato offline. Usa `getDetailBackdropSize(isMobile)` per riutilizzare esattamente l'URL backdrop/still già caricato dalla pagina senza richieste extra.
 
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
@@ -203,7 +203,7 @@ Anteprima compatta (desktop) o pillola (mobile) che apre un `<dialog>` nativo vi
 | `ctaLabel` | `string` | `''` | Etichetta custom (default `t('detail.watchTrailer')`) |
 
 #### 3. `MediaOverview` ([MediaOverview.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaOverview.jsx))
-Mostra generi localizzati (`media.getGenres(langKey)`), sinossi espandibile/collassabile su mobile, badge tipo/upcoming, anno, durata (`media.getRuntime(langKey)`) e pillole rating TMDb + Cameos (`MediaRatingPill`).
+Mostra generi localizzati (`media.getGenres(langKey)`), sinossi espandibile/collassabile su mobile, badge tipo/upcoming, anno, durata (`media.getRuntime(langKey)`) e pillole rating TMDb + Cameos (`MediaRatingPill`, con icona vettoriale unificata `app-icon.svg`).
 
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
@@ -211,7 +211,7 @@ Mostra generi localizzati (`media.getGenres(langKey)`), sinossi espandibile/coll
 | `type` | `'movie' \| 'tv' \| 'episode'` | `'movie'` | Adatta campi mostrati (anno, durata vs stagioni, rating) |
 
 #### 4. `MediaDetail` ([MediaDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetail.jsx))
-Scheda tecnica laterale (collassabile su mobile) con poster protetto da `onError` → `IMAGE_PLACEHOLDERS.POSTER`, titolo originale, data di uscita formattata, durata, lingua originale, budget, incassi, stato localizzato e case di produzione.
+Scheda tecnica laterale (collassabile su mobile) con poster responsive (`buildTmdbSrcSet` + `sizes` + `onError` che azzera `srcset` prima del fallback `IMAGE_PLACEHOLDERS`), titolo originale, data di uscita formattata, durata, lingua originale, budget, incassi, stato localizzato e case di produzione.
 
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |

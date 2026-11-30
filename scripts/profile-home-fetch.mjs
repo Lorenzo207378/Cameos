@@ -3,14 +3,11 @@ import { performance } from 'node:perf_hooks';
 import { ApiService } from '../src/service/ApiService.js';
 import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
 import { SeriesBackend } from '../src/backend/series/SeriesBackend.js';
-import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
-import { CameoRepository } from '../src/repository/cameos/CameoRepository.js';
 import { IndexedDBService } from '../src/storage/IndexedDBService.js';
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
 
 // Synthetic transport only: run the real scheduler, localization, backends, repositories and viewmodels.
 // No credentials, environment files, remote requests, images or real IndexedDB timings are involved.
@@ -36,26 +33,19 @@ for (const type of ['movie', 'tv']) {
   };
   const storage = new IndexedDBService();
   const repo = type==='movie'? new MovieRepository(new MovieBackend(api),storage):new SeriesRepository(new SeriesBackend(api),storage);
-  const cameoRepo = new CameoRepository(new CameoBackend(api),storage);
   const vm = type==='movie'?new MovieViewModel(repo):new SeriesViewModel(repo);
-  const load = ()=> type==='movie'?vm.loadFilmsFeed({initialPages:2}):vm.loadSeriesFeed({initialPages:2});
+  const load = ()=> type==='movie'?vm.loadFilmsFeed({initialPages:1}):vm.loadSeriesFeed({initialPages:1});
   let heroMs;
   const unsub = vm.subscribe(()=>{if(heroMs===undefined && (vm.state.trendingMovies?.length||vm.state.trendingSeries?.length))heroMs=Math.round(performance.now()-start)});
-  const cameo = new CameoViewModel(cameoRepo);
-  await Promise.all([load(),cameo.loadFamousCameos(16)]);
+  await load();
   unsub();
   assert.equal(vm.state.feedLoaded, true);
   assert.equal(vm.state.error, null);
-  assert.equal(cameo.state.error, null);
-  assert.equal(cameo.state.famousCameos.length, 16);
   assert.ok((vm.state.trendingMovies || vm.state.trendingSeries).length > 0);
   assert.ok((vm.state.upcomingMovies || vm.state.upcomingSeries).length > 0);
   const coldCalls = calls.length;
   const firstMs = Math.round(performance.now()-start);
   await load();
   const repeatSameVm = calls.length-coldCalls;
-  const warmStart=performance.now();
-  await new CameoViewModel(cameoRepo).loadFamousCameos(16);
-  const reentryCalls=calls.length-coldCalls-repeatSameVm;
-  console.log(JSON.stringify({type,latencyPerRequestMs:latency,initialCalls:coldCalls,peakConcurrency:peak,heroMs,allReadyMs:firstMs,repeatSameFeedVmCalls:repeatSameVm,cameosNewVmWithWarmCache:{calls:reentryCalls,ms:Math.round(performance.now()-warmStart)},initialByEndpoint:Object.fromEntries([...new Set(calls.slice(0,coldCalls).map(c=>c.path.replace(/\/\d+$/,'/:id')))].map(path=>[path,calls.slice(0,coldCalls).filter(c=>c.path.replace(/\/\d+$/,'/:id')===path).length]))}));
+  console.log(JSON.stringify({type,latencyPerRequestMs:latency,initialCalls:coldCalls,peakConcurrency:peak,heroMs,allReadyMs:firstMs,repeatSameFeedVmCalls:repeatSameVm,initialByEndpoint:Object.fromEntries([...new Set(calls.slice(0,coldCalls).map(c=>c.path.replace(/\/\d+$/,'/:id')))].map(path=>[path,calls.slice(0,coldCalls).filter(c=>c.path.replace(/\/\d+$/,'/:id')===path).length]))}));
 }

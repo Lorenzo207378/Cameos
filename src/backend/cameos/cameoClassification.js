@@ -5,7 +5,6 @@ import { dedupeCast, excludeCameosFromCast, mergeCharacterRoles } from '../../ut
 export const MAIN_CAST_CUTOFF = 8;
 export const MAX_SERIES_CAMEO_EPISODES = 2;
 export const DEFAULT_CAMEO_MIN_POPULARITY = 2;
-export const FAMOUS_CAMEO_MIN_POPULARITY = 4;
 
 /**
  * Regular expressions for detecting cameo conventions in character names.

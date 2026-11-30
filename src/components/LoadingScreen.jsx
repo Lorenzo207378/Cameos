@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import '../css/common/loadingScreen.css';
 
-const logoUrl = new URL('../assets/app-icon.png', import.meta.url).href;
+const logoUrl = new URL('../assets/app-icon.svg', import.meta.url).href;
 
 /**
  * LoadingScreen

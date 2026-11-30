@@ -87,7 +87,7 @@ Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeries
 | `appendCredits` | `loadEpisodeDetails` | `true` | Scarica `credits,videos` nella stessa coppia di GET bilingue e marca il record IndexedDB come `isComplete: true`. |
 | `language` / `normalizedLang` | `useSeriesViewModel`, `loadEpisodeDetails` | `'it-IT'` o `'en-US'` | Chiave primaria di cache; il cambio lingua sullo stesso episodio **non** rilancia il fetch grazie a `useEffectEvent` e ai campi bilingue in memoria. |
 | `force` | `handleRetryEpisode` | `true` (solo su Retry) | Su errore di rete forza il bypass del TTL di 5 minuti se online, preservando il fallback IndexedDB se offline. |
-| `size` | `episode.getStillUrl(langKey, 'w1280')` | `'w1280'` | Richiede direttamente al modello la variante HD del fotogramma still per `DetailBackdrop`, senza manipolare URL nella View. |
+| `size` | `episode.getStillUrl(langKey, getDetailBackdropSize(isMobile))` | `'w780'` (mobile) / `'w1280'` (desktop) | Richiede direttamente al modello la variante del fotogramma still adeguata al viewport per `DetailBackdrop`, riutilizzata identica da `MediaTrailerCard`. |
 | `langKey` | Getter di `Episode` e componenti figli | `'it'` o `'en'` | Traduzione live e coerente di titolo, trama, durata, badge `"Stagione X • Episodio Y"`, voti e trailer. |
 | `minPopularity` | `extractCameosFromGuestStars` (Backend) | `2` (default `DEFAULT_CAMEO_MIN_POPULARITY`) | Distingue le guest star di rilievo dalle comparse episodiche con la stessa soglia unificata usata su film, serie e pagina persona. |
 
@@ -107,7 +107,7 @@ flowchart TD
     Route -->|"!isPageReady || !episode"| Loader["LoadingScreen"]
     Route -->|"isPageReady && episode"| Page["div.film-detail-page.episode-detail-page"]
 
-    Page --> Bg["DetailBackdrop (still w1280)"]
+    Page --> Bg["DetailBackdrop (still w780 mobile / w1280 desktop)"]
     Page --> Content["div.carousel-page-padding.carousel-page-padding-compact"]
     Content --> TopBar["Top Bar: Pulsante Indietro + MediaTrailerCard"]
     Content --> Heading["Hero: h1 episodeTitle"]
@@ -120,7 +120,7 @@ flowchart TD
 ```
 
 #### Stati di visualizzazione
-- **Loading iniziale**: mostra [LoadingScreen](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx) finché `episode` non corrisponde alla tripla di route, `!loading` è vero e `useMovieImagesReady(episodeId, backdropSrc)` ha decodificato lo still `w1280` (`1200 ms` timeout).
+- **Loading iniziale**: mostra [LoadingScreen](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx) finché `episode` non corrisponde alla tripla di route, `!loading` è vero e `useMovieImagesReady(episodeId, backdropSrc)` ha decodificato lo still del backdrop (`1200 ms` timeout).
 - **Rivelazione sticky al cambio lingua (`revealedEpisodeKey`)**: una volta rivelata la pagina per `routeKey`, cambiare lingua `IT <-> EN` mantiene montata la pagina senza mostrare `<LoadingScreen />` né rilanciare `loadEpisodeDetails`, traducendo live titolo, trama, badge stagione/episodio, scheda tecnica, durata e trailer.
 - **Errore di rete vs Episodio non trovato**: con `!loading && !episode`, se `episodeError` è valorizzato renderizza [DetailNotFound](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx#L39-L86) con `role="alert"`, titolo `t('common.error')` e pulsante `Riprova` (`handleRetryEpisode` con `force: true`); altrimenti mostra `t('detail.episodeNotFound')` con solo il pulsante indietro.
 - **Route malformate non numeriche**: grazie a `isValidEpisodeRoute`, URL come `/series/888/season/abc/episode/1` hanno immediatamente `loading === false`, `episode === null` ed `episodeError === null`, approdando subito allo stato `Episodio non trovato` con 0 chiamate di rete.
@@ -139,7 +139,7 @@ flowchart TD
 | `useEffectEvent` (`fetchEpisodeData`) | Chiama `loadEpisodeDetails` leggendo `normalizedLang` corrente | Evita di includere `normalizedLang` nelle dipendenze di `useEffect`, azzerando i re-fetch inutili al cambio lingua. |
 | `useEffect` | Deps: `[id, seasonNumber, episodeNumber]` | Avvia il caricamento dell'episodio solo al mount o al cambio effettivo di uno dei tre parametri di route. |
 | `useCallback` (`handleRetryEpisode`) | Deps: `[id, seasonNumber, episodeNumber, normalizedLang, loadEpisodeDetails]` | Callback stabile passata a `DetailNotFound.onRetry` per forzare un nuovo tentativo con `force: true`. |
-| `useMovieImagesReady(episodeId, backdropSrc)` | [imageUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/imageUtils.js#L70-L74) | Precarica e decodifica lo still backdrop `w1280` prima della rivelazione iniziale (timeout 1200 ms). |
+| `useMovieImagesReady(episodeId, backdropSrc)` | [imageUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/imageUtils.js) | Precarica e decodifica lo still backdrop (`w780`/`w1280`) prima della rivelazione iniziale (timeout 1200 ms). |
 | `useScrollToTop(routeKey, isPageReady)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `scrollRestoration = 'manual'` e riporta lo scroll a `(0, 0)` a pagina pronta. |
 | `useGoBack(id ? APP_ROUTES.seriesOf(id) : APP_ROUTES.series)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L55-L60) | Torna indietro nella history interna o ripiega sulla scheda della serie madre (o su `/series`) in caso di accesso diretto. |
 
@@ -151,7 +151,7 @@ flowchart TD
 
 | Componente | File | Props passate in `TVSeriesEpisodeDetail.jsx` | Comportamento specifico episodio |
 | :--- | :--- | :--- | :--- |
-| `DetailBackdrop` | [MediaDetailLayout.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx) | `src={backdropSrc}` (`episode.getStillUrl(langKey, 'w1280')`) | Usa il fotogramma still HD dell'episodio come sfondo hero con sfumatura scura. |
+| `DetailBackdrop` | [MediaDetailLayout.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx) | `src={backdropSrc}` (`episode.getStillUrl(langKey, getDetailBackdropSize(isMobile))`) | Usa il fotogramma still dell'episodio (`w780` mobile / `w1280` desktop) come sfondo hero con sfumatura scura. |
 | `DetailNotFound` | [MediaDetailLayout.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx) | `icon="bi-tv"`, `title`, `onBack={goBack}`, `onRetry={episodeError ? handleRetryEpisode : undefined}` | Distingue errore di rete (`role="alert"` + pulsante `Riprova`) da episodio assente o route malformata (`Episodio non trovato`). |
 | `MediaTrailerCard` | [MediaTrailerCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaTrailerCard.jsx) | `media={episode}` | Mostra l'anteprima video dell'episodio se `episode.getTrailer(langKey)` è presente; altrimenti non renderizza nulla. |
 | `MediaOverview` | [MediaOverview.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaOverview.jsx) | `media={episode}`, `type="episode"` | Mostra trama localizzata, pillola `Stagione X • Episodio Y` / `Season X • Episode Y` e le due pillole di valutazione (TMDb e Cameos via `MediaRatingPill`). |

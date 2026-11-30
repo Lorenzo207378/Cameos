@@ -107,7 +107,7 @@ Tutti e tre i metodi delegano a [BaseRepository._executeEntityDetails](file:///C
 | `language` / `normalizedLang` | Hook → VM → Repo / `extractSeriesCameos` | `'it-IT'` o `'en-US'` | Chiave primaria di cache e `mediaTitle` dei camei; il cambio lingua sullo stesso titolo **non** rilancia i fetch perché `Series`, `Season` ed `Episode` in memoria sono già bilingue. |
 | `force` | `handleRetrySeries`, `handleRetrySeason` | `true` (solo su Retry) | Su errore rete/stagione forza il bypass del TTL di 5 minuti se online, mantenendo il fallback IndexedDB se offline. |
 | `maxEpisodes` / `minPopularity` | `extractSeriesCameos` (default `cameoClassification.js`) | `2` / `2` (omessi nella View) | Distingue le guest star di breve apparizione (1–2 episodi, popolarità `>= 2`) dal cast ricorrente della serie in simmetria con `PersonDetail`, senza chiamate HTTP extra. |
-| `size` | `series.getBackdropUrl(langKey, 'w1280')` | `'w1280'` | Richiede direttamente al modello la variante HD del backdrop via `resolveLocalizedImage`, senza `.replace()` nella View. |
+| `size` | `series.getBackdropUrl(langKey, getDetailBackdropSize(isMobile))` | `'w780'` (mobile) / `'w1280'` (desktop) | Richiede direttamente al modello la variante del backdrop adeguata al viewport tramite `getDetailBackdropSize(isMobile)`, condivisa con `MediaTrailerCard` e `TVSeasonsSection` per evitare doppi download. |
 | `langKey` | Getter di `Series`, `Season`, `Episode` | `'it'` o `'en'` | Traduzione live e coerente di titolo, tagline, trama, generi, stato, episodi e ricalibrazione pillole in `TVSeasonSelection`. |
 
 ---
@@ -126,7 +126,7 @@ flowchart TD
     Route -->|"!isPageReady || !series"| Loader["LoadingScreen"]
     Route -->|"isPageReady && series"| Page["div.film-detail-page.tv-series-detail-page"]
 
-    Page --> Bg["DetailBackdrop (w1280)"]
+    Page --> Bg["DetailBackdrop (w780 mobile / w1280 desktop)"]
     Page --> Content["div.carousel-page-padding"]
     Content --> TopBar["Top Bar: Pulsante Indietro + MediaTrailerCard (serie)"]
     Content --> Heading["Hero: h1 seriesTitle + p seriesTagline"]

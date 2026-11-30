@@ -15,65 +15,54 @@ La pagina applica rigorosamente l'architettura **MVVM unidirezionale** (`View ->
 ```mermaid
 flowchart LR
     View["Movies.jsx (View)"] --> MVM["MovieViewModel\n(extends MediaCatalogViewModel -> BaseViewModel)"]
-    View --> CVM["CameoViewModel\n(extends MediaCatalogViewModel -> BaseViewModel)"]
 
     MVM --> MRepo["MovieRepository\n(extends MediaCatalogRepository -> BaseRepository)"]
-    CVM --> CRepo["CameoRepository\n(extends MediaCatalogRepository -> BaseRepository)"]
 
-    MRepo <--> IDB[("IndexedDBService\nQUERIES / MOVIES / CAMEOS")]
-    CRepo <--> IDB
+    MRepo <--> IDB[("IndexedDBService\nQUERIES / MOVIES")]
 
     MRepo --> MBack["MovieBackend\n(extends BaseBackend)"]
-    CRepo --> CBack["CameoBackend\n(extends BaseBackend + cameoClassification)"]
 
     MBack --> API["ApiService + ApiServiceHelpers\n(Coda max 10, Dedup, IT+EN)"]
-    CBack --> API
 
     API --> TMDB[("TMDB API v3")]
 ```
 
-Al mount, `Movies.jsx` attiva **tre flussi dati indipendenti**:
+Al mount, `Movies.jsx` attiva **due flussi dati indipendenti** orchestrati da `MovieViewModel.loadFilmsFeed()`:
 
-1. **Film in tendenza (`trendingMovies`)** — orchestrati dentro `MovieViewModel.loadFilmsFeed()`.
-2. **Prossime uscite + 13 categorie di genere (`upcomingMovies`, `categoryMovies`)** — orchestrati in parallelo dentro `MovieViewModel.loadFilmsFeed()` seguendo l'ordine di [MOVIE_CATEGORY_CONFIG](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryConfig.js#L2-L60) (allineato 1:1 all'ordine visivo della pagina) e paginabili incrementalmente allo scorrimento.
-3. **Camei celebri (`famousCameos`)** — sezione a carattere di *archivio storico* gestita da `CameoViewModel.loadFamousCameos()`: viene caricata una sola volta all'ingresso nell'app, mantenuta in memoria per tutta la navigazione e paginabile solo su scorrimento esplicito dell'utente.
+1. **Film in tendenza (`trendingMovies`)** — slider Hero Top 10 del mese.
+2. **Prossime uscite + 13 categorie di genere (`upcomingMovies`, `categoryMovies`)** — orchestrati in parallelo seguendo l'ordine di [MOVIE_CATEGORY_CONFIG](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryConfig.js#L2-L60) (allineato 1:1 all'ordine visivo della pagina) e paginabili incrementalmente allo scorrimento.
 
 ---
 
-### 1.2 Layer ViewModel (`MovieViewModel`, `CameoViewModel`, `MediaCatalogViewModel`, `BaseViewModel`)
+### 1.2 Layer ViewModel (`MovieViewModel`, `MediaCatalogViewModel`, `BaseViewModel`)
 
 La gerarchia rispetta il principio di *Single Responsibility*:
-- [BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/BaseViewModel.js) gestisce esclusivamente lo stato osservabile immutabile compatibile con `useSyncExternalStore`, la normalizzazione della lingua, lo stato di connettività e la guardia anti race-condition `runAsync` ([BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/BaseViewModel.js#L201-L241)).
-- [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/MediaCatalogViewModel.js) estende `BaseViewModel` aggiungendo la logica condivisa di catalogo: `buildCategoryInitialState`, `_loadCategoryList`, `_loadMediaFeed`, `runSearch` e la paginazione unificata `loadPagination` ([MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/MediaCatalogViewModel.js#L132-L199)).
-- [MovieViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/movies/MovieViewModel.js) e [CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js) estendono `MediaCatalogViewModel` mantenendo i soli metodi e stati del proprio dominio.
+- [BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/BaseViewModel.js) gestisce esclusivamente lo stato osservabile immutabile compatibile con `useSyncExternalStore`, la normalizzazione della lingua, lo stato di connettività e la guardia anti race-condition `runAsync`.
+- [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/MediaCatalogViewModel.js) estende `BaseViewModel` aggiungendo la logica condivisa di catalogo: `buildCategoryInitialState`, `_loadCategoryList`, `_loadMediaFeed`, `runSearch` e la paginazione unificata `loadPagination`.
+- [MovieViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/movies/MovieViewModel.js) estende `MediaCatalogViewModel` mantenendo i soli metodi e stati del dominio Film.
 
 Punti chiave del flusso:
-- **Istanziazione condivisa**:
-  - `useMovieViewModel({ language: normalizedLang })` restituisce il singleton di sessione `sharedMovieVM` ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L55-L101)).
-  - `useCameoViewModel({ language: normalizedLang, shared: true })` restituisce il singleton di sessione `sharedCatalogCameoVM` ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L56-L109)), condiviso anche con `TVSeries.jsx`.
+- **Istanziazione condivisa**: `useMovieViewModel({ language: normalizedLang })` restituisce il singleton di sessione `sharedMovieVM` ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L67-L108)).
 - **Protezione da race condition**: `BaseViewModel.runAsync` assegna un contatore progressivo per ogni `operationKey` (`_requestCounters`); risposte lente arrivate fuori ordine vengono ignorate prima di aggiornare lo stato.
 - **Paginazione unificata (`MediaCatalogViewModel.loadPagination`)**:
-  - Gestisce sia il caricamento iniziale multipagina (`initialPages: 2` → scarica pagine `1` e `2` in parallelo) sia l'accodamento incrementale (`append: true` → pagina `currentPage + 1`).
+  - Gestisce sia il caricamento iniziale (`initialPages: 1` → scarica pagina `1` per ogni carosello) sia l'accodamento incrementale (`append: true` → pagina `currentPage + 1`).
   - **Ritorno su `/` senza flash del loader**: quando `retainPages: true` è attivo nella stessa lingua e la categoria possiede già elementi in memoria (`hasRetainedItems`), la rivalidazione in background avviene **senza** riportare `categoryPagination[key].loading` a `true`. Se invece cambia lingua, la lista è vuota o `force: true` (`retainPages: false`), imposta normalmente `loading: true`.
-  - **Isolamento per categoria e uniformità di `upcoming`**: ogni categoria ha una propria voce in `categoryPagination[key]` (`{ page, totalPages, hasMore, loadingMore, loading, error, language }`) unita a commit tramite `mergeCategoryPatch`, con cattura locale `requestError` in `loadPagination` resistente a operazioni concorrenti. Anche `loadUpcomingMovies` ([MovieViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/movies/MovieViewModel.js#L113-L124)) popola `groupedListProp: 'categoryMovies'` oltre a `upcomingMovies`, delegando il filtraggio temporale esclusivamente a Repository e Backend (nessun filtro ridondante nel ViewModel).
-- **Politica archivio storico per `CameoViewModel.loadFamousCameos`** ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js#L252-L288)):
-  - Con `onlyIfEmpty: true`, se `famousCameos` contiene già dati in memoria oppure esiste una chiamata `loadFamousCameos` già in corso (`_pendingOperations`), ritorna immediatamente senza interrogare la Repository.
-  - Con `loadMoreFamousCameos()` (`append: true`) carica la pagina successiva da 8 camei e la accoda allo stato condiviso.
+  - **Isolamento per categoria e uniformità di `upcoming`**: ogni categoria ha una propria voce in `categoryPagination[key]` (`{ page, totalPages, hasMore, loadingMore, loading, error, language }`) unita a commit tramite `mergeCategoryPatch`, con cattura locale `requestError` in `loadPagination` resistente a operazioni concorrenti. Anche `loadUpcomingMovies` ([MovieViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/movies/MovieViewModel.js#L127-L138)) popola `groupedListProp: 'categoryMovies'` oltre a `upcomingMovies`, delegando il filtraggio temporale esclusivamente a Repository e Backend (nessun filtro ridondante nel ViewModel).
 
 ---
 
-### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `MediaCatalogRepository`, `MovieRepository`, `CameoRepository`)
+### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `MediaCatalogRepository`, `MovieRepository`)
 
 La Repository è il punto di controllo unico di **caching, deduplicazione, persistenza locale e resilienza offline**, strutturato su due classi base:
-- [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js): meccaniche generiche di persistenza, deduplicazione in-flight, TTL (`executeCatalogQuery`, [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L259-L322)), fallback offline (`executeWithFallback`, [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L106-L137)), caching di singole entità da lista (`_cacheEntitiesFromList`) e dettagli (`_executeEntityDetails`).
-- [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js): specializzazione per il dominio catalogo media (`_executeMediaCatalogPage`, `_getGenres`, `_executeMediaSearch`, `_searchLocalEntities`), estesa da `MovieRepository`, `SeriesRepository` e `CameoRepository`.
+- [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js): meccaniche generiche di persistenza, deduplicazione in-flight, TTL (`executeCatalogQuery`), fallback offline (`executeWithFallback`), caching di singole entità da lista (`_cacheEntitiesFromList`) e dettagli (`_executeEntityDetails`).
+- [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js): specializzazione per il dominio catalogo media (`_executeMediaCatalogPage`, `_getGenres`, `_executeMediaSearch`, `_searchLocalEntities`), estesa da `MovieRepository`.
 
 #### Politica di esecuzione (`executeCatalogQuery` + `executeWithFallback`)
 
 1. **Deduplicazione in-flight (`this._catalogRequests`)**: se due chiamate richiedono contemporaneamente la stessa chiave `storeName:cacheKey` (es. React StrictMode in dev o più componenti), condividono la stessa `Promise` senza duplicare lavoro di rete o scrittura DB.
 2. **Controllo freschezza TTL (`CATALOG_CACHE_TTL_MS = 300_000 ms` = 5 minuti)** ([catalogCache.js](file:///C:/GitHub_Repositories/Cameos/src/repository/catalogCache.js#L1-L7)):
    - Se `force` è `false`, legge la chiave in IndexedDB e verifica `Date.now() - timestamp < 300_000`.
-   - **TTL Hit**: restituisce subito i modelli re-idratati (`new Movie(...)` / `new Cameo(...)`) senza chiamare la rete e **senza rinnovare il TTL**.
+   - **TTL Hit**: restituisce subito i modelli re-idratati (`new Movie(...)`) senza chiamare la rete e **senza rinnovare il TTL**.
    - **Cache Miss / TTL Scaduto / `force: true`**: passa a `executeWithFallback`.
 3. **Network-First con Fallback Offline (`executeWithFallback`)**:
    - **Online (`isOnline() === true`)**: invoca `fetchRemote()` sul Backend → persiste il risultato in IndexedDB con `saveLocal()` → ritorna i dati freschi. Se la rete fallisce (errore HTTP/timeout), tenta `getLocal()`: se trova dati in cache (anche oltre i 5 minuti), li restituisce invece di fallire.
@@ -88,13 +77,12 @@ Database: `cameos_pwa_db` v3 gestito da [IndexedDBService.js](file:///C:/GitHub_
 | [MovieRepository.getTrendingMovies](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L141-L158) | `STORES.QUERIES` | `trending_movies:language=<lang>&limit=10&onlyReleased=true&page=1&timeWindow=month` | Inserisce i singoli `Movie` in `STORES.MOVIES` (`movie:<id>:<lang>`, `isComplete: false`) **solo se non già presenti** |
 | [MovieRepository.getUpcomingMovies](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L87-L102) | `STORES.QUERIES` | `upcoming_movies:language=<lang>&page=<p>` | Inserisce i singoli `Movie` in `STORES.MOVIES` (`isComplete: false`, solo se assenti) e ri-applica il filtro `isMediaUpcoming` contro la data odierna anche sui dati letti da cache |
 | [MovieRepository.getMoviesByCategory](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L114-L128) | `STORES.QUERIES` | `category_movies_<key>:categoryKey=<key>&language=<lang>&page=<p>` | Inserisce i singoli `Movie` in `STORES.MOVIES` (`isComplete: false`, solo se assenti) |
-| [CameoRepository.getFamousCameos](file:///C:/GitHub_Repositories/Cameos/src/repository/cameos/CameoRepository.js#L196-L231) | `STORES.CAMEOS` | `famous_cinema_cameos:language=<lang>&limit=8&page=<p>` | Salva `{ cacheKey, cachedAt, data }` con array `Cameo` (inclusi `mediaTitles` bilingue). **Non** scrive in `STORES.MOVIES` (evita record privi di `watch/providers` e `videos`). |
 
-- **Inserimento senza sovrascrittura ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L148-L169))**: quando le liste catalogo salvano le singole card in `STORES.MOVIES` tramite `putMany(..., { shouldReplace: (existing) => !existing })`, la condizione viene valutata atomicamente dentro la transazione IndexedDB: i record sommari (`isComplete: false`) vengono scritti **solo se la chiave non esiste già**, evitando qualsiasi sovrascrittura sia di dettagli completi (`isComplete: true`) sia di record già presenti nello store. Lo stesso principio si applica anche a `CameoRepository.getMovieCameos` ([CameoRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/cameos/CameoRepository.js#L163-L178)).
+- **Inserimento senza sovrascrittura ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L148-L169))**: quando le liste catalogo salvano le singole card in `STORES.MOVIES` tramite `putMany(..., { shouldReplace: (existing) => !existing })`, la condizione viene valutata atomicamente dentro la transazione IndexedDB: i record sommari (`isComplete: false`) vengono scritti **solo se la chiave non esiste già**, evitando qualsiasi sovrascrittura sia di dettagli completi (`isComplete: true`) sia di record già presenti nello store.
 
 ---
 
-### 1.4 Layer Backend & Sorgente Remota (`MovieBackend`, `CameoBackend`, `ApiService`)
+### 1.4 Layer Backend & Sorgente Remota (`MovieBackend`, `ApiService`)
 
 #### `ApiService` e `ApiServiceHelpers` ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js), [ApiServiceHelpers.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiServiceHelpers.js))
 
@@ -114,10 +102,6 @@ Database: `cameos_pwa_db` v3 gestito da [IndexedDBService.js](file:///C:/GitHub_
    - Arricchimento stato: filtra i candidati con `isMediaUpcoming`, poi verifica con concorrenza limitata a 4 (`_enrichWithConcurrency`, [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js#L107-L123)) lo `status` reale chiamando `GET /movie/{id}` per i candidati senza `status`, scartando film marcati `Released` su TMDB.
 3. **13 Categorie di genere (`MovieBackend.getMoviesByCategory`)** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js#L79-L86), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js#L55-L77)):
    - Endpoint: `GET /discover/movie` con `page`, `sort_by=popularity.desc`, `primary_release_date.lte=<oggi>` (esclude titoli non ancora usciti), `with_genres=<genreId>` (e `vote_count.gte=500` per `sagas`).
-4. **Camei celebri (`CameoBackend.getFamousCameos`)** ([CameoBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/CameoBackend.js#L161-L249), [cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/cameoClassification.js#L1-L85)):
-   - **Step A**: `GET /discover/movie` con `with_keywords=179430` (keyword TMDB *cameo*) e `sort_by=vote_count.desc`. Ogni pagina di 8 camei seleziona una finestra di **4 film** (pagine 1..5 condividono i 20 film di `heavyPage = 1`). Il numero totale di pagine è calcolato dinamicamente dal catalogo reale TMDB (`totalPages = Math.max(1, (heavyRes?.total_pages || 1) * 5)`), così la paginazione termina esattamente alla fine dei dati disponibili.
-   - **Step B**: per ciascuno dei 4 film chiama `getMovieCameos({ movieId, minPopularity: FAMOUS_CAMEO_MIN_POPULARITY, language })` (soglia dedicata `4` definita in `cameoClassification.js`) → `GET /movie/{id}?append_to_response=credits,images&include_image_language=it,en,null` (IT+EN).
-   - **Step C (euristica cameo pura in `cameoClassification.js`)**: `analyzeCameoRole` e `resolveCameoBadge` marcano un membro del cast come cameo se il personaggio contiene indicatori espliciti (`self`, `himself`, `herself`, `se stesso`, `cameo`, `uncredited`, nome dell'attore stesso) oppure se `order >= 8` e `popularity >= FAMOUS_CAMEO_MIN_POPULARITY` (`4`). Prende al massimo i **top 2** per popolarità per film, fino al raggiungimento di `limit` (8 per pagina), popolando sia `mediaTitles: { it, en }` sia `mediaTitle`.
 
 ---
 
@@ -125,21 +109,15 @@ Database: `cameos_pwa_db` v3 gestito da [IndexedDBService.js](file:///C:/GitHub_
 
 | Parametro | Layer / Chiamata | Valore in `Movies.jsx` | Motivazione tecnica |
 | :--- | :--- | :--- | :--- |
-| `language` / `normalizedLang` | Hook → VM → Repo → Backend → API | `'it-IT'` o `'en-US'` | Chiave primaria di ordinamento/fallback e partizionamento cache in `STORES.QUERIES` e `STORES.CAMEOS`; assicura coerenza con la lingua attiva in `LanguageContext`. |
-| `shared: true` | `useCameoViewModel` | `true` | Collega `Movies.jsx` al singleton `sharedCatalogCameoVM` invece di creare un'istanza locale: consente di conservare i camei celebri navigando tra Film, Dettagli e Serie TV. |
-| `initialPages` | `loadFilmsFeed`, `retryByCategory` | `2` | Carica subito 2 pagine (~40 film per carosello) in parallelo per garantire riempimento completo su desktop/monitor larghi e scorrimento immediato senza attendere una chiamata al primo click. |
-| `retainPages` | `loadFilmsFeed` → `loadPagination` | `!force` (`true`) | Quando si torna su `/` nella stessa lingua, preserva tutte le pagine già caricate dall'utente (es. 4 pagine dopo lo scroll) invece di troncarle a 2, ed evita di rimettere `loading: true`. |
-| `append` | `loadMoreByCategory`, `loadMoreFamousCameos` | `true` | Indica a `loadPagination` di richiedere `currentPage + 1` e accodare i nuovi elementi (deduplicandoli per chiave stabile) impostando `loadingMore: true` invece di `loading: true`. |
+| `language` / `normalizedLang` | Hook → VM → Repo → Backend → API | `'it-IT'` o `'en-US'` | Chiave primaria di ordinamento/fallback e partizionamento cache in `STORES.QUERIES`; assicura coerenza con la lingua attiva in `LanguageContext`. |
+| `initialPages` | `loadFilmsFeed`, `retryByCategory` | `1` | Carica 1 pagina (~20 film per carosello) all'apertura, dimezzando le richieste TMDB iniziali e il numero di nodi DOM pur riempiendo il viewport (eventuali righe sparse attivano l'auto-fill progressivo di `useCarouselNavigation`). |
+| `retainPages` | `loadFilmsFeed` → `loadPagination` | `!force` (`true`) | Quando si torna su `/` nella stessa lingua, preserva tutte le pagine già caricate dall'utente (es. 3 pagine dopo lo scroll) invece di troncarle a 1, ed evita di rimettere `loading: true`. |
+| `append` | `loadMoreByCategory` | `true` | Indica a `loadPagination` di richiedere `currentPage + 1` e accodare i nuovi elementi (deduplicandoli per chiave stabile) impostando `loadingMore: true` invece di `loading: true`. |
 | `timeWindow` | `loadTrendingMovies` | `'month'` | Seleziona l'endpoint `/discover/movie` filtrato sugli ultimi 30 giorni per mostrare uscite recenti ad alta popolarità anziché classifiche giornaliere volatili. |
 | `onlyReleased` | `loadTrendingMovies` | `true` | Esclude dallo slider Hero titoli non ancora distribuiti, tenendoli separati nel carosello dedicato `upcoming`. |
 | `limit` (Trending) | `MovieRepository.getTrendingMovies` | `10` (default) | Coerente con lo slider Hero (massimo 10 dot / Top 10 del mese) e riduce il numero di oggetti salvati in cache. |
-| `limit` (Camei) | `loadFamousCameos` | `16` | Tradotto da `CameoViewModel` in `initialPages = Math.ceil(16 / 8) = 2` tranche (8 colonne × 2 righe su desktop), così lo scorrimento iniziale è immediato. |
-| `onlyIfEmpty` | `loadFamousCameos` (mount) | `true` | Attua la politica di *archivio storico*: carica i camei una sola volta a inizio sessione e blocca ogni re-fetch durante la navigazione interna o il cambio lingua (i titoli si traducono in memoria via `mediaTitles`). |
-| `force` | `loadFamousCameos` (mount e retry) | `true` | Su ingresso fresco nell'app (stato vuoto) forza un fetch aggiornato da TMDB se online, mantenendo comunque il fallback automatico su IndexedDB se offline; su Retry ignora eventuale stato stantio. |
 | `primary_release_date.lte` | `MovieBackend.getMoviesByCategory` | data odierna (`YYYY-MM-DD`) | Impedisce che film futuri non ancora usciti appaiano nei caroselli di genere con valutazioni 0 o nulle. |
 | `vote_count.gte` | `MOVIE_CATEGORY_CONFIG.sagas` | `500` | Filtra i titoli `28,12` (Azione + Avventura) mantenendo solo grandi franchise e saghe affermate. |
-| `with_keywords` | `CameoBackend.getCameoHeavyMovies` | `'179430'` | Keyword ufficiale TMDB per opere contenenti camei; evita di scansionare film casuali. |
-| `minPopularity` | `CameoBackend._appendFamousMovieCameos` | `FAMOUS_CAMEO_MIN_POPULARITY` (`4`) | Soglia dedicata ai camei celebri in homepage (`cameoClassification.js`), più selettiva rispetto a `DEFAULT_CAMEO_MIN_POPULARITY` (`2`) usato nelle pagine di dettaglio. |
 
 ---
 
@@ -166,22 +144,18 @@ flowchart TD
     Car --> Head["CarouselHeading (useSingleLineFit)"]
     Car --> Cards["N × MediaCard"]
 
-    Main --> Famous["FamousCameosSection"]
-    Famous --> CarC["Carousel (CSS Grid: 1 riga su mobile, 2 righe su desktop)"]
-    CarC --> CCards["CameoCard"]
-
     Main --> Rev["ReviewSection (fuori scope)"]
 ```
 
 #### Gestione degli stati UI per sezione
 
-| Stato | `TrendingMediaCardSlider` | `MediaCarousel` (14 categorie) | `FamousCameosSection` |
-| :--- | :--- | :--- | :--- |
-| **Loading iniziale** (`items=[]`, `loading=true`) | Box Hero shimmer con `data-catalog-loading="true"` e `role="status"` | `CarouselHeading` + 8 skeleton poster (`catalog-placeholder-track`) con `data-catalog-loading="true"` | Card vetro con header + spinner centrato e `data-catalog-loading="true"` |
-| **Successo** (`items.length > 0`) | Card centrale + 2 anteprime laterali (desktop) + controlli/dot + swipe | `Carousel` scrollabile orizzontalmente con `MediaCard` + auto-fill viewport | `Carousel` a 2 righe (desktop) o 1 riga 84% (mobile) con `CameoCard` |
-| **Caricamento pagina successiva** (`isLoadingMore=true`) | N/A | Spinner compatto in coda alla track (`.carousel-loading`) | Spinner compatto in coda alla track (`.carousel-loading`) |
-| **Errore senza dati** (`items=[]`, `error!=null`) | Box errore `role="alert"` + pulsante `common.retry` (`onRetry`) | `CarouselHeading` + alert `role="alert"` + pulsante `common.retry` (`onRetry`) | Header + alert centrato `role="alert"` + pulsante `common.retry` (`onRetry`) |
-| **Vuoto senza errori** (`items=[]`, `loading=false`, `error=null`) | Ritorna `null` | Ritorna `null` | Ritorna `null` |
+| Stato | `TrendingMediaCardSlider` | `MediaCarousel` (14 categorie) |
+| :--- | :--- | :--- |
+| **Loading iniziale** (`items=[]`, `loading=true`) | Box Hero shimmer con `data-catalog-loading="true"` e `role="status"` | `CarouselHeading` + 8 skeleton poster (`catalog-placeholder-track`) con `data-catalog-loading="true"` |
+| **Successo** (`items.length > 0`) | Card centrale + 2 anteprime laterali (desktop) + controlli/dot + swipe | `Carousel` scrollabile orizzontalmente con `MediaCard` + auto-fill viewport |
+| **Caricamento pagina successiva** (`isLoadingMore=true`) | N/A | Spinner compatto in coda alla track (`.carousel-loading`) |
+| **Errore senza dati** (`items=[]`, `error!=null`) | Box errore `role="alert"` + pulsante `common.retry` (`onRetry`) | `CarouselHeading` + alert `role="alert"` + pulsante `common.retry` (`onRetry`) |
+| **Vuoto senza errori** (`items=[]`, `loading=false`, `error=null`) | Ritorna `null` | Ritorna `null` |
 
 ---
 
@@ -193,15 +167,14 @@ flowchart TD
 | :--- | :--- | :--- |
 | `useTranslation()` | `const { t, normalizedLang } = useTranslation()` | Legge lingua attiva (`'it-IT'` / `'en-US'`) e funzione di traduzione da `LanguageContext`; reagisce automaticamente al cambio lingua. |
 | `useMovieViewModel({ language })` | Wrapper di `useViewModel` (`useState` + `useSyncExternalStore` + `useEffect` lingua/rete) | Sottoscrive la pagina allo snapshot immutabile di `sharedMovieVM` in modo tearing-safe (React 19). In `Movies.jsx` vengono **destrutturati solo slice e metodi usati** (mai l'intero oggetto `movieViewModel` nelle dipendenze di memo/effetti). |
-| `useCameoViewModel({ language, shared: true })` | Wrapper di `useViewModel` su `sharedCatalogCameoVM` | Collega la pagina al ViewModel condiviso dei camei, preservando i dati tra `Movies` e `TVSeries`. |
 | `useRef(null)` | `contentRef` | Fornisce a `usePageReady` il riferimento diretto al contenitore `.main-page` per ispezionare solo i nodi visibili nel viewport senza query globali su `document`. |
-| `usePageReady(contentRef, movieState, cameoState)` | [usePageReady.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/usePageReady.js) (`useState` + `useEffect` + `requestAnimationFrame` + `preloadImages`) | Attende esclusivamente il completamento di `[data-catalog-loading="true"]` e `.carousel-loading` **visibili nel viewport iniziale**, decodifica le relative immagini (`timeoutMs: 1200`) e `document.fonts.ready`, poi abilita `isPageReady = true` così i caroselli fuori schermo non bloccano l'apertura della pagina. |
+| `usePageReady(contentRef, movieState)` | [usePageReady.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/usePageReady.js) (`useState` + `useEffect` + `requestAnimationFrame` + `preloadImages`) | Attende esclusivamente il completamento di `[data-catalog-loading="true"]` e `.carousel-loading` **visibili nel viewport iniziale**, decodifica le relative immagini (`timeoutMs: 1200`) e `document.fonts.ready`, poi abilita `isPageReady = true` così i caroselli fuori schermo non bloccano l'apertura della pagina. |
 | `useScrollToTop('movies', isPageReady)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `history.scrollRestoration = 'manual'` (con cleanup simmetrico allo smontaggio) e riporta lo scroll a `(0, 0)` non appena `isPageReady` diventa `true`. |
-| `useEffect` (fetch iniziale) | Deps: `[loadFilmsFeed, loadFamousCameos, normalizedLang]` | Avvia il caricamento asincrono del feed film e dei camei al mount e al cambio lingua. Le azioni provengono da campi bound del ViewModel, quindi sono referenzialmente stabili. |
+| `useEffect` (fetch iniziale) | Deps: `[loadFilmsFeed, normalizedLang]` | Avvia il caricamento asincrono del feed film (`initialPages: 1`) al mount e al cambio lingua. Le azioni provengono da campi bound del ViewModel, quindi sono referenzialmente stabili. |
 | `useMemo` (`carouselSections`) | Deps: `[upcomingMovies, categoryMovies, t]` | Costruisce la lista ordinata delle 14 sezioni tramite [getMovieCarouselSections](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js#L4-L92) passando solo `{ upcomingMovies, categoryMovies }`: evita ricalcoli inutili quando cambiano altri campi di `movieViewModel` (es. `trendingMovies`, `categoryPagination`, `loading`). |
 | `useMemo` (`loadMoreByCategory`) | Deps: `[loadMoviesFromCategory, loadUpcomingMovies]` | Costruisce **una sola volta** la mappa `{ [key]: () => void }` sulle chiavi statiche `MOVIE_CATEGORY_KEYS`. È `useMemo` (non `useCallback`) perché produce un oggetto di 14 callback, impossibile da generare con `useCallback` dentro `.map()` per le Rules of Hooks. |
-| `useMemo` (`retryByCategory`) | Deps: `[loadMoviesFromCategory, loadUpcomingMovies, normalizedLang]` | Costruisce una mappa stabile `{ [key]: () => void }` per il retry di ciascuna delle 14 categorie, coerente con `loadMoreByCategory`, aggiornandosi solo al cambio lingua. |
-| `useCallback` (`handleRetryTrending`, `handleRetryFamousCameos`) | Deps: `[loadTrendingMovies, normalizedLang]` / `[loadFamousCameos, normalizedLang]` | Singole callback stabili passate come `onRetry` a `TrendingMediaCardSlider` e `FamousCameosSection`. |
+| `useMemo` (`retryByCategory`) | Deps: `[loadMoviesFromCategory, loadUpcomingMovies, normalizedLang]` | Costruisce una mappa stabile `{ [key]: () => void }` per il retry (`initialPages: 1`) di ciascuna delle 14 categorie, coerente con `loadMoreByCategory`, aggiornandosi solo al cambio lingua. |
+| `useCallback` (`handleRetryTrending`) | Deps: `[loadTrendingMovies, normalizedLang]` | Callback stabile passata come `onRetry` a `TrendingMediaCardSlider`. |
 
 #### Hook chiave nei componenti figli di `Movies.jsx`
 
@@ -256,20 +229,4 @@ Slider Hero con rotazione automatica ogni 7 s (in pausa su hover, focus tastiera
 - **Figli interni**:
   - `Carousel` ([Carousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/Carousel.jsx)): props `{ header, children, itemCount, className, headerClassName, trackClassName, previousLabel, nextLabel, scrollDistance='page', onLoadMore, hasMore, isLoadingMore }`.
   - `CarouselHeading` ([CarouselHeading.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/CarouselHeading.jsx)): props `{ title, subtitle, as='h3', className, subtitleClassName='text-success', titleLink }`.
-  - `MediaCard` ([MediaCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCard.jsx)): props `{ item, type='movie', upcoming=false, showType=false, variant='default', role=null }`. Risolve titolo e poster localizzati nella lingua corrente (`langKey`) con fallback su `IMAGE_PLACEHOLDERS.POSTER`.
-
-#### 4. `FamousCameosSection` ([FamousCameosSection.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/cameo/FamousCameosSection.jsx))
-Renderizza direttamente le card `CameoCard` (già deduplicate dal ViewModel/paginazione) in una traccia CSS Grid `.famous-cameos-track` a 2 righe su desktop/tablet e 1 riga su mobile (`84%` larghezza card), senza chunking JS.
-
-| Prop | Tipo | Default | Ruolo |
-| :--- | :--- | :--- | :--- |
-| `cameos` | `Array<Cameo>` | `[]` | Lista camei celebri dalla sessione |
-| `loading` | `boolean` | `false` | Mostra placeholder vetro + spinner con `data-catalog-loading` se `cameos` è vuoto |
-| `error` | `Error \| string \| object \| null` | `null` | Mostra messaggio errore `role="alert"` se `cameos` è vuoto |
-| `onLoadMore` | `() => any` | `undefined` | Callback per caricare la tranche successiva (`loadMoreFamousCameos`) |
-| `onRetry` | `() => void` | `undefined` | Callback del pulsante `common.retry` in stato di errore |
-| `hasMore` | `boolean` | `false` | Indica se sono disponibili ulteriori pagine di camei |
-| `isLoadingMore` | `boolean` | `false` | Mostra lo spinner in coda alla track |
-
-- **Figlio interno**:
-  - `CameoCard` ([CameoCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/cameo/CameoCard.jsx)): props `{ cameo, className='', variant='default' }`. Visualizza foto profilo attore (`getProfileSrc`), nome linkato a `/person/:id`, pill `uncredited` se applicabile, personaggio, titolo del film risolto nella lingua attiva tramite `cameo.getMediaTitle(langKey)` linkato a `/movie/:mediaId` e CTA *"Vedi scheda attore"*.
+  - `MediaCard` ([MediaCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCard.jsx)): props `{ item, type='movie', upcoming=false, showType=false, variant='default', role=null }`. Risolve titolo e poster localizzati nella lingua corrente (`langKey`) con `srcSet` responsive (`buildTmdbSrcSet`: `w185`/`w342`/`w500`), `sizes`, `decoding="async"` e fallback su `IMAGE_PLACEHOLDERS.POSTER`.

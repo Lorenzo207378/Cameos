@@ -8,6 +8,7 @@ import MediaPreferencesBar from '../media/MediaPreferencesBar.jsx';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useDevice } from '../../contexts/DeviceContext.jsx';
 import { useSeriesViewModel } from '../../viewmodel/index.js';
+import { getDetailBackdropSize } from '../../utils/imageUtils.js';
 import '../../css/tv/tvSeasonsSection.css';
 
 /**
@@ -78,7 +79,7 @@ export default function TVSeasonsSection({
       media={activeSeason}
       placement="inline"
       variant="card"
-      fallbackImage={series.getBackdropUrl?.(langKey)}
+      fallbackImage={series.getBackdropUrl?.(langKey, getDetailBackdropSize(isMobile))}
       ctaLabel={formatTranslation(t('detail.watchSeasonTrailer'), { number: selectedSeasonNumber })}
     />
   );

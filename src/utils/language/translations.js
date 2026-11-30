@@ -155,8 +155,6 @@ export const translations = {
             westernSub: 'Duelli, Avventure & Storie del Vecchio West',
             soapTitle: 'Soap Opera & Intrighi',
             soapSub: 'Passioni, Segreti & Drammi Quotidiani',
-            easterEggsTag: 'Easter Egg & Curiosità',
-            cameoHistoryTitle: 'Camei della Storia del Cinema',
             guestStarsTag: 'Guest Star & Crossover',
             cameoTvTitle: 'Camei e Star nelle Serie TV',
             viewAllCameos: 'Vedi tutti i camei ({count})',
@@ -168,7 +166,7 @@ export const translations = {
             scrollRight: 'Scorri a destra'
         },
 
-        // Schede Media & Cameo (MediaCard, CameoCard)
+        // Schede Media (MediaCard)
         cards: {
             ratingNotAvailable: 'N/D',
             movieType: 'Film',
@@ -179,7 +177,6 @@ export const translations = {
             easterEgg: 'Easter Egg',
             inTheRoleOf: 'Nel ruolo di:',
             appearance: 'Apparizione:',
-            clickForActorDetails: 'Vedi scheda attore',
             uncredited: 'uncredited',
             upcoming: 'In arrivo'
         },
@@ -683,8 +680,6 @@ export const translations = {
             westernSub: 'Duels, Outlaws & Tales of the Old West',
             soapTitle: 'Soap Operas & Intrigue',
             soapSub: 'Passions, Secrets & Daily Dramas',
-            easterEggsTag: 'Easter Eggs & Trivia',
-            cameoHistoryTitle: 'Cameos in Cinema History',
             guestStarsTag: 'Guest Stars & Crossovers',
             cameoTvTitle: 'Cameos and Stars in TV Series',
             viewAllCameos: 'View all cameos ({count})',
@@ -696,7 +691,7 @@ export const translations = {
             scrollRight: 'Scroll right'
         },
 
-        // Media & Cameo Cards
+        // Media Cards
         cards: {
             ratingNotAvailable: 'N/A',
             movieType: 'Movie',
@@ -707,7 +702,6 @@ export const translations = {
             easterEgg: 'Easter Egg',
             inTheRoleOf: 'In the role of:',
             appearance: 'Appearance:',
-            clickForActorDetails: 'View actor profile',
             uncredited: 'uncredited',
             upcoming: 'Coming soon'
         },

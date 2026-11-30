@@ -1,12 +1,11 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
-import { Cameo, Movie, Series, Season, Episode, isExcludedMedia } from '../../models/utils/index.js';
+import { Cameo, Movie, Season, Episode, isExcludedMedia } from '../../models/utils/index.js';
 import { dedupeCast } from '../../utils/formatters.js';
 import { BaseBackend } from '../BaseBackend.js';
 import {
   MAIN_CAST_CUTOFF,
   MAX_SERIES_CAMEO_EPISODES,
   DEFAULT_CAMEO_MIN_POPULARITY,
-  FAMOUS_CAMEO_MIN_POPULARITY,
   CAMEO_ROLE_REGEX,
   analyzeCameoRole,
   resolveCameoBadge,
@@ -15,8 +14,6 @@ import {
   extractCameosFromMovieCast,
   extractCameosFromSeriesCast
 } from './cameoClassification.js';
-
-const CAMEO_KEYWORD_ID = '179430';
 
 /**
  * CameoBackend
@@ -96,7 +93,7 @@ export class CameoBackend extends BaseBackend {
 
   /**
    * Synchronously derive cameos from an already-loaded Series model or payload.
-   * @param {Series|Object|null} series
+   * @param {import('../../models/Series.js').Series|Object|null} series
    * @param {Object} [options={}]
    * @param {number} [options.maxEpisodes=MAX_SERIES_CAMEO_EPISODES]
    * @param {number} [options.minPopularity=DEFAULT_CAMEO_MIN_POPULARITY]
@@ -109,148 +106,6 @@ export class CameoBackend extends BaseBackend {
       minPopularity,
       language: language || this.apiService.defaultLanguage
     });
-  }
-
-  /**
-   * Discover TV series known for frequent cameos (TMDB keyword 179430)
-   * @param {Object} [params={}]
-   * @param {number} [params.page=1]
-   * @param {string} [params.sortBy='popularity.desc']
-   * @param {string} [params.language]
-   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
-   */
-  async getCameoHeavySeries({ page = 1, sortBy = 'popularity.desc', language } = {}) {
-    /** @type {import('../../service/ApiServiceHelpers.js').ApiPage} */
-    const data = await this.apiService.discoverTv({
-      page,
-      with_keywords: CAMEO_KEYWORD_ID,
-      sort_by: sortBy,
-      language
-    });
-
-    return this._mapPaginatedResults(data, (item) => new Series(item));
-  }
-
-  /**
-   * Discover movies known for frequent cameos (TMDB keyword 179430)
-   * @param {Object} [params={}]
-   * @param {number} [params.page=1]
-   * @param {string} [params.sortBy='popularity.desc']
-   * @param {string} [params.language]
-   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
-   */
-  async getCameoHeavyMovies({ page = 1, sortBy = 'popularity.desc', language } = {}) {
-    /** @type {import('../../service/ApiServiceHelpers.js').ApiPage} */
-    const data = await this.apiService.discoverMovie({
-      page,
-      with_keywords: CAMEO_KEYWORD_ID,
-      sort_by: sortBy,
-      language
-    });
-
-    return this._mapPaginatedResults(data, (item) => new Movie(item));
-  }
-
-  /**
-   * Get famous movie cameos dynamically from TMDB cameo-heavy movies
-   * @param {Object} [params={}]
-   * @param {number} [params.page=1]
-   * @param {number} [params.limit=8]
-   * @param {string} [params.language]
-   * @returns {Promise<{ page: number, totalPages: number, totalResults: number, results: Array<Cameo>, hasMore: boolean }>}
-   */
-  async getFamousCameos({ page = 1, limit = 8, language } = {}) {
-    const { candidateMovies, totalPages } = await this._getFamousCandidateMovies(page, language);
-
-    const cameos = [];
-    for (const movie of candidateMovies) {
-      if (cameos.length >= limit) break;
-      try {
-        await this._appendFamousMovieCameos(cameos, movie, limit, language);
-      } catch {
-        // Continue with next movie
-      }
-    }
-
-    const totalResults = totalPages * limit;
-
-    return {
-      page,
-      totalPages,
-      totalResults,
-      results: cameos,
-      hasMore: page < totalPages
-    };
-  }
-
-  /** Fetch the four-movie window backing a famous-cameo page. */
-  async _getFamousCandidateMovies(page, language) {
-    const moviesPerPage = 4;
-    const heavyPage = Math.floor(((page - 1) * moviesPerPage) / 20) + 1;
-    const movieOffsetInHeavy = ((page - 1) * moviesPerPage) % 20;
-
-    const heavyRes = await this.getCameoHeavyMovies({
-      page: heavyPage,
-      sortBy: 'vote_count.desc',
-      language
-    });
-
-    const candidateMovies = (heavyRes.results || []).slice(movieOffsetInHeavy, movieOffsetInHeavy + moviesPerPage);
-
-    if (candidateMovies.length < moviesPerPage && heavyRes.total_pages > heavyPage) {
-      try {
-        const nextHeavy = await this.getCameoHeavyMovies({
-          page: heavyPage + 1,
-          sortBy: 'vote_count.desc',
-          language
-        });
-        const needed = moviesPerPage - candidateMovies.length;
-        candidateMovies.push(...(nextHeavy.results || []).slice(0, needed));
-      } catch {
-        // Fallback silently if next heavy page cannot be retrieved
-      }
-    }
-
-    return { candidateMovies, totalPages: Math.max(1, (heavyRes?.total_pages || 1) * 5) };
-  }
-
-  /** Append at most two popular cameos per movie, preserving the page limit and identity rules. */
-  async _appendFamousMovieCameos(cameos, movie, limit, language) {
-    const movieCameos = await this.getMovieCameos({
-      movieId: movie.id,
-      minPopularity: FAMOUS_CAMEO_MIN_POPULARITY,
-      language
-    });
-    const sorted = (movieCameos?.cameos || []).sort(
-      (a, b) => (Number(b.popularity) || 0) - (Number(a.popularity) || 0)
-    );
-    for (const c of sorted.slice(0, 2)) {
-      if (cameos.length >= limit) break;
-      const isDup = cameos.some(
-        (dc) => Number(dc.id) === Number(c.id) && Number(dc.mediaId) === Number(movie.id)
-      );
-      if (!isDup) {
-        cameos.push(
-          new Cameo({
-            ...c,
-            mediaId: movie.id,
-            mediaType: 'movie',
-            mediaTitles: movie.titles || null,
-            mediaTitle: movie.getTitle?.(language || this.apiService.defaultLanguage) || movie.title,
-            posterUrl: movie.posterUrl,
-            backdropUrl: movie.backdropUrl,
-            voteAverage: movie.voteAverage,
-            badge: c.cameoBadge || 'Cameo Celebre',
-            cameoBadge: c.cameoBadge || 'Cameo Celebre',
-            isCameoHighlight: true
-          })
-        );
-      }
-    }
-  }
-
-  getFamousCameosTotalCount() {
-    return 1000;
   }
 
   /**

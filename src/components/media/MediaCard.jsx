@@ -8,6 +8,7 @@ import {
 import {Link} from 'react-router-dom';
 import {useTranslation} from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
+import { buildTmdbSrcSet } from '../../utils/imageUtils.js';
 import '../../css/common/text.css';
 import '../../css/media/mediaCard.css';
 
@@ -142,6 +143,8 @@ export default function MediaCard({
     isEpisode, typeBadge, title, seriesTitle, episodeTitle, detailPath, posterSrc, numericRating, rating,
     seasonsInfo, hasCameos, isFilmography, isUpcoming, upcomingSeason, upcomingSeasonLabel
   } = resolveMediaCardData(item, type, upcoming, variant, role, langKey, t, formatTranslation);
+  const posterSrcSet = buildTmdbSrcSet(posterSrc, isEpisode);
+  const fallbackPoster = isEpisode ? IMAGE_PLACEHOLDERS.STILL : IMAGE_PLACEHOLDERS.POSTER;
 
   return (
     <div className={`media-card flex-shrink-0 ${isEpisode ? 'media-card--episode ' : ''}${isFilmography ? 'media-card-filmography' : ''}`.trim()}>
@@ -149,10 +152,14 @@ export default function MediaCard({
         <div className="media-card-poster">
           <img
             src={posterSrc}
+            srcSet={posterSrcSet}
+            sizes={posterSrcSet ? '(max-width: 575.98px) 110px, (max-width: 991.98px) 176px, 220px' : undefined}
             alt={title}
             loading="lazy"
+            decoding="async"
             onError={(e) => {
-              e.currentTarget.src = IMAGE_PLACEHOLDERS.POSTER;
+              e.currentTarget.srcset = '';
+              e.currentTarget.src = fallbackPoster;
             }}
           />
 

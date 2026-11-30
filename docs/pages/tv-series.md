@@ -15,64 +15,54 @@ La pagina applica rigorosamente l'architettura **MVVM unidirezionale** (`View ->
 ```mermaid
 flowchart LR
     View["TVSeries.jsx (View)"] --> SVM["SeriesViewModel\n(extends MediaCatalogViewModel -> BaseViewModel)"]
-    View --> CVM["CameoViewModel\n(extends MediaCatalogViewModel -> BaseViewModel)"]
 
     SVM --> SRepo["SeriesRepository\n(extends MediaCatalogRepository -> BaseRepository)"]
-    CVM --> CRepo["CameoRepository\n(extends MediaCatalogRepository -> BaseRepository)"]
 
-    SRepo <--> IDB[("IndexedDBService\nQUERIES / SERIES / CAMEOS")]
-    CRepo <--> IDB
+    SRepo <--> IDB[("IndexedDBService\nQUERIES / SERIES")]
 
     SRepo --> SBack["SeriesBackend\n(extends BaseBackend + upcomingSeason)"]
-    CRepo --> CBack["CameoBackend\n(extends BaseBackend + cameoClassification)"]
 
     SBack --> API["ApiService + ApiServiceHelpers\n(Coda max 10, Dedup, IT+EN)"]
-    CBack --> API
 
     API --> TMDB[("TMDB API v3")]
 ```
 
-Al mount, `TVSeries.jsx` avvia **tre flussi dati indipendenti**:
+Al mount, `TVSeries.jsx` avvia **due flussi dati indipendenti** orchestrati da `SeriesViewModel.loadSeriesFeed()`:
 
-1. **Serie TV in tendenza (`trendingSeries`)** — orchestrate dentro `SeriesViewModel.loadSeriesFeed()`.
-2. **Prossime uscite + 12 categorie di genere (`upcomingSeries`, `categorySeries`)** — orchestrate in parallelo dentro `SeriesViewModel.loadSeriesFeed()` seguendo l'ordine di [SERIES_CATEGORY_CONFIG](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryConfig.js#L62-L115) (allineato 1:1 all'ordine visivo dei 13 caroselli, inclusa la categoria `kids` dopo `family` e prima di `warPolitics`) e paginabili incrementalmente allo scorrimento.
-3. **Camei celebri (`famousCameos`)** — archivio storico condiviso con `Movies.jsx` tramite `sharedCatalogCameoVM`: se l'utente ha già visitato `/` (o viceversa), i camei sono già presenti in memoria e non viene eseguito alcun nuovo fetch; il cambio lingua aggiorna i titoli direttamente in memoria tramite `mediaTitles`.
+1. **Serie TV in tendenza (`trendingSeries`)** — slider Hero Top 10 del mese.
+2. **Prossime uscite + 12 categorie di genere (`upcomingSeries`, `categorySeries`)** — orchestrate in parallelo seguendo l'ordine di [SERIES_CATEGORY_CONFIG](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryConfig.js#L62-L115) (allineato 1:1 all'ordine visivo dei 13 caroselli, inclusa la categoria `kids` dopo `family` e prima di `warPolitics`) e paginabili incrementalmente allo scorrimento.
 
 ---
 
-### 1.2 Layer ViewModel (`SeriesViewModel`, `CameoViewModel`, `MediaCatalogViewModel`, `BaseViewModel`)
+### 1.2 Layer ViewModel (`SeriesViewModel`, `MediaCatalogViewModel`, `BaseViewModel`)
 
 La gerarchia applica il principio di *Single Responsibility*:
-- [BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/BaseViewModel.js) gestisce lo stato osservabile immutabile compatibile con `useSyncExternalStore`, la lingua attiva, lo stato di rete e la protezione da race condition `runAsync` ([BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/BaseViewModel.js#L186-L226)).
-- [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/MediaCatalogViewModel.js) fornisce le primitive di catalogo condivise (`buildCategoryInitialState`, `_loadCategoryList`, `_loadMediaFeed`, `runSearch`, `loadPagination` [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/MediaCatalogViewModel.js#L132-L199)).
+- [BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/BaseViewModel.js) gestisce lo stato osservabile immutabile compatibile con `useSyncExternalStore`, la lingua attiva, lo stato di rete e la protezione da race condition `runAsync`.
+- [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/MediaCatalogViewModel.js) fornisce le primitive di catalogo condivise (`buildCategoryInitialState`, `_loadCategoryList`, `_loadMediaFeed`, `runSearch`, `loadPagination`).
 - [SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js) estende `MediaCatalogViewModel` esponendo stato e azioni del dominio Serie TV (`trendingSeries`, `upcomingSeries`, `categorySeries`, `categoryPagination`, `feedLoaded`, `loadSeriesFeed`, `loadTrendingSeries`, `loadUpcomingSeries`, `loadSeriesFromCategory`).
-- [CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js) estende `MediaCatalogViewModel` per la sezione camei celebri condivisa.
 
 Meccanismi principali:
-- **Istanziazione condivisa**:
-  - `useSeriesViewModel({ language: normalizedLang })` restituisce il singleton di sessione `sharedSeriesVM` ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L54-L94)).
-  - `useCameoViewModel({ language: normalizedLang, shared: true })` restituisce il medesimo singleton `sharedCatalogCameoVM` ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L56-L109)) utilizzato da `Movies.jsx`.
+- **Istanziazione condivisa**: `useSeriesViewModel({ language: normalizedLang })` restituisce il singleton di sessione `sharedSeriesVM` ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L60-L101)).
 - **Allineamento con `MovieViewModel`**:
   - `loadTrendingSeries` ([SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js#L136-L143)) applica `timeWindow: 'month'` e `onlyReleased: true` per default.
   - `loadUpcomingSeries` ([SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js#L157-L168)) usa `loadPagination` con `paginationMapProp: 'categoryPagination'` e `groupedListProp: 'categorySeries'` senza filtri ridondanti (il filtro `isMediaUpcoming` avviene in Backend e Repository).
-- **Paginazione senza flash su rivisita**: `MediaCatalogViewModel.loadPagination` mantiene tutte le pagine già sfogliate (`retainPages: true`) e non riporta `loading: true` quando la lingua non è cambiata e la categoria contiene già elementi in memoria (`hasRetainedItems`). Ogni categoria aggiorna la propria entry isolata in `categoryPagination[key]` tramite `mergeCategoryPatch`.
-- **Politica archivio storico per `CameoViewModel.loadFamousCameos`** ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js#L252-L288)): con `onlyIfEmpty: true` salta il fetch se `famousCameos` ha già elementi o una richiesta è in corso (`_pendingOperations`), evitando doppi caricamenti nella navigazione tra `/movies` e `/tv-series`.
+- **Paginazione senza flash su rivisita**: `MediaCatalogViewModel.loadPagination` carica inizialmente `initialPages: 1`, mantiene tutte le pagine già sfogliate (`retainPages: true`) e non riporta `loading: true` quando la lingua non è cambiata e la categoria contiene già elementi in memoria (`hasRetainedItems`). Ogni categoria aggiorna la propria entry isolata in `categoryPagination[key]` tramite `mergeCategoryPatch`.
 
 ---
 
-### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `MediaCatalogRepository`, `SeriesRepository`, `CameoRepository`)
+### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `MediaCatalogRepository`, `SeriesRepository`)
 
 La Repository centralizza **TTL, deduplicazione delle richieste concorrenti, persistenza IndexedDB e fallback offline**:
-- [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js) gestisce `executeCatalogQuery` ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L259-L322)), `executeWithFallback` ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L106-L137)) e `_cacheEntitiesFromList` ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L148-L169)).
+- [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js) gestisce `executeCatalogQuery`, `executeWithFallback` e `_cacheEntitiesFromList`.
 - [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js) fornisce `_executeMediaCatalogPage`, `_getGenres`, `_executeMediaSearch` e `_searchLocalEntities`.
-- [SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js) e [CameoRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/cameos/CameoRepository.js) estendono `MediaCatalogRepository`.
+- [SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js) estende `MediaCatalogRepository`.
 
 #### Politica di esecuzione (`executeCatalogQuery` + `executeWithFallback`)
 
 1. **Deduplicazione in-flight (`this._catalogRequests`)**: chiamate parallele sulla stessa coppia `storeName:cacheKey` (es. StrictMode in sviluppo) condividono la stessa `Promise`.
 2. **Freschezza TTL (`CATALOG_CACHE_TTL_MS = 300_000 ms` = 5 minuti)** ([catalogCache.js](file:///C:/GitHub_Repositories/Cameos/src/repository/catalogCache.js#L1-L7)):
    - Con `force: false`, verifica `Date.now() - timestamp < 300_000`.
-   - **TTL Hit**: re-idrata `new Series(...)` / `new Cameo(...)` da IndexedDB senza chiamate di rete e senza estendere il TTL.
+   - **TTL Hit**: re-idrata `new Series(...)` da IndexedDB senza chiamate di rete e senza estendere il TTL.
    - **Cache Miss / TTL Scaduto / `force: true`**: delega a `executeWithFallback`.
 3. **Network-First + Fallback Offline (`executeWithFallback`)**:
    - **Online**: interroga il Backend → salva in IndexedDB → ritorna dati freschi. In caso di errore HTTP/rete, tenta comunque il recupero locale (`getLocal()`) prima di propagare l'errore.
@@ -87,13 +77,12 @@ Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositori
 | [SeriesRepository.getTrendingSeries](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L162-L179) | `STORES.QUERIES` | `trending_series:language=<lang>&limit=10&onlyReleased=true&page=1&timeWindow=month` | Inserisce le singole `Series` in `STORES.SERIES` (`series:<id>:<lang>`, `isComplete: false`) **solo se assenti** |
 | [SeriesRepository.getUpcomingSeries](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L108-L123) | `STORES.QUERIES` | `upcoming_series:language=<lang>&page=<p>` | Inserisce le singole `Series` in `STORES.SERIES` (`isComplete: false`, solo se assenti) e ri-applica `isMediaUpcoming(series, today)` contro la data odierna anche sui risultati da cache (preservando sia premiere future sia stagioni successive con `upcomingSeason.airDate >= today`) |
 | [SeriesRepository.getSeriesByCategory](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L135-L149) | `STORES.QUERIES` | `category_series_<key>:categoryKey=<key>&language=<lang>&page=<p>` | Inserisce le singole `Series` in `STORES.SERIES` (`isComplete: false`, solo se assenti) |
-| [CameoRepository.getFamousCameos](file:///C:/GitHub_Repositories/Cameos/src/repository/cameos/CameoRepository.js#L196-L231) | `STORES.CAMEOS` | `famous_cinema_cameos:language=<lang>&limit=8&page=<p>` | Salva `{ cacheKey, cachedAt, data }` con `Cameo` (inclusi `mediaTitles` bilingue). Non scrive in `STORES.MOVIES` né in `STORES.SERIES`. |
 
 - **Nessuna sovrascrittura in `STORES.SERIES` ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L148-L169))**: `_cacheEntitiesFromList` utilizza `putMany(STORES.SERIES, recordsToPut, { shouldReplace: (existing) => !existing })`. Una serie scaricata in formato sommario da un carosello viene inserita nello store solo se la chiave `series:<id>:<lang>` non esiste ancora, preservando intatti sia i dettagli completi (`isComplete: true`, con stagioni, crediti aggregati, trailer e provider) sia eventuali record già salvati.
 
 ---
 
-### 1.4 Layer Backend & Sorgente Remota (`SeriesBackend`, `upcomingSeason`, `CameoBackend`, `ApiService`)
+### 1.4 Layer Backend & Sorgente Remota (`SeriesBackend`, `upcomingSeason`, `ApiService`)
 
 #### `ApiService` e `ApiServiceHelpers` ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js), [ApiServiceHelpers.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiServiceHelpers.js))
 
@@ -119,8 +108,6 @@ Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositori
 3. **12 Categorie di genere (`SeriesBackend.getSeriesByCategory`)** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js#L127-L134), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js#L55-L77)):
    - Endpoint: `GET /discover/tv` con `page`, `sort_by=popularity.desc`, `first_air_date.lte=<oggi>` (esclude serie non ancora andate in onda), `with_genres=<genreId>`:
      - `crime` (`80`), `drama` (`18`), `comedy` (`35`), `sciFiFantasy` (`10765`), `animation` (`16`), `mystery` (`9648`), `actionAdventure` (`10759`), `family` (`10751`), `kids` (`10762`), `warPolitics` (`10768`), `western` (`37`), `soap` (`10766`).
-4. **Camei celebri (`CameoBackend.getFamousCameos`)** ([CameoBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/CameoBackend.js#L161-L249), [cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/cameoClassification.js#L1-L85)):
-   - Flusso identico a `Movies.jsx`: seleziona 4 film per pagina da `GET /discover/movie?with_keywords=179430&sort_by=vote_count.desc` (`totalPages = Math.max(1, (heavyRes?.total_pages || 1) * 5)`), analizza i crediti con `cameoClassification.js` (top 2 camei per film, `minPopularity: FAMOUS_CAMEO_MIN_POPULARITY` = `4`) e popola `mediaTitles: { it, en }`. `SeriesBackend` è inoltre disaccoppiato da `CameoBackend` importando direttamente il modulo puro `cameoClassification.js`.
 
 ---
 
@@ -128,17 +115,13 @@ Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositori
 
 | Parametro | Layer / Chiamata | Valore in `TVSeries.jsx` | Motivazione tecnica |
 | :--- | :--- | :--- | :--- |
-| `language` / `normalizedLang` | Hook → VM → Repo → Backend → API | `'it-IT'` o `'en-US'` | Chiave di fallback/localizzazione e partizionamento cache in `STORES.QUERIES` e `STORES.CAMEOS`. |
-| `shared: true` | `useCameoViewModel` | `true` | Collega `TVSeries.jsx` al singleton `sharedCatalogCameoVM` condiviso con `Movies.jsx`, azzerando i re-fetch nella navigazione tra cataloghi. |
-| `initialPages` | `loadSeriesFeed`, `retryByCategory` | `2` | Scarica subito 2 pagine in parallelo (~40 serie per carosello, utile soprattutto per `upcoming` che filtra i candidati) garantendo riempimento immediato del viewport desktop. |
+| `language` / `normalizedLang` | Hook → VM → Repo → Backend → API | `'it-IT'` o `'en-US'` | Chiave di fallback/localizzazione e partizionamento cache in `STORES.QUERIES`. |
+| `initialPages` | `loadSeriesFeed`, `retryByCategory` | `1` | Scarica 1 pagina iniziale per carosello riducendo le richieste TMDB al mount e il DOM iniziale; eventuali righe sparse (`upcoming`) attivano l'auto-fill automatico di `useCarouselNavigation`. |
 | `retainPages` | `loadSeriesFeed` → `loadPagination` | `!force` (`true`) | Al ritorno su `/tv-series` nella stessa lingua preserva le pagine già caricate dall'utente ed evita il flash del loader skeleton. |
-| `append` | `loadMoreByCategory`, `loadMoreFamousCameos` | `true` | Richiede `currentPage + 1` accodando i nuovi elementi con `loadingMore: true` senza azzerare la lista visibile. |
+| `append` | `loadMoreByCategory` | `true` | Richiede `currentPage + 1` accodando i nuovi elementi con `loadingMore: true` senza azzerare la lista visibile. |
 | `timeWindow` | `loadTrendingSeries` | `'month'` | Interroga le serie popolari degli ultimi 30 giorni per uno slider Hero stabile e aggiornato. |
 | `onlyReleased` | `loadTrendingSeries` | `true` | Esclude dallo slider Hero serie non ancora trasmesse, lasciandole nel carosello `upcoming`. |
 | `limit` (Trending) | `SeriesRepository.getTrendingSeries` | `10` (default) | Coerente con lo slider Hero Top 10 e riduce la dimensione dei payload in `STORES.QUERIES`. |
-| `limit` (Camei) | `loadFamousCameos` | `16` | Tradotto da `CameoViewModel` in `initialPages = Math.ceil(16 / 8) = 2` pagine (8 colonne × 2 righe su desktop). |
-| `onlyIfEmpty` | `loadFamousCameos` (mount) | `true` | Politica archivio storico: impedisce qualsiasi re-fetch durante la navigazione interna o il cambio lingua se lo stato condiviso è già popolato. |
-| `force` | `loadFamousCameos` (mount e retry) | `true` | All'apertura iniziale dell'app (stato vuoto) richiede dati aggiornati se online (con fallback IndexedDB automatico se offline); su Retry forza il recupero dopo errore. |
 | `first_air_date.lte` | `SeriesBackend.getSeriesByCategory` e ramo returning di `getUpcomingSeries` | data odierna (`YYYY-MM-DD`) | Nei generi esclude serie mai uscite; nel ramo returning di `upcoming` seleziona solo serie già esordite che stanno per trasmettere nuovi episodi (`air_date.gte = oggi`). |
 | `air_date.gte` | `SeriesBackend.getUpcomingSeries` (ramo returning) | data odierna (`YYYY-MM-DD`) | Individua le serie di ritorno con episodi/stagioni in onda da oggi in avanti, da validare poi con `findUpcomingSeason`. |
 | `concurrency` | `SeriesBackend._enrichWithConcurrency` | `4` | Limita a 4 le chiamate `GET /tv/{id}` simultanee per pagina di `upcoming`, lasciando almeno 6 dei 10 slot di `ApiService` liberi per Trending e caroselli sopra la piega. |
@@ -169,10 +152,6 @@ flowchart TD
     Car --> Head["CarouselHeading (useSingleLineFit)"]
     Car --> Cards["N × MediaCard (badge stagioni + upcomingSeason)"]
 
-    Main --> Famous["FamousCameosSection"]
-    Famous --> CarC["Carousel (CSS Grid: 1 riga su mobile, 2 righe su desktop)"]
-    CarC --> CCards["CameoCard"]
-
     Main --> Rev["ReviewSection (fuori scope)"]
 ```
 
@@ -194,13 +173,13 @@ flowchart TD
 
 #### Gestione degli stati UI per sezione
 
-| Stato | `TrendingMediaCardSlider` | `MediaCarousel` (13 categorie) | `FamousCameosSection` |
-| :--- | :--- | :--- | :--- |
-| **Loading iniziale** (`items=[]`, `loading=true`) | Box Hero shimmer con `data-catalog-loading="true"` e `role="status"` | `CarouselHeading` + 8 skeleton poster (`catalog-placeholder-track`) con `data-catalog-loading="true"` | Card vetro con header + spinner centrato e `data-catalog-loading="true"` |
-| **Successo** (`items.length > 0`) | Card centrale + 2 anteprime laterali (desktop) + controlli/dot + swipe | `Carousel` scrollabile orizzontalmente con `MediaCard` (`type="tv"`) + auto-fill viewport | `Carousel` a 2 righe (desktop) o 1 riga 84% (mobile) con `CameoCard` |
-| **Caricamento pagina successiva** (`isLoadingMore=true`) | N/A | Spinner compatto in coda alla track (`.carousel-loading`) | Spinner compatto in coda alla track (`.carousel-loading`) |
-| **Errore senza dati** (`items=[]`, `error!=null`) | Box errore `role="alert"` + pulsante `common.retry` (`onRetry`) | `CarouselHeading` + alert `role="alert"` + pulsante `common.retry` (`onRetry`) | Header + alert centrato `role="alert"` + pulsante `common.retry` (`onRetry`) |
-| **Vuoto senza errori** (`items=[]`, `loading=false`, `error=null`) | Ritorna `null` | Ritorna `null` | Ritorna `null` |
+| Stato | `TrendingMediaCardSlider` | `MediaCarousel` (13 categorie) |
+| :--- | :--- | :--- |
+| **Loading iniziale** (`items=[]`, `loading=true`) | Box Hero shimmer con `data-catalog-loading="true"` e `role="status"` | `CarouselHeading` + 8 skeleton poster (`catalog-placeholder-track`) con `data-catalog-loading="true"` |
+| **Successo** (`items.length > 0`) | Card centrale + 2 anteprime laterali (desktop) + controlli/dot + swipe | `Carousel` scrollabile orizzontalmente con `MediaCard` (`type="tv"`) + auto-fill viewport |
+| **Caricamento pagina successiva** (`isLoadingMore=true`) | N/A | Spinner compatto in coda alla track (`.carousel-loading`) |
+| **Errore senza dati** (`items=[]`, `error!=null`) | Box errore `role="alert"` + pulsante `common.retry` (`onRetry`) | `CarouselHeading` + alert `role="alert"` + pulsante `common.retry` (`onRetry`) |
+| **Vuoto senza errori** (`items=[]`, `loading=false`, `error=null`) | Ritorna `null` | Ritorna `null` |
 
 ---
 
@@ -212,15 +191,14 @@ flowchart TD
 | :--- | :--- | :--- |
 | `useTranslation()` | `const { t, normalizedLang } = useTranslation()` | Legge lingua attiva (`'it-IT'` / `'en-US'`) e traduttore da `LanguageContext`. |
 | `useSeriesViewModel({ language })` | Wrapper di `useViewModel` (`useState` + `useSyncExternalStore` + `useEffect` lingua/rete) | Sottoscrive la pagina allo snapshot immutabile di `sharedSeriesVM` (tearing-safe in React 19). `TVSeries.jsx` destruttura solo slice e azioni usate evitando di mettere l'oggetto `seriesViewModel` nelle dipendenze di memo/effetti. |
-| `useCameoViewModel({ language, shared: true })` | Wrapper di `useViewModel` su `sharedCatalogCameoVM` | Condivide stato e paginazione dei camei celebri con `Movies.jsx` senza duplicare fetch. |
 | `useRef(null)` | `contentRef` | Riferimento al contenitore `.main-page` passato a `usePageReady` per limitare l'attesa ai soli caroselli nel viewport iniziale. |
-| `usePageReady(contentRef, seriesState, cameoState)` | [usePageReady.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/usePageReady.js) (`useState` + `useEffect` + `requestAnimationFrame` + `preloadImages`) | Attende il completamento dei loader `[data-catalog-loading="true"]` e `.carousel-loading` nel viewport iniziale, pre-decodifica le relative immagini (`timeoutMs: 1200`) e `document.fonts.ready`, poi rivela la pagina. |
+| `usePageReady(contentRef, seriesState)` | [usePageReady.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/usePageReady.js) (`useState` + `useEffect` + `requestAnimationFrame` + `preloadImages`) | Attende il completamento dei loader `[data-catalog-loading="true"]` e `.carousel-loading` nel viewport iniziale, pre-decodifica le relative immagini (`timeoutMs: 1200`) e `document.fonts.ready`, poi rivela la pagina. |
 | `useScrollToTop('tv-series', isPageReady)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Disabilita il ripristino automatico dello scroll del browser (con cleanup allo smontaggio) e porta la vista a `(0, 0)` quando `isPageReady` diventa `true`. |
-| `useEffect` (fetch iniziale) | Deps: `[loadSeriesFeed, loadFamousCameos, normalizedLang]` | Avvia il caricamento del feed Serie TV e (solo se vuoto) dei camei al mount e al cambio lingua. Le azioni sono metodi bound del ViewModel e restano stabili tra render. |
+| `useEffect` (fetch iniziale) | Deps: `[loadSeriesFeed, normalizedLang]` | Avvia il caricamento del feed Serie TV (`initialPages: 1`) al mount e al cambio lingua. Le azioni sono metodi bound del ViewModel e restano stabili tra render. |
 | `useMemo` (`carouselSections`) | Deps: `[upcomingSeries, categorySeries, t]` | Costruisce le 13 sezioni ordinate tramite [getSeriesCarouselSections](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js#L95-L177) passando solo `{ upcomingSeries, categorySeries }`, evitando ricalcoli quando variano `trendingSeries`, `categoryPagination` o `loading`. |
 | `useMemo` (`loadMoreByCategory`) | Deps: `[loadSeriesFromCategory, loadUpcomingSeries]` | Genera una mappa referenzialmente stabile `{ [key]: () => void }` per le 13 chiavi statiche `SERIES_CATEGORY_KEYS`. Usa `useMemo` invece di `useCallback` perché produce un dizionario di callback fuori dal ciclo `.map()` nel rispetto delle Rules of Hooks. |
-| `useMemo` (`retryByCategory`) | Deps: `[loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]` | Genera la mappa di retry per tutte le 13 categorie, coerente con `loadMoreByCategory`, aggiornandosi solo al cambio lingua. |
-| `useCallback` (`handleRetryTrending`, `handleRetryFamousCameos`) | Deps: `[loadTrendingSeries, normalizedLang]` / `[loadFamousCameos, normalizedLang]` | Callback singole stabili passate come `onRetry` allo slider Hero e alla sezione camei celebri. |
+| `useMemo` (`retryByCategory`) | Deps: `[loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]` | Genera la mappa di retry (`initialPages: 1`) per tutte le 13 categorie, coerente con `loadMoreByCategory`, aggiornandosi solo al cambio lingua. |
+| `useCallback` (`handleRetryTrending`) | Deps: `[loadTrendingSeries, normalizedLang]` | Callback stabile passata come `onRetry` allo slider Hero. |
 
 #### Hook chiave nei componenti figli di `TVSeries.jsx`
 
@@ -275,20 +253,4 @@ Slider Hero con rotazione automatica ogni 7 s (pausa su hover, `onFocus`/`onBlur
 - **Figli interni**:
   - `Carousel` ([Carousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/Carousel.jsx)): props `{ header, children, itemCount, className, headerClassName, trackClassName, previousLabel, nextLabel, scrollDistance='page', onLoadMore, hasMore, isLoadingMore }`.
   - `CarouselHeading` ([CarouselHeading.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/CarouselHeading.jsx)): props `{ title, subtitle, as='h3', className, subtitleClassName='text-success', titleLink }`.
-  - `MediaCard` ([MediaCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCard.jsx)): props `{ item, type='movie', upcoming=false, showType=false, variant='default', role=null }`. Con `type="tv"` risolve `names`/`posterUrl` nella lingua attiva, mostra `numberOfSeasons` o anno di `firstAirDate` e — per le serie di ritorno nel carosello `upcoming` (`upcomingSeason.seasonNumber > 1`) — renderizza il badge `.media-card-upcoming-season` usando il titolo stagione personalizzato se presente oppure `formatTranslation(t('detail.seasonLabel'), { number: upcomingSeason.seasonNumber })` quando `upcomingSeason.name` è `null`.
-
-#### 4. `FamousCameosSection` ([FamousCameosSection.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/cameo/FamousCameosSection.jsx))
-Renderizza direttamente le card `CameoCard` (già deduplicate dal ViewModel/paginazione) in una traccia CSS Grid `.famous-cameos-track` a 2 righe su desktop/tablet e 1 riga su mobile (`84%` larghezza card), senza chunking JS.
-
-| Prop | Tipo | Default | Ruolo |
-| :--- | :--- | :--- | :--- |
-| `cameos` | `Array<Cameo>` | `[]` | Lista camei celebri condivisa dalla sessione |
-| `loading` | `boolean` | `false` | Usa `famousCameosPagination.loading` (allineato a `Movies.jsx`) |
-| `error` | `Error \| string \| object \| null` | `null` | Usa `famousCameosPagination.error` |
-| `onLoadMore` | `() => any` | `undefined` | Callback `loadMoreFamousCameos` |
-| `onRetry` | `() => void` | `undefined` | Callback `handleRetryFamousCameos` |
-| `hasMore` | `boolean` | `false` | Usa `famousCameosPagination.hasMore` |
-| `isLoadingMore` | `boolean` | `false` | Usa `famousCameosPagination.loadingMore` |
-
-- **Figlio interno**:
-  - `CameoCard` ([CameoCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/cameo/CameoCard.jsx)): props `{ cameo, className='', variant='default' }`. Mostra foto profilo attore, nome linkato a `/person/:id`, eventuale pill `uncredited`, ruolo, titolo del film tradotto dinamicamente con `cameo.getMediaTitle(langKey)` e link alla scheda attore.
+  - `MediaCard` ([MediaCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCard.jsx)): props `{ item, type='movie', upcoming=false, showType=false, variant='default', role=null }`. Con `type="tv"` risolve `names`/`posterUrl` nella lingua attiva con `srcSet` responsive (`buildTmdbSrcSet`: `w185`/`w342`/`w500` per poster o `w185`/`w300`/`w780` per still), mostra `numberOfSeasons` o anno di `firstAirDate` e — per le serie di ritorno nel carosello `upcoming` (`upcomingSeason.seasonNumber > 1`) — renderizza il badge `.media-card-upcoming-season` usando il titolo stagione personalizzato se presente oppure `formatTranslation(t('detail.seasonLabel'), { number: upcomingSeason.seasonNumber })` quando `upcomingSeason.name` è `null`.

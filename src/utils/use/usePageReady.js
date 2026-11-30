@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { preloadImages } from '../imageUtils.js';
 
 /** Prepare the mounted layout behind the loader; data retrieval stays in the ViewModels. */
-export function usePageReady(contentRef, mediaState, cameoState) {
+export function usePageReady(contentRef, mediaState) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -30,7 +30,12 @@ export function usePageReady(contentRef, mediaState, cameoState) {
       const images = [...content.querySelectorAll('img')].filter(isVisible);
       // Hidden content keeps its real width; eagerly load its initial posters before revealing it.
       images.forEach((image) => { image.loading = 'eager'; });
-      const sources = images.map((image) => image.currentSrc || image.src);
+      /** @type {Array<string|{ src: string, srcSet?: string, sizes?: string }>} */
+      const sources = images.map((image) => (
+        image.currentSrc
+          ? image.currentSrc
+          : { src: image.src, srcSet: image.srcset || undefined, sizes: image.sizes || undefined }
+      ));
       content.querySelectorAll('[style]').forEach((element) => {
         if (!isVisible(element)) return;
         const backdrop = element.style.getPropertyValue('--card-backdrop-img');
@@ -55,7 +60,7 @@ export function usePageReady(contentRef, mediaState, cameoState) {
       cancelAnimationFrame(frame);
       cancelImages?.();
     };
-  }, [contentRef, mediaState, cameoState, ready]);
+  }, [contentRef, mediaState, ready]);
 
   return ready;
 }

@@ -31,8 +31,6 @@
 .text-single-line,
 .media-carousel-title,
 .carousel-heading > p,
-.famous-cameos-heading h3,
-.famous-cameos-heading p,
 .media-card-meta {
   display: block !important;
   white-space: nowrap !important;
@@ -48,7 +46,6 @@
    ========================================================================== */
 
 .media-carousel-title,
-.famous-cameos-heading h3,
 .main-page .review-section h3,
 .crew-credits-title,
 .search-page-title {
@@ -57,8 +54,7 @@
   padding-bottom: 0.15rem;
 }
 
-.carousel-heading > p,
-.famous-cameos-heading p {
+.carousel-heading > p {
   font-size: clamp(var(--text-min-size), 1.6vw, 0.8125rem) !important;
   line-height: 1.2;
 }
@@ -167,25 +163,8 @@
 }
 
 /* ==========================================================================
-   5. CAMEO CARDS & COMMUNITY REVIEWS
+   5. COMMUNITY REVIEWS
    ========================================================================== */
-
-.cameo-card h5 {
-  font-size: clamp(var(--text-min-size), 2.1vw, 0.9375rem) !important;
-  line-height: 1.25;
-}
-
-.cameo-card p,
-.cameo-description,
-.cameo-card-action {
-  font-size: clamp(var(--text-min-size), 1.6vw, 0.8125rem) !important;
-  line-height: 1.35;
-}
-
-.cameo-card-action {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 
 .main-page .review-section p,
 .main-page .review-section .btn {

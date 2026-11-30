@@ -14,7 +14,7 @@ import { DetailBackdrop, DetailNotFound } from '../components/media/MediaDetailL
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
-import { useMovieImagesReady } from '../utils/imageUtils.js';
+import { getDetailBackdropSize, useMovieImagesReady } from '../utils/imageUtils.js';
 import { useSeriesViewModel } from '../viewmodel/index.js';
 import '../css/common/text.css';
 import '../css/common/carouselControls.css';
@@ -93,7 +93,7 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
       : null;
 
   const episodeId = episode ? String(episode.id) : null;
-  const backdropSrc = episode?.getStillUrl(langKey, 'w1280');
+  const backdropSrc = episode?.getStillUrl(langKey, getDetailBackdropSize(isMobile));
   const isImageReady = useMovieImagesReady(episodeId, backdropSrc);
   const isReadyNow = Boolean(episode && isImageReady && !loading);
   if (isReadyNow && revealedEpisodeKey !== routeKey) {

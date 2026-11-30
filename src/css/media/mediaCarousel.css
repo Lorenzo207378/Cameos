@@ -2,26 +2,6 @@
    Builds upon shared carouselControls.css and text.css baselines
    -------------------------------------------------------------------------- */
 
-/* Famous Cameos Carousel:
-   - Su desktop/tablet: griglia CSS a 2 righe
-   - Su mobile: riga singola con card all'84% di larghezza e peek visivo sulla card successiva */
-.famous-cameos-track {
-  display: grid !important;
-  grid-template-rows: auto auto;
-  grid-auto-flow: column;
-  grid-auto-columns: min(100%, clamp(11.5rem, 26vw, 21rem));
-  gap: var(--carousel-gap);
-}
-
-.famous-cameos-track > .carousel-loading {
-  grid-row: 1 / -1;
-}
-
-.famous-cameos-item {
-  min-width: 0;
-  scroll-snap-align: start;
-}
-
 .media-carousel-item {
   flex: 0 0 var(--media-card-width);
   width: var(--media-card-width);
@@ -72,49 +52,6 @@
 
 .catalog-placeholder-title {
   min-height: 3.5rem;
-}
-
-.catalog-cameos-placeholder {
-  min-height: 24rem;
-}
-
-@media (max-width: 767.98px) {
-  .famous-cameos-track {
-    grid-template-rows: auto;
-    grid-auto-columns: 84%;
-  }
-
-  .catalog-cameos-placeholder {
-    min-height: 12rem;
-  }
-}
-
-.famous-cameos-section {
-  padding: clamp(0.5rem, 2vw, 2rem);
-  margin-bottom: clamp(0.85rem, 2.5vw, 2.5rem);
-  min-width: 0;
-}
-
-.famous-cameos-heading {
-  gap: clamp(0.35rem, 1vw, 0.75rem);
-  min-width: 0;
-  max-width: 100%;
-  width: 100%;
-  overflow: hidden;
-}
-
-.famous-cameos-heading-text {
-  min-width: 0;
-  flex: 1 1 0;
-  max-width: 100%;
-  overflow: hidden;
-}
-
-.famous-cameos-icon {
-  width: clamp(1.5rem, 3.5vw, 2.75rem);
-  height: clamp(1.5rem, 3.5vw, 2.75rem);
-  font-size: clamp(0.7rem, 1.6vw, 1.25rem);
-  aspect-ratio: 1;
 }
 
 /* Keep card spacing explicit in the owning component stylesheet. */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { preloadImages } from '../src/utils/imageUtils.js';
+import { buildTmdbSrcSet, getDetailBackdropSize, preloadImages } from '../src/utils/imageUtils.js';
 import { getProfileSrc, IMAGE_PLACEHOLDERS } from '../src/models/utils/modelUtils.js';
 
 function mockImages(t) {
@@ -78,4 +78,48 @@ test('optional image deadlines settle once and cancellation clears the timer', a
   cancel();
   await new Promise(resolve => setTimeout(resolve,15));
   assert.equal(calls,1);
+});
+
+test('TMDB responsive image helpers generate poster/still srcSet, preserve non-TMDB URLs and align detail backdrop size', () => {
+  assert.equal(getDetailBackdropSize(true), 'w780');
+  assert.equal(getDetailBackdropSize(false), 'w1280');
+
+  assert.equal(
+    buildTmdbSrcSet('https://image.tmdb.org/t/p/w500/poster.jpg'),
+    'https://image.tmdb.org/t/p/w185/poster.jpg 185w, https://image.tmdb.org/t/p/w342/poster.jpg 342w, https://image.tmdb.org/t/p/w500/poster.jpg 500w'
+  );
+  assert.equal(
+    buildTmdbSrcSet('https://image.tmdb.org/t/p/w300/still.jpg', true),
+    'https://image.tmdb.org/t/p/w185/still.jpg 185w, https://image.tmdb.org/t/p/w300/still.jpg 300w, https://image.tmdb.org/t/p/w780/still.jpg 780w'
+  );
+  assert.equal(buildTmdbSrcSet(IMAGE_PLACEHOLDERS.POSTER), undefined);
+  assert.equal(buildTmdbSrcSet('https://example.com/poster.jpg'), undefined);
+  assert.equal(buildTmdbSrcSet(null), undefined);
+});
+
+test('preloadImages supports responsive descriptors, sets sizes/srcset before src and deduplicates identical entries', async (t) => {
+  const original = globalThis.Image;
+  const events = [];
+  const instances = [];
+  globalThis.Image = class {
+    constructor() { instances.push(this); }
+    set sizes(value) { this._sizes = value; events.push(['sizes', value]); }
+    set srcset(value) { this._srcset = value; events.push(['srcset', value]); }
+    set src(value) { this._src = value; events.push(['src', value]); }
+    decode() { return Promise.resolve(); }
+  };
+  t.after(() => { globalThis.Image = original; });
+
+  const entry = {
+    src: 'https://image.tmdb.org/t/p/w500/p.jpg',
+    srcSet: 'https://image.tmdb.org/t/p/w185/p.jpg 185w, https://image.tmdb.org/t/p/w342/p.jpg 342w',
+    sizes: '(max-width: 575.98px) 110px, 220px'
+  };
+  let ready = 0;
+  preloadImages([entry, { ...entry }, null], () => { ready++; });
+  assert.equal(instances.length, 1);
+  assert.deepEqual(events.map(([prop]) => prop), ['sizes', 'srcset', 'src']);
+  instances[0].onload();
+  await Promise.resolve();
+  assert.equal(ready, 1);
 });

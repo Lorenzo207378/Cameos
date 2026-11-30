@@ -16,7 +16,7 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import { getReviewsForTarget } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
-import { useMovieImagesReady } from '../utils/imageUtils.js';
+import { getDetailBackdropSize, useMovieImagesReady } from '../utils/imageUtils.js';
 import { useMovieViewModel, useCameoViewModel } from '../viewmodel/index.js';
 import '../css/common/text.css';
 import '../css/common/carouselControls.css';
@@ -65,7 +65,7 @@ export default function MovieDetail() {
   }, [movie]);
 
   const movieId = movie ? String(movie.id) : null;
-  const backdropSrc = movie?.getBackdropUrl(langKey, 'w1280');
+  const backdropSrc = movie?.getBackdropUrl(langKey, getDetailBackdropSize(isMobile));
   const isImageReady = useMovieImagesReady(movieId, backdropSrc);
   const isReadyNow = Boolean(movie && movieId === String(id) && isImageReady && !loading);
   if (isReadyNow && revealedMovieId !== movieId) {

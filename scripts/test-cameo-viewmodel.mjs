@@ -11,11 +11,7 @@ function fixture() {
     const tv = [{ id: 3, mediaId: 30, mediaType: 'tv', popularity: 9 }];
     const vm = new CameoViewModel({
         async getActorMovieCameos(params) { calls.push(params); return movies; },
-        async getActorTVCameos(params) { calls.push(params); return tv; },
-        async getFamousCameos(params) {
-            calls.push(params);
-            return { results: [{ id: params.page }], totalPages: 3, hasMore: params.page < 3 };
-        }
+        async getActorTVCameos(params) { calls.push(params); return tv; }
     });
     return { vm, calls, movies, tv };
 }
@@ -47,13 +43,8 @@ test('actor pagination preserves first page, append and completion state', async
     }
 });
 
-test('famous cameos keep numeric limits, page options and cached ID formats', async () => {
-    const { vm, calls } = fixture();
-    assert.equal((await vm.loadFamousCameos(16, 'en-US')).length, 2);
-    assert.deepEqual(calls.map(call => call.page), [1, 2]);
-    assert.ok(calls.every(call => call.language === 'en-US' && call.limit === 8));
-    assert.equal((await vm.loadMoreFamousCameos()).length, 3);
-    assert.equal(vm.state.famousCameosPagination.hasMore, false);
+test('getCameosForMedia supports all cached ID formats', () => {
+    const { vm } = fixture();
     for (const entry of [{ movie: { id: 42 } }, { movieId: 42 }, { id: 42 }]) {
         vm.setState({ moviesCameos: [{ ...entry, cameos: [{ id: 7 }] }] });
         assert.deepEqual(vm.getCameosForMedia('42'), [{ id: 7 }]);

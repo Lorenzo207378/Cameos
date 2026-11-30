@@ -4,7 +4,6 @@ import { CameoRepository } from '../src/repository/cameos/CameoRepository.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { Cameo } from '../src/models/Cameo.js';
 import { Movie } from '../src/models/Movie.js';
-import { Series } from '../src/models/Series.js';
 import { Season } from '../src/models/Season.js';
 import { Episode } from '../src/models/Episode.js';
 
@@ -13,13 +12,9 @@ const cameo = new Cameo({id:42,name:'Guest',character:'Self (uncredited)',mediaI
 const episode = new Episode({...params,id:1,name:'Episode',cameos:[cameo],cast:[{id:42,name:'Guest'}]});
 const season = new Season({...params,name:'Specials',episodes:[episode]});
 const movie = new Movie({id:7,titles:{it:'Film',en:'Localized film'},cameos:[cameo]});
-const series = new Series({id:7,name:'Series'});
 
 const responses = {
-  getCameoHeavyMovies:{page:1,total_pages:1,total_results:1,results:[movie]},
-  getCameoHeavySeries:{page:1,total_pages:1,total_results:1,results:[series]},
   getMovieCameos:{movie,cameos:[cameo],allCast:[cameo]},
-  getFamousCameos:{page:1,totalPages:2,totalResults:2,results:[cameo],hasMore:true},
   getEpisodeCameos:{episode,cameos:[cameo],allGuestStars:[cameo]},
   getSeasonCameos:{season,episodesWithCameos:[episode],seasonCameos:[cameo]},
   getActorMovieCameos:[cameo],
@@ -53,24 +48,11 @@ test('cameo list caches retain exclusions and the actor TV alias delegates to ca
   assert.deepEqual(await repo.getActorTVCameos(params),[cameo]);
 });
 
-test('famous cameo cache retains the legacy items format without claiming more pages', async () => {
-  const storage = new IndexedDBService();
-  const repo = new CameoRepository({},storage);
-  const key = repo.buildCacheKey('famous_cinema_cameos',{language:'en-US',page:1,limit:8});
-  await storage.put(STORES.CAMEOS,{cacheKey:key,items:[cameo]});
-  repo.setOnlineOverride(false);
-  const result = await repo.getFamousCameos({language:'en-US'});
-  assert.deepEqual(result,{page:1,totalPages:1,totalResults:1,results:[cameo],hasMore:false});
-});
-
-test('classification and total count delegate without accessing storage', () => {
+test('classification delegates without accessing storage', () => {
   const repo = new CameoRepository({
-    extractCameosFromGuestStars:(stars,popularity) => ({stars,popularity}),
-    getFamousCameosTotalCount:() => 24
+    extractCameosFromGuestStars:(stars,popularity) => ({stars,popularity})
   },new IndexedDBService());
   assert.deepEqual(repo.extractCameosFromGuestStars([cameo],12),{stars:[cameo],popularity:12});
-  assert.equal(repo.getFamousCameosTotalCount(),24);
-  assert.equal(new CameoRepository({}).getFamousCameosTotalCount(),1000);
 });
 
 test('getMovieCameos never overwrites an existing complete or incomplete movie record in STORES.MOVIES', async () => {

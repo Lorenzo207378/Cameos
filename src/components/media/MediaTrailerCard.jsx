@@ -5,6 +5,7 @@ import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useDevice } from '../../contexts/DeviceContext.jsx';
 import { useNetwork } from '../../contexts/NetworkContext.jsx';
 import { useModal } from '../../utils/domUtils.js';
+import { getDetailBackdropSize } from '../../utils/imageUtils.js';
 import '../../css/media/mediaTrailer.css';
 import '../../css/common/mediaIconButton.css';
 
@@ -51,9 +52,10 @@ export default function MediaTrailerCard({
   if (!media || !activeTrailer) return null;
 
   const mediaTitle = media.getTitle?.(langKey) || media.getName?.(langKey);
+  const backdropSize = getDetailBackdropSize(isMobile);
   const coverSrc =
-    media.getBackdropUrl?.(langKey)
-    || media.getStillUrl?.(langKey, 'w780')
+    media.getBackdropUrl?.(langKey, backdropSize)
+    || media.getStillUrl?.(langKey, backdropSize)
     || fallbackImage
     || media.getPosterUrl?.(langKey);
 

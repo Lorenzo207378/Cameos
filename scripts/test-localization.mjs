@@ -157,11 +157,6 @@ test('cameo backends read localized titles while actor names remain intact', asy
   assert.equal(seriesCameos[0].mediaTitle, 'Titolo IT');
   assert.equal(seriesCameos[0].getMediaTitle('en'), 'EN title');
   assert.equal(seriesCameos[0].name, 'Actor');
-  backend.getCameoHeavyMovies = async () => ({total_pages:1,results:[new Movie({id:1,titles:{it:'Titolo IT',en:'EN title'}})]});
-  const famous = await backend.getFamousCameos({language:'en'});
-  assert.equal(famous.results[0].mediaTitle,'EN title');
-  assert.equal(famous.results[0].getMediaTitle('it'),'Titolo IT');
-  assert.equal(famous.results[0].getMediaTitle('en'),'EN title');
 });
 
 test('adding a third language to configuration extends fetching, merging, images and text resolution', async () => {

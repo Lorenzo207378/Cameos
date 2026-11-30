@@ -9,7 +9,6 @@ import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';
 import {
   DEFAULT_CAMEO_MIN_POPULARITY,
-  FAMOUS_CAMEO_MIN_POPULARITY,
   extractCameosFromMovieCast,
   extractCameosFromSeriesCast
 } from '../src/backend/cameos/cameoClassification.js';
@@ -219,40 +218,6 @@ test('upcoming series retain premiere, returning-season and failure fallbacks', 
   const item = { id: 1, firstAirDate: '2031-01-01' };
   detail = new Error('detail unavailable');
   assert.equal(await backend._enrichUpcomingSeriesItem(item, today), item);
-});
-
-test('famous cameos preserve movie windows, top-two selection, duplicate rules and per-movie failures', async () => {
-  const backend = new CameoBackend({});
-  const calls = [];
-  backend.getCameoHeavyMovies = async () => ({ total_pages: 10, results: [1, 2, 3, 4].map((id) => ({ id, title: `Movie ${id}` })) });
-  backend.getMovieCameos = async ({ movieId, minPopularity }) => {
-    calls.push(movieId);
-    assert.equal(minPopularity, FAMOUS_CAMEO_MIN_POPULARITY);
-    if (movieId === 2) throw new Error('unavailable');
-    return { cameos: movieId === 1
-      ? [{ id: 10, popularity: 9 }, { id: '10', popularity: 8 }, { id: 11, popularity: 7 }]
-      : [{ id: 20, popularity: 3 }, { id: 21, popularity: 5 }] };
-  };
-  const result = await backend.getFamousCameos({ limit: 3 });
-  assert.deepEqual(calls, [1, 2, 3]);
-  assert.deepEqual(result.results.map(({ id, mediaId }) => [id, mediaId]), [[10, 1], [21, 3], [20, 3]]);
-  assert.equal(result.totalPages, 50);
-  assert.equal(result.totalResults, 150);
-  assert.equal(result.hasMore, true);
-});
-
-test('famous cameos fill short source pages and retain available movies if the next page fails', async () => {
-  const backend = new CameoBackend({});
-  const pages = [];
-  backend.getCameoHeavyMovies = async ({ page }) => {
-    pages.push(page);
-    if (page === 2) throw new Error('next page unavailable');
-    return { total_pages: 2, results: [{ id: 1 }, { id: 2 }] };
-  };
-  backend.getMovieCameos = async ({ movieId }) => ({ cameos: [{ id: movieId, popularity: 1 }] });
-  const result = await backend.getFamousCameos();
-  assert.deepEqual(pages, [1, 2]);
-  assert.equal(result.results.length, 2);
 });
 
 test('career cameos preserve movie billing thresholds, TV episode limits, explicit roles and exclusions', async () => {

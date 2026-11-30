@@ -1,10 +1,36 @@
 import { useEffect, useState } from 'react';
 
 const IMAGE_PRELOAD_TIMEOUT_MS = 1200;
+const TMDB_IMAGE_URL_REGEX = /^(https:\/\/image\.tmdb\.org\/t\/p\/)\w+(\/.+)$/;
+const TMDB_POSTER_WIDTHS = [185, 342, 500];
+const TMDB_STILL_WIDTHS = [185, 300, 780];
+
+/**
+ * Resolve the detail-page backdrop/still size for the active viewport,
+ * keeping hero backdrop and MediaTrailerCard aligned on one cached URL.
+ * @param {boolean} isMobile
+ * @returns {'w780'|'w1280'}
+ */
+export function getDetailBackdropSize(isMobile) {
+  return isMobile ? 'w780' : 'w1280';
+}
+
+/**
+ * Build an HTML `srcSet` string for TMDb image URLs; returns `undefined` for placeholders or non-TMDb URLs.
+ * @param {string|null|undefined} url
+ * @param {boolean} [isStill=false]
+ * @returns {string|undefined}
+ */
+export function buildTmdbSrcSet(url, isStill = false) {
+  if (typeof url !== 'string' || !TMDB_IMAGE_URL_REGEX.test(url)) return undefined;
+  const widths = isStill ? TMDB_STILL_WIDTHS : TMDB_POSTER_WIDTHS;
+  return widths.map((w) => `${url.replace(TMDB_IMAGE_URL_REGEX, `$1w${w}$2`)} ${w}w`).join(', ');
+}
 
 /**
  * Wait for all distinct images to load and decode; errors settle without blocking the page.
- * @param {Array<string|null|undefined>} urls
+ * Accepts plain URLs or `{ src, srcSet, sizes }` entries so responsive images are not double-fetched.
+ * @param {Array<string|{ src: string, srcSet?: string, sizes?: string }|null|undefined>} urls
  * @param {() => void} onReady
  * @param {Object} [options={}]
  * @param {number} [options.timeoutMs=0]
@@ -12,7 +38,17 @@ const IMAGE_PRELOAD_TIMEOUT_MS = 1200;
  * @returns {() => void}
  */
 export function preloadImages(urls, onReady, { timeoutMs = 0, referrerPolicy = undefined } = {}) {
-  const sources = [...new Set(urls.filter(/** @returns {url is string} */ (url) => typeof url === 'string' && Boolean(url)))];
+  const seen = new Set();
+  /** @type {Array<string|{ src: string, srcSet?: string, sizes?: string }>} */
+  const sources = [];
+  for (const entry of urls) {
+    const key = typeof entry === 'string'
+      ? entry
+      : (entry?.src ? `${entry.src}|${entry.srcSet || ''}|${entry.sizes || ''}` : '');
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    sources.push(/** @type {string|{ src: string, srcSet?: string, sizes?: string }} */ (entry));
+  }
   const images = sources.map(() => new Image());
   let active = true;
   let pending = images.length;
@@ -40,7 +76,14 @@ export function preloadImages(urls, onReady, { timeoutMs = 0, referrerPolicy = u
     };
     image.onerror = settle;
     if (referrerPolicy) image.referrerPolicy = referrerPolicy;
-    image.src = sources[index];
+    const entry = sources[index];
+    if (typeof entry === 'string') {
+      image.src = entry;
+    } else {
+      if (entry.sizes) image.sizes = entry.sizes;
+      if (entry.srcSet) image.srcset = entry.srcSet;
+      image.src = entry.src;
+    }
   });
 
   return () => {

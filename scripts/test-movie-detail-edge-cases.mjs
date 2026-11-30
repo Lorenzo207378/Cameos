@@ -324,7 +324,7 @@ test('Option 1A: CameoViewModel.extractMovieCameos derives cameos synchronously 
   const defaultDerived = vm.extractMovieCameos(movie, { language: 'en-US' });
   assert.deepEqual(defaultDerived.map((item) => item.id), [101, 100, 102]);
 
-  // Pure classifier with excludeMainCast:false (used by getFamousCameos / backend) retains explicit Self lead
+  // Pure classifier with excludeMainCast:false (used by backend movie cameo lookup) retains explicit Self lead
   const raw = extractCameosFromMovieCast(movie, { minPopularity: 8, language: 'it-IT', excludeMainCast: false });
   assert.deepEqual(raw.cameos.map((item) => item.id), [1, 101, 100]);
   assert.equal(raw.allCast.length, MAIN_CAST_CUTOFF + 4);

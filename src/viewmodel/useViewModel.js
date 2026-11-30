@@ -53,7 +53,6 @@ export function useViewModel(createViewModel, { language = undefined } = {}) {
 // Catalog and detail instances outlive sibling mounts so overview, preferences, search, and reviews share state.
 let sharedSeriesVM = null;
 let sharedMovieVM = null;
-let sharedCatalogCameoVM = null;
 let sharedSearchVM = null;
 let sharedUserVM = null;
 let sharedReviewVM = null;
@@ -89,7 +88,6 @@ export function getSharedUserViewModel(options = {}) {
 export function resetSharedViewModels() {
   sharedSeriesVM = null;
   sharedMovieVM = null;
-  sharedCatalogCameoVM = null;
   sharedSearchVM = null;
   sharedUserVM = null;
   sharedReviewVM = null;
@@ -109,12 +107,8 @@ export function useMovieViewModel({ language = 'it-IT', repository = undefined }
   );
 }
 
-export function useCameoViewModel({ language = 'it-IT', repository = undefined, shared = false } = {}) {
-  return useViewModel(() => {
-    if (!shared || repository) return new CameoViewModel(repository, { language });
-    sharedCatalogCameoVM ||= new CameoViewModel(undefined, { language });
-    return sharedCatalogCameoVM;
-  }, { language });
+export function useCameoViewModel({ language = 'it-IT', repository = undefined } = {}) {
+  return useViewModel(() => new CameoViewModel(repository, { language }), { language });
 }
 
 export function usePersonViewModel({ language = 'it-IT', repository = undefined } = {}) {

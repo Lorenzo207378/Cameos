@@ -9,7 +9,7 @@ import MediaRatingPill from './MediaRatingPill.jsx';
 import '../../css/media/mediaOverview.css';
 import '../../css/common/mediaIconButton.css';
 
-const cameosIconUrl = `${import.meta.env?.BASE_URL || '/Cameos/'}app-icon.png`;
+const cameosIconUrl = new URL('../../assets/app-icon.svg', import.meta.url).href;
 
 /**
  * Resolve normalized stats target reference for a Movie, Series, or Episode.

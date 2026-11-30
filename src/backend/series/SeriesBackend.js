@@ -29,7 +29,7 @@ export class SeriesBackend extends BaseBackend {
    * @param {string} [params.sortBy='popularity.desc'] - 'popularity.desc' | 'vote_average.desc' | 'first_air_date.desc'
    * @param {string|number} [params.genreId] - Single genre ID or comma-separated genre IDs
    * @param {string|number} [params.watchProviderId] - Watch provider ID (e.g. 8 for Netflix, 119 for Prime Video, 337 for Disney+)
-   * @param {string|number} [params.keywords] - Keyword ID (e.g. 179430 for Cameo)
+   * @param {string|number} [params.keywords] - TMDB keyword ID
    * @param {string} [params.language] - Language code (e.g. 'it-IT', 'en-US')
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */

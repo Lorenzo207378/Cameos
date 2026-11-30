@@ -29,8 +29,7 @@ import {
 
 import {
   MovieViewModel,
-  SeriesViewModel,
-  CameoViewModel
+  SeriesViewModel
 } from '../src/viewmodel/index.js';
 
 import { Movie, User } from '../src/models/utils/index.js';
@@ -370,21 +369,19 @@ async function main() {
     }
   });
 
-  // 2.5 Contratto Home Feed Aggregato (HomeViewModel)
-  // The home pages now compose the existing Movie, Series and Cameo ViewModels directly.
+  // 2.5 Contratto Home Feed Aggregato
+  // The home pages compose the existing Movie and Series ViewModels directly.
   const homeMovieVm = new MovieViewModel(movieRepo, { language: 'it-IT' });
   const homeSeriesVm = new SeriesViewModel(seriesRepo, { language: 'it-IT' });
-  const homeCameoVm = new CameoViewModel(cameoRepo, { language: 'it-IT' });
-  await Promise.all([homeMovieVm.loadFilmsFeed(), homeSeriesVm.loadSeriesFeed(), homeCameoVm.loadFamousCameos(16)]);
+  await Promise.all([homeMovieVm.loadFilmsFeed(), homeSeriesVm.loadSeriesFeed()]);
 
-  printContract('Home Feed Snapshot (Movie/Series/Cameo ViewModels)', {
+  printContract('Home Feed Snapshot (Movie/Series ViewModels)', {
     trendingMoviesCount: homeMovieVm.state.trendingMovies.length,
     trendingSeriesCount: homeSeriesVm.state.trendingSeries.length,
-    famousCameosCount: homeCameoVm.state.famousCameos.length,
     movieFeedLoaded: homeMovieVm.state.feedLoaded,
     seriesFeedLoaded: homeSeriesVm.state.feedLoaded,
     isOffline: homeMovieVm.state.isOffline,
-    loading: homeMovieVm.state.loading || homeSeriesVm.state.loading || homeCameoVm.state.loading
+    loading: homeMovieVm.state.loading || homeSeriesVm.state.loading
   });
 
   // 2.6 Contratto Utente, Social, Notifiche e Recensioni

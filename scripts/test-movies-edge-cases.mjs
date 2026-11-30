@@ -4,8 +4,6 @@ import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { BaseRepository } from '../src/repository/BaseRepository.js';
 import { MediaCatalogRepository } from '../src/repository/MediaCatalogRepository.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
-import { CameoRepository } from '../src/repository/cameos/CameoRepository.js';
-import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';
 import { BaseViewModel } from '../src/viewmodel/BaseViewModel.js';
 import { MediaCatalogViewModel } from '../src/viewmodel/MediaCatalogViewModel.js';
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
@@ -14,13 +12,6 @@ import { Movie } from '../src/models/Movie.js';
 import { Cameo } from '../src/models/Cameo.js';
 import { MOVIE_CATEGORY_CONFIG } from '../src/utils/media/mediaCategoryConfig.js';
 import { getMovieCarouselSections } from '../src/utils/media/mediaCategoryPresentation.js';
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
-  return { promise, resolve, reject };
-}
 
 test('MOVIE_CATEGORY_CONFIG fetch order matches getMovieCarouselSections visual order and supports slice input', () => {
   const t = (key) => key;
@@ -120,127 +111,33 @@ test('BaseViewModel.loadPagination: revisit with retainPages never flashes loadi
   assert.ok(forceStates.includes(true), 'Forced refresh must set loading:true');
 });
 
-test('CameoViewModel: options-object limit=16, constructor pagination defaults, historical archive onlyIfEmpty and failure recovery', async () => {
-  let fail = false;
-  let gate = null;
-  const calls = [];
-  const repo = {
-    async getFamousCameos(params) {
-      calls.push(params);
-      if (gate) await gate.promise;
-      if (fail) throw new Error('Cameos unreachable');
-      return {
-        page: params.page,
-        totalPages: 5,
-        hasMore: params.page < 5,
-        results: [new Cameo({
-          id: params.page * 10,
-          mediaId: 500 + params.page,
-          mediaType: 'movie',
-          name: `Actor ${params.page}`,
-          mediaTitle: `Titolo ${params.page}`,
-          mediaTitles: { it: `Titolo ${params.page}`, en: `Title ${params.page}` }
-        })]
-      };
-    }
-  };
-
-  const vm = new CameoViewModel(/** @type {any} */ (repo), { language: 'it-IT' });
-  // Uniform constructor defaults
-  for (const key of ['famousCameosPagination', 'actorMovieCameosPagination', 'actorTVCameosPagination', 'actorCameosPagination']) {
+test('CameoViewModel: uniform constructor pagination defaults and Cameo.getMediaTitle fallbacks', () => {
+  const vm = new CameoViewModel(/** @type {any} */ ({}), { language: 'it-IT' });
+  for (const key of ['actorMovieCameosPagination', 'actorTVCameosPagination', 'actorCameosPagination']) {
     assert.equal(vm.state[key].loading, false);
     assert.equal(vm.state[key].error, null);
   }
 
-  // Initial failure settles loading:false and allows subsequent onlyIfEmpty revisit or explicit retry to recover
-  fail = true;
-  await vm.loadFamousCameos({ limit: 16, language: 'it-IT', onlyIfEmpty: true, force: true });
-  assert.equal(calls.length, 2, 'Options object with limit:16 must request 2 pages even without explicit initialPages');
-  assert.ok(calls.every((call) => call.force === true));
-  assert.equal(vm.state.famousCameos.length, 0);
-  assert.equal(vm.state.famousCameosPagination.loading, false);
-  assert.equal(vm.state.famousCameosPagination.error, 'Cameos unreachable');
+  // Bilingual, legacy scalar and empty Cameo title fallbacks
+  const bilingualCameo = new Cameo({
+    id: 77,
+    mediaId: 123,
+    mediaType: 'movie',
+    name: 'Cameo Star',
+    character: 'Himself (uncredited)',
+    mediaTitle: 'Il Film',
+    mediaTitles: { it: 'Il Film', en: 'The Movie' }
+  });
+  assert.equal(bilingualCameo.isUncredited, true);
+  assert.equal(bilingualCameo.getMediaTitle('it'), 'Il Film');
+  assert.equal(bilingualCameo.getMediaTitle('en'), 'The Movie');
 
-  // Recovery while in-flight guard blocks concurrent StrictMode/navigation duplicate calls
-  fail = false;
-  gate = deferred();
-  const firstPending = vm.loadFamousCameos({ limit: 16, language: 'it-IT', onlyIfEmpty: true, force: true });
-  const duplicateDuringFlight = vm.loadFamousCameos({ limit: 16, language: 'it-IT', onlyIfEmpty: true, force: true });
-  assert.equal(calls.length, 4, 'onlyIfEmpty must not launch duplicate calls while first load is pending');
-  gate.resolve();
-  gate = null;
-  await Promise.all([firstPending, duplicateDuringFlight]);
-  assert.equal(vm.state.famousCameos.length, 2);
-  assert.equal(vm.state.famousCameosPagination.error, null);
-  assert.equal(vm.state.famousCameos[0].getMediaTitle('it'), 'Titolo 1');
-  assert.equal(vm.state.famousCameos[0].getMediaTitle('en'), 'Title 1');
-
-  // Navigating between pages or changing language with onlyIfEmpty:true never refetches
-  await vm.loadFamousCameos({ limit: 16, language: 'it-IT', onlyIfEmpty: true, force: true });
-  await vm.loadFamousCameos({ limit: 16, language: 'en-US', onlyIfEmpty: true, force: true });
-  assert.equal(calls.length, 4, 'Historical archive must not refetch during navigation or language switch');
-
-  // Manual scroll append still fetches the next page without force:true, and revisit keeps appended items
-  await vm.loadMoreFamousCameos();
-  assert.equal(calls.length, 5);
-  assert.equal(calls[4].page, 3);
-  assert.equal(calls[4].force, undefined);
-  assert.equal(vm.state.famousCameos.length, 3);
-  await vm.loadFamousCameos({ limit: 16, language: 'it-IT', onlyIfEmpty: true, force: true });
-  assert.equal(calls.length, 5);
-  assert.equal(vm.state.famousCameos.length, 3);
-});
-
-test('CameoRepository.getFamousCameos: force:true still falls back to IndexedDB offline and preserves bilingual mediaTitles and cachedAt', async () => {
-  const storage = new IndexedDBService();
-  let remoteCalls = 0;
-  const backend = {
-    async getFamousCameos({ page }) {
-      remoteCalls += 1;
-      return {
-        page,
-        totalPages: 4,
-        totalResults: 32,
-        hasMore: true,
-        results: [new Cameo({
-          id: 77,
-          mediaId: 123,
-          mediaType: 'movie',
-          name: 'Cameo Star',
-          character: 'Himself (uncredited)',
-          mediaTitle: 'Il Film',
-          mediaTitles: { it: 'Il Film', en: 'The Movie' }
-        })]
-      };
-    }
-  };
-  const repo = new CameoRepository(/** @type {any} */ (backend), storage);
-  repo.setOnlineOverride(true);
-
-  const online = await repo.getFamousCameos({ page: 1, limit: 8, language: 'it-IT', force: true });
-  assert.equal(remoteCalls, 1);
-  assert.equal(online.results[0].getMediaTitle('en'), 'The Movie');
-
-  const storedKey = repo.buildCacheKey('famous_cinema_cameos', { language: 'it-IT', page: 1, limit: 8 });
-  const storedRecord = await storage.get(STORES.CAMEOS, storedKey);
-  assert.ok(Number.isFinite(storedRecord?.cachedAt), 'Saved famous cameos record must store cachedAt');
-
-  // Reopening the app offline with force:true must seamlessly fall back to IndexedDB without hitting remote
-  repo.setOnlineOverride(false);
-  const offline = await repo.getFamousCameos({ page: 1, limit: 8, language: 'it-IT', force: true });
-  assert.equal(remoteCalls, 1, 'Offline force:true must not attempt remote network call');
-  assert.ok(offline.results[0] instanceof Cameo);
-  assert.equal(offline.results[0].isUncredited, true);
-  assert.equal(offline.results[0].getMediaTitle('it'), 'Il Film');
-  assert.equal(offline.results[0].getMediaTitle('en'), 'The Movie');
-
-  // Legacy scalar Cameo fallback & empty Cameo safety
   const legacyCameo = new Cameo({ id: 1, name: 'Legacy', mediaTitle: 'Solo Stringa' });
   assert.equal(legacyCameo.getMediaTitle('en'), 'Solo Stringa');
   assert.equal(new Cameo({}).getMediaTitle('it'), null);
 });
 
-test('Architecture SRP: MediaCatalog hierarchy, non-overwriting list cache, upcoming grouped state and real famous cameo totalPages', async () => {
+test('Architecture SRP: MediaCatalog hierarchy, non-overwriting list cache and upcoming grouped state', async () => {
   // Base classes stay focused and do not expose media-catalog methods
   assert.equal('loadPagination' in BaseViewModel.prototype, false);
   assert.equal('runSearch' in BaseViewModel.prototype, false);
@@ -274,11 +171,4 @@ test('Architecture SRP: MediaCatalog hierarchy, non-overwriting list cache, upco
   await vm.loadUpcomingMovies({ language: 'it-IT' });
   assert.equal(vm.state.upcomingMovies.length, 1);
   assert.deepEqual(vm.state.categoryMovies.upcoming, vm.state.upcomingMovies);
-
-  // CameoBackend.getFamousCameos respects actual source total_pages without an arbitrary floor of 50
-  const backend = new CameoBackend(/** @type {any} */ ({}));
-  backend.getCameoHeavyMovies = async () => ({ total_pages: 2, results: [{ id: 1, title: 'M1' }] });
-  backend.getMovieCameos = async () => ({ cameos: [{ id: 9, popularity: 10 }] });
-  const famous = await backend.getFamousCameos({ page: 1, limit: 8 });
-  assert.equal(famous.totalPages, 10, '2 source pages * 5 = 10 total cameo pages (no fake floor of 50)');
 });

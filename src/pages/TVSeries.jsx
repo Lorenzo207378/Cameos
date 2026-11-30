@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import TrendingMediaCardSlider from '../components/media/TrendingMediaCardSlider.jsx';
 import MediaCarousel from '../components/media/MediaCarousel.jsx';
-import FamousCameosSection from '../components/cameo/FamousCameosSection.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import { usePageReady } from '../utils/use/usePageReady.js';
 import { useScrollToTop } from '../utils/domUtils.js';
@@ -10,7 +9,7 @@ import { INITIAL_COMMUNITY_REVIEWS } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { SERIES_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
 import { getSeriesCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
-import { useSeriesViewModel, useCameoViewModel } from '../viewmodel/index.js';
+import { useSeriesViewModel } from '../viewmodel/index.js';
 import '../css/common/carouselControls.css';
 import '../css/common/text.css';
 import '../css/common/moviesAndSeries.css';
@@ -21,7 +20,6 @@ export default function TVSeries() {
   const { t, normalizedLang } = useTranslation();
 
   const seriesViewModel = useSeriesViewModel({ language: normalizedLang });
-  const cameoViewModel = useCameoViewModel({ language: normalizedLang, shared: true });
 
   const {
     state: seriesState,
@@ -37,23 +35,14 @@ export default function TVSeries() {
     loadUpcomingSeries
   } = seriesViewModel;
 
-  const {
-    state: cameoState,
-    famousCameos,
-    famousCameosPagination,
-    loadFamousCameos,
-    loadMoreFamousCameos
-  } = cameoViewModel;
-
   const contentRef = useRef(/** @type {HTMLDivElement|null} */ (null));
-  const isPageReady = usePageReady(contentRef, seriesState, cameoState);
+  const isPageReady = usePageReady(contentRef, seriesState);
   useScrollToTop('tv-series', isPageReady);
 
   // Fetch feed serie TV (trending + upcoming + categories) from ViewModel on mount
   useEffect(() => {
-    void loadSeriesFeed({ initialPages: 2, language: normalizedLang });
-    void loadFamousCameos({ limit: 16, language: normalizedLang, onlyIfEmpty: true, force: true });
-  }, [loadSeriesFeed, loadFamousCameos, normalizedLang]);
+    void loadSeriesFeed({ initialPages: 1, language: normalizedLang });
+  }, [loadSeriesFeed, normalizedLang]);
 
   const tvReviews = useMemo(
     () => INITIAL_COMMUNITY_REVIEWS.filter((r) => r.mediaType === 'tv' || r.mediaType === 'episode'),
@@ -81,8 +70,8 @@ export default function TVSeries() {
     const handlers = {};
     for (const key of SERIES_CATEGORY_KEYS) {
       handlers[key] = key === 'upcoming'
-        ? () => { void loadUpcomingSeries({ initialPages: 2, language: normalizedLang }); }
-        : () => { void loadSeriesFromCategory(key, { initialPages: 2, language: normalizedLang }); };
+        ? () => { void loadUpcomingSeries({ initialPages: 1, language: normalizedLang }); }
+        : () => { void loadSeriesFromCategory(key, { initialPages: 1, language: normalizedLang }); };
     }
     return handlers;
   }, [loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]);
@@ -90,10 +79,6 @@ export default function TVSeries() {
   const handleRetryTrending = useCallback(() => {
     void loadTrendingSeries({ timeWindow: 'month', onlyReleased: true, language: normalizedLang });
   }, [loadTrendingSeries, normalizedLang]);
-
-  const handleRetryFamousCameos = useCallback(() => {
-    void loadFamousCameos({ limit: 16, language: normalizedLang, force: true });
-  }, [loadFamousCameos, normalizedLang]);
 
   return (
     <div className={`catalog-page position-relative w-100${isPageReady ? '' : ' catalog-page-preparing'}`}>
@@ -126,17 +111,6 @@ export default function TVSeries() {
             isLoadingMore={categoryPagination?.[section.key]?.loadingMore}
           />
         ))}
-
-        {/* SEZIONE SPECIALE: CAMEO LEGGENDARI NEI FILM */}
-        <FamousCameosSection
-          cameos={famousCameos}
-          loading={famousCameosPagination.loading}
-          error={famousCameosPagination.error}
-          onLoadMore={loadMoreFamousCameos}
-          onRetry={handleRetryFamousCameos}
-          hasMore={famousCameosPagination.hasMore}
-          isLoadingMore={famousCameosPagination.loadingMore}
-        />
 
         {/* SEZIONE: RECENSIONI DELLA COMMUNITY */}
         <ReviewSection

@@ -2,7 +2,7 @@ import { MediaCatalogRepository, STORES } from '../MediaCatalogRepository.js';
 import { cameoBackend as defaultCameoBackend } from '../../backend/cameos/CameoBackend.js';
 import { DEFAULT_CAMEO_MIN_POPULARITY, MAX_SERIES_CAMEO_EPISODES } from '../../backend/cameos/cameoClassification.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
-import { Cameo, Movie, Series, Season, Episode, isExcludedMedia } from '../../models/utils/index.js';
+import { Cameo, Movie, Season, Episode, isExcludedMedia } from '../../models/utils/index.js';
 
 /**
  * CameoRepository
@@ -119,7 +119,7 @@ export class CameoRepository extends MediaCatalogRepository {
 
   /**
    * Synchronously derive series cameos from an already-loaded Series model without network/storage I/O.
-   * @param {Series|Object|null} series
+   * @param {import('../../models/Series.js').Series|Object|null} series
    * @param {Object} [options={}]
    * @param {number} [options.maxEpisodes=MAX_SERIES_CAMEO_EPISODES]
    * @param {number} [options.minPopularity=DEFAULT_CAMEO_MIN_POPULARITY]
@@ -128,44 +128,6 @@ export class CameoRepository extends MediaCatalogRepository {
    */
   extractCameosFromSeries(series, options = {}) {
     return this.backend.extractCameosFromSeries(series, options);
-  }
-
-  /**
-   * Discover TV series known for frequent cameos (Network-First + IndexedDB Fallback)
-   * @param {Object} [params={}]
-   * @param {number} [params.page=1]
-   * @param {string} [params.sortBy='popularity.desc']
-   * @param {string} [params.language]
-   * @param {boolean} [params.force=false]
-   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
-   */
-  async getCameoHeavySeries(params = {}) {
-    return this._executeMediaCatalogPage(Series, {
-      prefix: 'cameo_heavy_series',
-      queryParams: { page: params.page ?? 1, sortBy: params.sortBy ?? 'popularity.desc' },
-      language: params.language,
-      force: params.force,
-      fetchRemote: () => this.backend.getCameoHeavySeries(params)
-    });
-  }
-
-  /**
-   * Discover movies known for frequent cameos (Network-First + IndexedDB Fallback)
-   * @param {Object} [params={}]
-   * @param {number} [params.page=1]
-   * @param {string} [params.sortBy='popularity.desc']
-   * @param {string} [params.language]
-   * @param {boolean} [params.force=false]
-   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
-   */
-  async getCameoHeavyMovies(params = {}) {
-    return this._executeMediaCatalogPage(Movie, {
-      prefix: 'cameo_heavy_movies',
-      queryParams: { page: params.page ?? 1, sortBy: params.sortBy ?? 'popularity.desc' },
-      language: params.language,
-      force: params.force,
-      fetchRemote: () => this.backend.getCameoHeavyMovies(params)
-    });
   }
 
   /**
@@ -209,56 +171,6 @@ export class CameoRepository extends MediaCatalogRepository {
         allCast: (data.allCast || []).map((c) => new Cameo(c))
       })
     });
-  }
-
-  /**
-   * Get famous cinema cameos dynamically hydrated with live TMDb data with pagination support
-   * @param {Object} [params={}]
-   * @param {number} [params.page=1]
-   * @param {number} [params.limit=8]
-   * @param {string} [params.language]
-   * @param {boolean} [params.force=false]
-   * @returns {Promise<{ page: number, totalPages: number, totalResults: number, results: Array<Cameo>, hasMore: boolean }>}
-   */
-  async getFamousCameos(params = {}) {
-    const { page = 1, limit = 8, language } = params;
-    const lang = this.normalizeLanguage(language);
-    const cacheKey = this.buildCacheKey('famous_cinema_cameos', { language: lang, page, limit });
-
-    return this.executeCatalogQuery({
-      storeName: STORES.CAMEOS,
-      force: params.force,
-      context: cacheKey,
-      fetchRemote: async () => this.backend.getFamousCameos({ page, limit, language: lang }),
-      saveLocal: async (freshData) => {
-        await this.storage.put(STORES.CAMEOS, { cacheKey, cachedAt: Date.now(), data: freshData });
-      },
-      getLocal: async (prefetchedRecord) => {
-        const cached = prefetchedRecord !== undefined
-          ? prefetchedRecord
-          : await this.storage.get(STORES.CAMEOS, cacheKey);
-        if (cached?.data?.results) {
-          return {
-            ...cached.data,
-            results: cached.data.results.map((item) => new Cameo(item))
-          };
-        }
-        if (cached?.items) {
-          return {
-            page,
-            totalPages: Math.ceil(cached.items.length / limit),
-            totalResults: cached.items.length,
-            results: cached.items.map((item) => new Cameo(item)),
-            hasMore: false
-          };
-        }
-        return null;
-      }
-    });
-  }
-
-  getFamousCameosTotalCount() {
-    return this.backend.getFamousCameosTotalCount ? this.backend.getFamousCameosTotalCount() : 1000;
   }
 
   /**

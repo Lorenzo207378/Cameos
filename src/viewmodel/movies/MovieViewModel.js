@@ -140,14 +140,14 @@ export class MovieViewModel extends MediaCatalogViewModel {
     /**
      * Load media page feed in parallel: trending, upcoming and all major categories.
      * @param {Object} [options={}]
-     * @param {number} [options.initialPages=2]
+     * @param {number} [options.initialPages=1]
      * @param {string} [options.language]
      * @param {boolean} [options.force=false]
      * @param {Array<string>} [options.categories]
      * @returns {Promise<Object|null>}
      */
     loadFilmsFeed = async ({
-                               initialPages = 2,
+                               initialPages = 1,
                                language = this.language,
                                force = false,
                                categories = movieCategoryKeys
