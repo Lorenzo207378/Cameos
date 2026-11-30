@@ -160,7 +160,10 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
               <div className={isMobile ? 'mb-1' : 'mb-3'}>
                 <MediaOverview media={episode} type="episode" />
               </div>
-              <MediaPreferencesBar target={episode} />
+              <MediaPreferencesBar
+                target={episode}
+                variant={isMobile ? 'icons-plain' : 'default'}
+              />
             </div>
             <div className="col-12 col-lg-4">
               <MediaDetail media={episode} type="episode" />

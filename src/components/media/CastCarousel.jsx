@@ -28,6 +28,7 @@ export default function CastCarousel({ cast = [], title = undefined, limit = 20,
   return (
     <Carousel
       header={<CarouselHeading title={title || t('cast.title')} />}
+      headerClassName="align-items-center mb-0"
       trackClassName="cast-carousel-track carousel-edge-track"
       previousLabel={t('cast.scrollPrevious')}
       nextLabel={t('cast.scrollNext')}

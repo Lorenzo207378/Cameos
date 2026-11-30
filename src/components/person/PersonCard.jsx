@@ -10,7 +10,7 @@ import '../../css/media/castCarousel.css';
 /**
  * PersonCard
  * Scheda attore per carosello orizzontale (avatar circolare, nome e ruolo).
- * Supporta varianti: 'cast' (standard) o 'cameo' (con voce uncredited sopra l'avatar).
+ * Supporta varianti: 'cast' (standard) o 'cameo' (con voce uncredited sotto la card).
  *
  * @param {Object} props
  * @param {Object<string, *>} props.member - Dati persona o cameo.
@@ -53,15 +53,6 @@ export default function PersonCard({ member, variant = 'cast', className = '', s
 
   const cardContent = (
     <>
-      {variant === 'cameo' && (
-        <div className="cast-card-uncredited-slot d-flex align-items-center justify-content-center mb-1">
-          {isUncredited && (
-            <span className="cast-card-uncredited text-warning small fw-bold d-block text-truncate mb-0" title={uncreditedLabel}>
-              {uncreditedLabel}
-            </span>
-          )}
-        </div>
-      )}
       <div className="cast-card-avatar rounded-circle overflow-hidden mx-auto mb-2 bg-dark shadow-sm border border-secondary border-opacity-25">
         <img
           src={profileSrc}
@@ -85,6 +76,15 @@ export default function PersonCard({ member, variant = 'cast', className = '', s
         >
           {character}
         </small>
+      )}
+      {variant === 'cameo' && (
+        <div className="cast-card-uncredited-slot mt-1">
+          {isUncredited && (
+            <span className="cast-card-uncredited text-warning small fw-bold d-block text-truncate mb-0" title={uncreditedLabel}>
+              {uncreditedLabel}
+            </span>
+          )}
+        </div>
       )}
     </>
   );

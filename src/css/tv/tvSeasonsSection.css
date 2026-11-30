@@ -54,8 +54,15 @@
 }
 
 .tv-season-preferences-box .media-preferences-bar,
-.tv-season-preferences-mobile .media-preferences-bar {
+.tv-season-preferences-mobile .media-preferences-bar,
+.tv-episode-preferences .media-preferences-bar {
   margin: 0 !important;
+}
+
+.tv-episode-preferences--mobile .media-preferences-bar {
+  justify-content: flex-start;
+  overflow: visible;
+  padding-bottom: 0;
 }
 
 .tv-season-trailer-mobile:empty {
@@ -201,7 +208,6 @@
   font-size: 0.75rem;
   color: #FFFFFF;
   line-height: 1.25;
-  padding-left: 0.65rem; /* Tabulazione rispetto all'indice */
 }
 
 /* Stili dedicati per mobile (< 768px) */
@@ -219,8 +225,14 @@
     justify-content: center;
   }
 
+  /* Su mobile la lista episodi si estende completamente per evitare lo scroll interno che blocca lo scroll della pagina */
   .tv-episodes-content-area {
-    max-height: 65rem;
+    max-height: none;
+  }
+
+  .tv-episodes-scroll-container {
+    max-height: none;
+    overflow: visible;
   }
 
   /* Durata e icona posizionate più in alto a destra */

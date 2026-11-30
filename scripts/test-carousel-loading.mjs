@@ -352,6 +352,8 @@ window.seasonGeometry = () => {
   const padBottom = track ? (parseFloat(getComputedStyle(track).paddingBottom) || 0) : 0;
   const sectionBottom = sec ? sec.getBoundingClientRect().bottom : area.getBoundingClientRect().bottom;
   return {height:area.clientHeight,limit:parseFloat(getComputedStyle(area).maxHeight),
+    maxHeight:getComputedStyle(area).maxHeight,
+    overflowY:track ? getComputedStyle(track).overflowY : null,
     gap:Math.round(cast.getBoundingClientRect().top-sectionBottom),
     unused:track ? area.getBoundingClientRect().bottom-Math.min(track.getBoundingClientRect().bottom,track.lastElementChild.getBoundingClientRect().bottom+padBottom) : 0,
     scrollable:track ? track.scrollHeight>track.clientHeight : false};
@@ -1628,6 +1630,7 @@ try {
   console.log('PASS TrendingMediaCardSlider preserves DOM node/focus, 3D flip behavior, timer pause, lateral/back reset and retry recovery');
 
   for (const width of [2048, 1024, 375]) {
+    const isMobileWidth = width < 768;
     await viewport(width);
     for (const count of [8, 30]) {
       await evaluate(`window.mountSeason(${count})`);
@@ -1639,10 +1642,16 @@ try {
       );
       await sleep(100);
       const geometry = await evaluate('window.seasonGeometry()');
-      assert.ok(geometry.height <= geometry.limit, 'The episode list must respect its maximum height');
+      if (isMobileWidth) {
+        assert.equal(geometry.maxHeight, 'none', 'Mobile episode list must remove max-height cap to expand fully');
+        assert.equal(geometry.overflowY, 'visible', 'Mobile episode list must not create an internal vertical scroll container');
+        assert.equal(geometry.scrollable, false, 'Mobile long seasons must expand with page scroll instead of trapping scroll');
+      } else {
+        assert.ok(geometry.height <= geometry.limit, 'The episode list must respect its maximum height');
+        assert.equal(geometry.scrollable, count === 30, 'Long seasons must retain internal scrolling');
+      }
       assert.ok(geometry.unused <= 1, 'No reserved empty space may remain below a short season');
       assert.equal(geometry.gap, 48, 'The caller must control the margin between episodes and cast');
-      assert.equal(geometry.scrollable, count === 30, 'Long seasons must retain internal scrolling');
       if (count === 8) {
         await evaluate(`document.querySelector('.tv-episode-collapse-btn').click()`);
         await sleep(300);
@@ -1656,9 +1665,62 @@ try {
           3,
           'Expanded episode preferences must include watchlist, favorites, and watched controls'
         );
+        if (isMobileWidth) {
+          const epMobile = await evaluate(`(() => {
+            const card = document.querySelector('.tv-episode-card.is-expanded');
+            const still = card.querySelector('.tv-episode-still-mobile').getBoundingClientRect();
+            const meta = card.querySelector('.tv-episode-mobile-meta').getBoundingClientRect();
+            const group = card.querySelector('.tv-episode-mobile-meta-group').getBoundingClientRect();
+            const label = card.querySelector('.tv-episode-air-date-label').getBoundingClientRect();
+            const val = card.querySelector('.tv-episode-air-date-val').getBoundingClientRect();
+            const dateBlock = card.querySelector('.tv-episode-air-date-block').getBoundingClientRect();
+            const prefs = card.querySelector('.tv-episode-preferences--mobile').getBoundingClientRect();
+            const plainBtns = card.querySelectorAll('.tv-episode-preferences--mobile .media-pref-icon-btn--plain').length;
+            const rating = card.querySelector('.tv-episode-mobile-btn-row .tv-episode-rating-pill').getBoundingClientRect();
+            const details = card.querySelector('.tv-episode-mobile-btn-row .tv-episode-details-btn').getBoundingClientRect();
+            return {
+              dateInline: Math.abs(label.top - val.top) <= 3 && val.left >= label.right,
+              verticallyCenteredToStill: Math.abs((group.top + group.height / 2) - (still.top + still.height / 2)) <= 2,
+              leftAlignedInMeta: Math.abs(group.left - meta.left) <= 2,
+              prefsBelowDateWithGap: prefs.top >= dateBlock.bottom + 2,
+              plainBtns,
+              ratingAndDetailsAligned: Math.abs((rating.top + rating.height / 2) - (details.top + details.height / 2)) <= 3 && rating.right < details.left
+            };
+          })()`);
+          assert.equal(epMobile.dateInline, true, 'Mobile episode air date must align horizontally with "In onda"');
+          assert.equal(epMobile.verticallyCenteredToStill, true, 'Mobile episode date + preferences group must be vertically centered to the still height');
+          assert.equal(epMobile.leftAlignedInMeta, true, 'Mobile episode date + preferences group must stay left-aligned next to the still');
+          assert.equal(epMobile.prefsBelowDateWithGap, true, 'Mobile episode preference icons must sit below the air date with spacing');
+          assert.equal(epMobile.plainBtns, 3, 'Mobile episode preferences must use borderless transparent icons-plain buttons');
+          assert.equal(epMobile.ratingAndDetailsAligned, true, 'Mobile rating pill must sit bottom-left aligned with episode details link');
+        } else {
+          const epDesktop = await evaluate(`(() => {
+            const card = document.querySelector('.tv-episode-card.is-expanded');
+            const cardRect = card.getBoundingClientRect();
+            const bar = card.querySelector('.tv-episode-preferences .media-preferences-bar');
+            const btns = Array.from(bar.querySelectorAll('button'));
+            const lastBtn = btns.at(-1).getBoundingClientRect();
+            const details = bar.querySelector('.tv-episode-details-btn')?.getBoundingClientRect();
+            if (!details) return null;
+            return {
+              alignedWithPills: Math.abs((lastBtn.top + lastBtn.height / 2) - (details.top + details.height / 2)) <= 3,
+              rightOfPills: details.left > lastBtn.right,
+              pinnedRightEdge: Math.abs(cardRect.right - details.right) <= 24
+            };
+          })()`);
+          assert.ok(epDesktop, 'Desktop/tablet episode details link must render inside the preferences bar');
+          assert.equal(epDesktop.alignedWithPills, true, 'Desktop/tablet episode details link must align vertically with preference pills');
+          assert.equal(epDesktop.rightOfPills, true, 'Desktop/tablet episode details link must sit to the right of preference pills');
+          assert.equal(epDesktop.pinnedRightEdge, true, 'Desktop/tablet episode details link must stay anchored to the right corner of the card');
+        }
         const expanded = await evaluate('window.seasonGeometry()');
         assert.ok(expanded.unused <= 1, 'Expanding an episode must keep the section fitted to its content');
         assert.equal(expanded.gap, 48);
+      } else if (isMobileWidth) {
+        assert.ok(
+          await evaluate(`(()=>{const area=document.querySelector('.tv-episodes-content-area').getBoundingClientRect();const last=document.querySelector('.tv-episodes-scroll-container').lastElementChild.getBoundingClientRect();return area.bottom>=last.bottom-1;})()`),
+          'All mobile episodes must remain completely expanded inside the section without internal scrolling'
+        );
       } else {
         assert.ok(await evaluate(`(()=>{const track=document.querySelector('.tv-episodes-scroll-container');track.scrollTop=track.scrollHeight;return track.scrollTop>0;})()`), 'All episodes must remain reachable by scrolling');
       }
@@ -1666,7 +1728,10 @@ try {
     await evaluate('window.mountSeason(0, true)');
     await until(`Boolean(document.querySelector('.tv-episodes-loading-placeholder'))`, 'Season loading indicator must render');
     const loading = await evaluate('window.seasonGeometry()');
-    assert.ok(loading.height >= 192 && loading.height < loading.limit, 'Loading must use a visible, compact placeholder');
+    assert.ok(
+      loading.height >= 192 && (isMobileWidth ? loading.height < 400 : loading.height < loading.limit),
+      'Loading must use a visible, compact placeholder'
+    );
     await evaluate('window.mountSeason(0)');
     await until(`Boolean(document.querySelector('.tv-episodes-content-area')) && !document.querySelector('.tv-episodes-loading-placeholder')`, 'An empty season must render');
     assert.ok((await evaluate('window.seasonGeometry()')).height < 100, 'An empty season must not reserve a full episode viewport');
@@ -1678,6 +1743,13 @@ try {
     await evaluate('window.mountSeriesDetail()');
     await until(`document.querySelector('.tv-episode-card h6')?.textContent === 'Stagione 1' && !document.querySelector('.tv-episodes-loading-placeholder')`, 'The actual series detail page must leave loading after season data arrives');
     assert.equal((await evaluate('window.seasonGeometry()')).gap, 48, 'The series detail page must supply its own margin');
+    assert.equal(
+      await evaluate(`document.querySelectorAll('.film-detail-info-section .media-preferences-bar .media-pref-icon-btn--plain').length`),
+      width < 768 ? 3 : 0,
+      width < 768
+        ? 'Mobile overview preferences bar must render 3 plain icon-only buttons'
+        : 'Desktop overview preferences bar must keep standard pill buttons'
+    );
     await evaluate(width < 768
       ? `document.querySelector('.season-dropdown-pill').click()`
       : `document.querySelectorAll('.tv-season-selection-track button')[1].click()`);
@@ -2018,6 +2090,31 @@ try {
     ['Stan Lee'],
     'CameoCarousel on TVSeriesEpisodeDetail must display episode cameos'
   );
+  const castCameoLayout = await evaluate(`(() => {
+    const sections = Array.from(document.querySelectorAll('.responsive-carousel'));
+    const castSec = sections.find(s => s.querySelector('.cast-card:not(:has(.cast-card-uncredited-slot))'));
+    const cameoSec = sections.find(s => s.querySelector('.cast-card:has(.cast-card-uncredited-slot)'));
+    const measureGap = (sec) => {
+      const title = sec.querySelector('.media-carousel-title').getBoundingClientRect();
+      const avatar = sec.querySelector('.cast-card-avatar').getBoundingClientRect();
+      return Math.round(avatar.top - title.bottom);
+    };
+    const cameoCard = cameoSec.querySelector('.cast-card');
+    const avatarRect = cameoCard.querySelector('.cast-card-avatar').getBoundingClientRect();
+    const charRect = cameoCard.querySelector('.cast-card-character').getBoundingClientRect();
+    const uncreditedRect = cameoCard.querySelector('.cast-card-uncredited').getBoundingClientRect();
+    return {
+      castGap: measureGap(castSec),
+      cameoGap: measureGap(cameoSec),
+      uncreditedBelowAvatar: uncreditedRect.top > avatarRect.bottom,
+      uncreditedBelowCharacter: uncreditedRect.top >= charRect.bottom - 1
+    };
+  })()`);
+  assert.ok(castCameoLayout.castGap >= 6 && castCameoLayout.castGap <= 24, `CastCarousel title-to-avatar gap must stay compact (got ${castCameoLayout.castGap}px)`);
+  assert.ok(castCameoLayout.cameoGap >= 6 && castCameoLayout.cameoGap <= 24, `CameoCarousel title-to-avatar gap must stay compact (got ${castCameoLayout.cameoGap}px)`);
+  assert.ok(Math.abs(castCameoLayout.castGap - castCameoLayout.cameoGap) <= 1, `CastCarousel and CameoCarousel must share identical top alignment (${castCameoLayout.castGap}px vs ${castCameoLayout.cameoGap}px)`);
+  assert.equal(castCameoLayout.uncreditedBelowAvatar, true, 'Cameo uncredited note must render below the avatar');
+  assert.equal(castCameoLayout.uncreditedBelowCharacter, true, 'Cameo uncredited note must render below the character caption');
   await evaluate('window.savedEpisodeDetailRoot = document.querySelector(".episode-detail-page"); undefined');
   const episodeCallsBeforeSwitch = await evaluate('window.episodeDetailEdgeStats.episodeCalls.length');
   await evaluate('window.switchEpisodeDetailLanguage("en")');

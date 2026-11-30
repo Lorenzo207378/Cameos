@@ -35,6 +35,7 @@ export default function CameoCarousel({
   return (
     <Carousel
       header={<CarouselHeading title={displayTitle} />}
+      headerClassName="align-items-center mb-0"
       trackClassName="cast-carousel-track carousel-edge-track"
       previousLabel={t('cameos.scrollPrevious') || t('cast.scrollPrevious')}
       nextLabel={t('cameos.scrollNext') || t('cast.scrollNext')}

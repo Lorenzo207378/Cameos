@@ -67,8 +67,8 @@ export default function TVSeasonsSection({
   const episodes = currentSeason?.episodes || [];
   const activeSeason = isLoadingEpisodes ? null : currentSeason;
   const displayedSeasonNumber = currentSeason?.seasonNumber ?? selectedSeasonNumber;
-  const keepLayoutWhileLoading = isLoadingEpisodes && episodes.length > 0;
-  const showEpisodesList = episodes.length > 0 && (isLoadingEpisodes || !failed);
+  const keepLayoutWhileLoading = !isMobile && isLoadingEpisodes && episodes.length > 0;
+  const showEpisodesList = episodes.length > 0 && (!isLoadingEpisodes ? !failed : keepLayoutWhileLoading);
   const numSeasons = series.numberOfSeasons || 1;
   const episodesCount = resolveEpisodesCount(activeSeason, series, selectedSeasonNumber);
   const seasonLabelText = formatTranslation(t('detail.seasonLabel'), { number: selectedSeasonNumber });

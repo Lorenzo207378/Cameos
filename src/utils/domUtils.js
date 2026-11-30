@@ -291,6 +291,8 @@ export function useKeepExpandedCardAnchored(cardRef, isExpanded, scrollContainer
 
     const scrollContainer = card.closest(scrollContainerSelector);
     if (!scrollContainer) return undefined;
+    const overflowY = getComputedStyle(scrollContainer).overflowY;
+    if (overflowY === 'visible' || overflowY === 'clip') return undefined;
 
     let stopped = false;
     let prevHeight = card.getBoundingClientRect().height;

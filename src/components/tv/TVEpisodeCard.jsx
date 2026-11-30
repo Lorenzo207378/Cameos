@@ -115,7 +115,7 @@ export default function TVEpisodeCard({
     <Link
       to={episodeLink}
       onClick={(e) => e.stopPropagation()}
-      className={`tv-episode-details-btn fw-semibold text-decoration-none d-inline-flex align-items-center gap-1${isMobile ? '' : ' ms-auto'}`}
+      className="tv-episode-details-btn fw-semibold text-decoration-none d-inline-flex align-items-center gap-1 ms-auto"
     >
       {t('detail.episodeDetails')} <i className="bi bi-chevron-right" aria-hidden="true" />
     </Link>
@@ -182,54 +182,66 @@ export default function TVEpisodeCard({
         <div className="media-collapse-inner">
           {isMobile ? (
             <div className="tv-episode-expanded-mobile pt-2 d-flex flex-column gap-2">
-              <div className="tv-episode-mobile-media-row d-flex align-items-start gap-2">
+              <div className="tv-episode-mobile-media-row d-flex align-items-center gap-2">
                 <div className="tv-episode-still-container tv-episode-still-mobile rounded-2 overflow-hidden bg-dark shadow-sm">
                   {stillImage}
                 </div>
 
-                <div className="tv-episode-mobile-meta d-flex flex-column gap-1 flex-grow-1 min-w-0">
-                  {formattedAirDate && (
-                    <div className="tv-episode-air-date-block d-flex flex-column gap-1">
-                      <span className="tv-episode-air-date-label d-block">{t('detail.airedLabel')}</span>
-                      <span className="tv-episode-air-date-val d-block">{formattedAirDate}</span>
-                    </div>
-                  )}
-                  {ratingPill && <div className="pt-1">{ratingPill}</div>}
+                <div className="tv-episode-mobile-meta d-flex align-items-center flex-grow-1 min-w-0">
+                  <div className="tv-episode-mobile-meta-group d-flex flex-column align-items-start gap-1 mw-100">
+                    {formattedAirDate && (
+                      <div className="tv-episode-air-date-block d-flex align-items-baseline flex-wrap column-gap-1">
+                        <span className="tv-episode-air-date-label">{t('detail.airedLabel')}</span>
+                        <span className="tv-episode-air-date-val">{formattedAirDate}</span>
+                      </div>
+                    )}
+                    {isExpanded && (
+                      <div
+                        className="tv-episode-preferences tv-episode-preferences--mobile"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <MediaPreferencesBar target={episodePreferenceTarget} variant="icons-plain" />
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
               <div className="text-white-50 small tv-episode-overview-expanded">{epOverview}</div>
 
-              <div className="tv-episode-mobile-btn-row d-flex justify-content-end mt-2">
+              <div className="tv-episode-mobile-btn-row d-flex align-items-center justify-content-between gap-2 mt-1">
+                {ratingPill}
                 {detailsLink}
               </div>
             </div>
           ) : (
-            <div className="tv-episode-expanded-body d-flex align-items-center gap-3 pt-2">
-              <div className="tv-episode-still-container rounded-2 overflow-hidden bg-dark shadow-sm">
-                {stillImage}
-              </div>
+            <>
+              <div className="tv-episode-expanded-body d-flex align-items-center gap-3 pt-2">
+                <div className="tv-episode-still-container rounded-2 overflow-hidden bg-dark shadow-sm">
+                  {stillImage}
+                </div>
 
-              <div className="tv-episode-expanded-content d-flex flex-column flex-grow-1 min-w-0">
-                <div className="text-white-50 small tv-episode-overview-expanded">{epOverview}</div>
-                <div className="tv-episode-meta-row d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 pt-0">
-                  <div className="d-flex align-items-center flex-wrap gap-2">
-                    {formattedAirDate && (
-                      <span className="text-white-50 small tv-episode-meta-text">
-                        {formatTranslation(t('detail.airedOnPrefix'), { date: formattedAirDate })}
-                      </span>
-                    )}
-                    {ratingPill}
-                  </div>
-                  {detailsLink}
+                <div className="tv-episode-expanded-content d-flex flex-column flex-grow-1 min-w-0">
+                  <div className="text-white-50 small tv-episode-overview-expanded">{epOverview}</div>
+                  {(formattedAirDate || ratingPill) && (
+                    <div className="tv-episode-meta-row d-flex align-items-center flex-wrap gap-2 mt-2 pt-0">
+                      {formattedAirDate && (
+                        <span className="text-white-50 small tv-episode-meta-text">
+                          {formatTranslation(t('detail.airedOnPrefix'), { date: formattedAirDate })}
+                        </span>
+                      )}
+                      {ratingPill}
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
-          )}
-          {isExpanded && (
-            <div className="tv-episode-preferences mt-2" onClick={(event) => event.stopPropagation()}>
-              <MediaPreferencesBar target={episodePreferenceTarget} />
-            </div>
+
+              {isExpanded && (
+                <div className="tv-episode-preferences mt-2" onClick={(event) => event.stopPropagation()}>
+                  <MediaPreferencesBar target={episodePreferenceTarget} actionRight={detailsLink} />
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

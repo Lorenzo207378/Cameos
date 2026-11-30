@@ -147,6 +147,7 @@ export default function MovieDetail() {
               {/* BARRA PULSANTI PREFERENZE */}
               <MediaPreferencesBar
                 target={movie}
+                variant={isMobile ? 'icons-plain' : 'default'}
                 actionRight={
                   isMobile && (
                     <button

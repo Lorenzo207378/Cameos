@@ -230,6 +230,7 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
               {/* BARRA PULSANTI PREFERENZE */}
               <MediaPreferencesBar
                 target={series}
+                variant={isMobile ? 'icons-plain' : 'default'}
                 actionRight={
                   isMobile && (
                     <button
