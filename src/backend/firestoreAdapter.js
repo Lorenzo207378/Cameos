@@ -34,13 +34,9 @@ export const defaultFirestoreAdapter = {
     return snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
   },
 
-  async getCollectionByField(db, collectionName, field, value) {
+  async queryByField(db, collectionName, field, value) {
     const snapshot = await getDocs(query(collection(db, collectionName), where(field, '==', value)));
     return snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
-  },
-
-  async queryByField(db, collectionName, field, value) {
-    return this.getCollectionByField(db, collectionName, field, value);
   },
 
   timestamp() {

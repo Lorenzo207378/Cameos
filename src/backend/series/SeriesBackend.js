@@ -72,10 +72,10 @@ export class SeriesBackend extends BaseBackend {
    * @param {string} [params.language]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
-  async getUpcomingSeries({ page = 1, language } = {}) {
+  async getUpcomingSeries({ page = 1, language = undefined } = {}) {
     const today = new Date().toISOString().slice(0, 10);
 
-    const responses = await Promise.all([
+    const [brandNewData, returningData] = await Promise.all([
       this.apiService.getUpcomingSeries({ page, language }),
       this.apiService.discoverTv({
         sort_by: 'popularity.desc',
@@ -85,24 +85,26 @@ export class SeriesBackend extends BaseBackend {
         language
       }).catch(() => ({ page, total_pages: 1, total_results: 0, results: [] }))
     ]);
-    /** @type {import('../../service/ApiServiceHelpers.js').ApiPage} */
-    const brandNewData = responses[0];
-    const returningData = responses[1];
 
     const candidateMap = new Map();
-    for (const item of brandNewData.results || []) candidateMap.set(item.id, item);
+    for (const item of brandNewData.results || []) {
+      candidateMap.set(item.id, item);
+    }
     for (const item of returningData.results || []) {
-      if (!candidateMap.has(item.id)) candidateMap.set(item.id, item);
+      if (!candidateMap.has(item.id)) {
+        candidateMap.set(item.id, item);
+      }
     }
 
     const candidates = Array.from(candidateMap.values());
-    const enrichedCandidates = await this._enrichWithConcurrency(
-      candidates,
-      4,
-      (item) => this._enrichUpcomingSeriesItem(item, today, language)
+    // La concorrenza HTTP e' gestita centralmente dalla coda di ApiService.
+    const enrichedCandidates = await Promise.all(
+      candidates.map((item) => this._enrichUpcomingSeriesItem(item, today, language))
     );
 
-    const futureSeries = enrichedCandidates.filter(Boolean).filter((item) => isMediaUpcoming(item, today));
+    const futureSeries = enrichedCandidates
+      .filter(Boolean)
+      .filter((item) => isMediaUpcoming(item, today));
 
     return this._mapPaginatedResults(
       {

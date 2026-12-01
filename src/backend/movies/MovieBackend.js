@@ -43,27 +43,11 @@ export class MovieBackend extends BaseBackend {
    * @param {string} [params.language]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
-  async getUpcomingMovies({ page = 1, language } = {}) {
+  async getUpcomingMovies({ page = 1, language = undefined } = {}) {
     /** @type {import('../../service/ApiServiceHelpers.js').ApiPage} */
     const data = await this.apiService.getUpcomingMovies({ page, language });
     const today = new Date().toISOString().slice(0, 10);
-
-    const candidates = (data.results || []).filter((item) => isMediaUpcoming(item, today));
-
-    const enrichedCandidates = await this._enrichWithConcurrency(candidates, 4, async (item) => {
-      if (item.status) return item;
-      try {
-        const detail = await this.apiService.fetch(`/movie/${item.id}`, { language });
-        if (detail?.status) {
-          return { ...item, status: detail.status };
-        }
-      } catch {
-        // If network error occurs on single detail, keep item
-      }
-      return item;
-    });
-
-    const futureMovies = enrichedCandidates.filter((item) => isMediaUpcoming(item, today));
+    const futureMovies = (data.results || []).filter((item) => isMediaUpcoming(item, today));
     return this._mapPaginatedResults({ ...data, results: futureMovies }, (item) => new Movie(item));
   }
 

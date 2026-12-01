@@ -34,6 +34,7 @@ const isSameTargetList = (a = [], b = []) =>
 const EMPTY_USER_STATE = Object.freeze({
   currentUser: null,
   loadedUid: null,
+  loadedLanguage: null,
   watchlist: [],
   favorites: [],
   watched: [],
@@ -57,6 +58,7 @@ const EMPTY_USER_STATE = Object.freeze({
  * @typedef {Object} UserViewModelState
  * @property {import('../../models/User.js').User|null} currentUser
  * @property {string|null} loadedUid
+ * @property {string|null} loadedLanguage
  * @property {Array<any>} watchlist
  * @property {Array<any>} favorites
  * @property {Array<any>} watched
@@ -141,6 +143,7 @@ export class UserViewModel extends BaseViewModel {
       friends: user.friends || [],
       ...(uidChanged ? {
         loadedUid: null,
+        loadedLanguage: null,
         resolvedWatchlist: [],
         resolvedFavorites: [],
         resolvedWatched: [],
@@ -163,6 +166,9 @@ export class UserViewModel extends BaseViewModel {
       const nextIsDomain = Array.isArray(user?.watchlist);
       if (!nextIsDomain && prevIsDomain) return;
       if (prev === user || (!user && !prev)) return;
+      if (prevIsDomain && prev?.updatedAt && user?.updatedAt && String(prev.updatedAt) > String(user.updatedAt)) {
+        return;
+      }
     }
 
     const listsChanged = currentUid !== nextUid
@@ -183,7 +189,7 @@ export class UserViewModel extends BaseViewModel {
 
     this.setState({
       ...this.mapUserToState(user),
-      ...(listsChanged ? { loadedUid: null } : {})
+      ...(listsChanged ? { loadedUid: null, loadedLanguage: null } : {})
     });
   };
 
@@ -244,8 +250,10 @@ export class UserViewModel extends BaseViewModel {
   };
 
   /**
-   * Carica un profilo (proprio o visitatore) e risolve i relativi media in un unico flusso con guard anti-stale.
-   * Se il profilo `uid` risulta già caricato e `force` è false, riusa direttamente lo stato in memoria.
+   * Carica un profilo (proprio o visitatore) e risolve i relativi media nella lingua attiva.
+   * - Stesso `uid` e stessa lingua (`!force`): riusa lo stato in memoria.
+   * - Stesso `uid` ma lingua cambiata (`!force`): riusa l'utente gia' caricato (0 letture Firestore)
+   *   e ri-idrata solo le liste media nella nuova lingua (da cache TTL o TMDB).
    * @param {string} uid
    * @param {{ isVisitor?: boolean, language?: string, force?: boolean }} [options={}]
    * @returns {Promise<import('../../models/User.js').User|null>}
@@ -256,24 +264,29 @@ export class UserViewModel extends BaseViewModel {
       this.setState({ ...EMPTY_USER_STATE });
       return null;
     }
-    if (!force && this.state.loadedUid === uid) {
+
+    const targetLang = this.normalizeLanguage(language);
+    if (!force && this.state.loadedUid === uid && this.state.loadedLanguage === targetLang) {
       return this.state.currentUser;
     }
 
     const requestId = ++this._latestProfileRequest;
-    const loadedUser = isVisitor
-      ? await this.loadVisitorProfile(uid)
-      : await this.loadUser(uid, { force });
+    const reuseLoadedUser = !force && this.state.loadedUid === uid && Boolean(this.state.currentUser);
+    const loadedUser = reuseLoadedUser
+      ? this.state.currentUser
+      : isVisitor
+        ? await this.loadVisitorProfile(uid)
+        : await this.loadUser(uid, { force });
 
     if (requestId !== this._latestProfileRequest) return null;
     if (!loadedUser) {
-      if (!this.state.error) this.setState({ loadedUid: uid });
+      if (!this.state.error) this.setState({ loadedUid: uid, loadedLanguage: targetLang });
       return null;
     }
 
-    await this.hydrateUserMediaLists({ language, user: loadedUser, force });
+    await this.hydrateUserMediaLists({ language: targetLang, user: loadedUser, force });
     if (requestId !== this._latestProfileRequest) return null;
-    this.setState({ loadedUid: uid });
+    this.setState({ loadedUid: uid, loadedLanguage: targetLang });
     return loadedUser;
   };
 
@@ -369,22 +382,85 @@ export class UserViewModel extends BaseViewModel {
     }));
   }
 
-  _togglePreferenceOp(listKey, item, addFn, removeFn) {
-    const isPresent = this.state[listKey].some((entry) => isSameMediaTarget(entry, item));
-    return isPresent ? removeFn(item) : addFn(item);
-  }
+  /**
+   * Toggle ottimistico di un media in una lista preferenze (`watchlist`, `favorites`, `watched`)
+   * con `operationKey` isolata per target e rollback chirurgico del singolo elemento in caso di errore.
+   * @param {'watchlist'|'favorites'|'watched'} listKey
+   * @param {*} item
+   * @returns {Promise<{ user: import('../../models/User.js').User|null, error: string|null }>}
+   */
+  togglePreference = async (listKey, item) => {
+    if (!this.uid) return { user: null, error: 'Nessun utente attivo' };
+
+    let target;
+    try {
+      target = normalizeMediaReference(item);
+    } catch (err) {
+      return { user: null, error: err instanceof Error ? err.message : String(err) };
+    }
+
+    const repoActions = {
+      watchlist: [this.repository.addToWatchlist, this.repository.removeFromWatchlist],
+      favorites: [this.repository.addToFavorites, this.repository.removeFromFavorites],
+      watched: [this.repository.addToWatched, this.repository.removeFromWatched]
+    }[listKey];
+    if (!repoActions) return { user: null, error: `Lista preferenze non valida: ${listKey}` };
+
+    const currentList = this.state[listKey] || [];
+    const wasPresent = currentList.some((entry) => isSameMediaTarget(entry, target));
+    const applyPatch = (list, shouldInclude) => (
+      shouldInclude
+        ? (list.some((entry) => isSameMediaTarget(entry, target)) ? list : [...list, target])
+        : list.filter((entry) => !isSameMediaTarget(entry, target))
+    );
+
+    this.setState({ [listKey]: applyPatch(currentList, !wasPresent) });
+
+    const [addMethod, removeMethod] = repoActions;
+    const repoCall = wasPresent ? removeMethod : addMethod;
+    const opKey = `pref:${listKey}:${target.targetKey}`;
+    const expectedSeq = (this._requestCounters.get(opKey) || 0) + 1;
+    let opError = null;
+
+    const updated = await this.runAsync(
+      opKey,
+      async () => {
+        try {
+          return await repoCall.call(this.repository, this.uid, target);
+        } catch (err) {
+          opError = err instanceof Error ? err.message : String(err);
+          throw err;
+        }
+      },
+      (user) => ({
+        ...this.mapUserToState(user),
+        loadedUid: null,
+        loadedLanguage: null
+      })
+    );
+
+    if (!updated) {
+      if (this._requestCounters.get(opKey) === expectedSeq) {
+        this.setState({ [listKey]: applyPatch(this.state[listKey] || [], wasPresent) });
+        return { user: null, error: opError ?? '' };
+      }
+      return { user: null, error: null };
+    }
+
+    return { user: updated, error: null };
+  };
 
   addToWatchlist = (item) => this._runPreferenceOp('watchlist', (uid, target) => this.repository.addToWatchlist(uid, target), item);
   removeFromWatchlist = (item) => this._runPreferenceOp('watchlist', (uid, target) => this.repository.removeFromWatchlist(uid, target), item);
-  toggleWatchlist = (item) => this._togglePreferenceOp('watchlist', item, this.addToWatchlist, this.removeFromWatchlist);
+  toggleWatchlist = (item) => this.togglePreference('watchlist', item).then((result) => result.user);
 
   addToFavorites = (item) => this._runPreferenceOp('favorites', (uid, target) => this.repository.addToFavorites(uid, target), item);
   removeFromFavorites = (item) => this._runPreferenceOp('favorites', (uid, target) => this.repository.removeFromFavorites(uid, target), item);
-  toggleFavorite = (item) => this._togglePreferenceOp('favorites', item, this.addToFavorites, this.removeFromFavorites);
+  toggleFavorite = (item) => this.togglePreference('favorites', item).then((result) => result.user);
 
   addToWatched = (item) => this._runPreferenceOp('watched', (uid, target) => this.repository.addToWatched(uid, target), item);
   removeFromWatched = (item) => this._runPreferenceOp('watched', (uid, target) => this.repository.removeFromWatched(uid, target), item);
-  toggleWatched = (item) => this._togglePreferenceOp('watched', item, this.addToWatched, this.removeFromWatched);
+  toggleWatched = (item) => this.togglePreference('watched', item).then((result) => result.user);
 
   /**
    * Risolve gli ID salvati nelle liste utente (watchlist, favorites, watched, reviews) nei modelli completi TMDB/IDB.

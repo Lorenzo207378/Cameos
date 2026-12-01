@@ -2,17 +2,21 @@ import { apiService as defaultApiService } from '../../service/ApiService.js';
 import { Person, isMediaUpcoming, isExcludedMedia, normalizeMediaMetrics } from '../../models/utils/index.js';
 import { BaseBackend } from '../BaseBackend.js';
 
-/** Project a credit into the common filmography shape while retaining its original fields. */
+/** Proietta un credito di filmografia in un formato uniforme preservando i campi originali. */
 function mapFilmographyCredit(item, mediaType) {
+  const isMovie = mediaType === 'movie';
+  const releaseDate = item.releaseDate || item.release_date || null;
+  const firstAirDate = item.firstAirDate || (isMovie ? releaseDate : item.first_air_date) || null;
+
   return {
     ...item,
     ...normalizeMediaMetrics(item),
-    ...(mediaType === 'movie' ? { name: item.title, first_air_date: item.release_date } : {}),
+    ...(isMovie ? { name: item.title, first_air_date: item.release_date } : {}),
     media_type: mediaType,
     mediaType,
-    releaseDate: item.releaseDate || item.release_date || null,
-    firstAirDate: item.firstAirDate || (mediaType === 'movie' ? item.releaseDate || item.release_date : item.first_air_date) || null,
-    posterUrl: item.posterUrl || (item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : null),
+    releaseDate,
+    firstAirDate,
+    posterUrl: item.posterUrl || null,
     upcoming: isMediaUpcoming(item)
   };
 }

@@ -1,5 +1,5 @@
 import { isNetworkOnline } from '../utils/networkStatus.js';
-import { normalizeLanguage as normalizeLangTag } from '../models/utils/modelUtils.js';
+import { normalizeLanguage as normalizeLangTag } from '../utils/language/languages.js';
 
 /**
  * Validate that a numeric route/entity identifier is a finite integer (> 0 by default, or >= 0 with allowZero).

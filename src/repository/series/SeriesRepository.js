@@ -92,7 +92,7 @@ export class SeriesRepository extends MediaCatalogRepository {
       },
       language: params.language,
       force: params.force,
-      fetchRemote: () => this.backend.discoverSeries(params),
+      fetchRemote: (lang) => this.backend.discoverSeries({ ...params, language: lang }),
       saveItems: (results, lang) => this._saveSeriesItemsFromList(results, lang)
     });
   }
@@ -111,7 +111,7 @@ export class SeriesRepository extends MediaCatalogRepository {
       queryParams: { page: params.page ?? 1 },
       language: params.language,
       force: params.force,
-      fetchRemote: () => this.backend.getUpcomingSeries(params),
+      fetchRemote: (lang) => this.backend.getUpcomingSeries({ ...params, language: lang }),
       saveItems: (results, lang) => this._saveSeriesItemsFromList(results, lang)
     });
 
@@ -143,7 +143,7 @@ export class SeriesRepository extends MediaCatalogRepository {
       },
       language: params.language,
       force: params.force,
-      fetchRemote: () => this.backend.getSeriesByCategory(categoryKey, params),
+      fetchRemote: (lang) => this.backend.getSeriesByCategory(categoryKey, { ...params, language: lang }),
       saveItems: (results, lang) => this._saveSeriesItemsFromList(results, lang)
     });
   }
@@ -173,7 +173,7 @@ export class SeriesRepository extends MediaCatalogRepository {
       },
       language: params.language,
       force: params.force,
-      fetchRemote: () => this.backend.getTrendingSeries({ ...params, timeWindow, onlyReleased, limit }),
+      fetchRemote: (lang) => this.backend.getTrendingSeries({ ...params, timeWindow, onlyReleased, limit, language: lang }),
       saveItems: (results, lang) => this._saveSeriesItemsFromList(results, lang)
     });
   }
@@ -222,15 +222,16 @@ export class SeriesRepository extends MediaCatalogRepository {
   async getSeriesDetails(params = {}) {
     const { seriesId, language } = params;
     if (!seriesId) throw new Error('seriesId is required');
+    const lang = this.normalizeLanguage(language);
 
     return this._executeEntityDetails(Series, {
       storeName: STORES.SERIES,
-      entityKey: this._seriesKey(seriesId, language),
+      entityKey: this._seriesKey(seriesId, lang),
       id: seriesId,
-      language,
+      language: lang,
       isComplete: params.appendAggregateCredits !== false,
       force: params.force,
-      fetchRemote: () => this.backend.getSeriesDetails(params)
+      fetchRemote: () => this.backend.getSeriesDetails({ ...params, language: lang })
     });
   }
 
@@ -249,27 +250,28 @@ export class SeriesRepository extends MediaCatalogRepository {
     if (seriesId === undefined || seasonNumber === undefined) {
       throw new Error('seriesId and seasonNumber are required');
     }
+    const lang = this.normalizeLanguage(language);
 
     return this._executeEntityDetails(Season, {
       storeName: STORES.SEASONS,
-      entityKey: this._seasonKey(seriesId, seasonNumber, language),
+      entityKey: this._seasonKey(seriesId, seasonNumber, lang),
       indexName: 'seasonKey',
       indexValue: [Number(seriesId), Number(seasonNumber)],
       extraFields: {
         seriesId: Number(seriesId),
         seasonNumber: Number(seasonNumber)
       },
-      language,
+      language: lang,
       isComplete: params.appendAggregateCredits !== false,
       force,
-      fetchRemote: () => this.backend.getSeasonDetails(params),
-      onSave: async (freshSeason, lang) => {
+      fetchRemote: () => this.backend.getSeasonDetails({ ...params, language: lang }),
+      onSave: async (freshSeason, savedLang) => {
         const episodeRecords = (freshSeason.episodes || []).map((ep) => ({
-          cacheKey: this._episodeKey(seriesId, seasonNumber, ep.episodeNumber, lang) + ':summary',
+          cacheKey: this._episodeKey(seriesId, seasonNumber, ep.episodeNumber, savedLang) + ':summary',
           seriesId: Number(seriesId),
           seasonNumber: Number(seasonNumber),
           episodeNumber: Number(ep.episodeNumber),
-          language: lang,
+          language: savedLang,
           isComplete: false,
           data: ep
         }));
@@ -297,10 +299,11 @@ export class SeriesRepository extends MediaCatalogRepository {
     if (seriesId === undefined || seasonNumber === undefined || episodeNumber === undefined) {
       throw new Error('seriesId, seasonNumber and episodeNumber are required');
     }
+    const lang = this.normalizeLanguage(language);
 
     return this._executeEntityDetails(Episode, {
       storeName: STORES.EPISODES,
-      entityKey: this._episodeKey(seriesId, seasonNumber, episodeNumber, language),
+      entityKey: this._episodeKey(seriesId, seasonNumber, episodeNumber, lang),
       indexName: 'episodeKey',
       indexValue: [Number(seriesId), Number(seasonNumber), Number(episodeNumber)],
       extraFields: {
@@ -308,10 +311,10 @@ export class SeriesRepository extends MediaCatalogRepository {
         seasonNumber: Number(seasonNumber),
         episodeNumber: Number(episodeNumber)
       },
-      language,
+      language: lang,
       isComplete: params.appendCredits !== false,
       force,
-      fetchRemote: () => this.backend.getEpisodeDetails(params)
+      fetchRemote: () => this.backend.getEpisodeDetails({ ...params, language: lang })
     });
   }
 }

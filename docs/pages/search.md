@@ -24,7 +24,7 @@ flowchart LR
     MRepo --> MBack["MovieBackend\n(_searchMedia + isExcludedMedia)"]
     SRepo --> SBack["SeriesBackend\n(_searchMedia + isExcludedMedia)"]
     PRepo --> PBack["PersonBackend\n(searchPeople)"]
-    MBack --> API["ApiService\n(fetchLanguagesList IT+EN / getGenres)"]
+    MBack --> API["ApiService\n(1 GET nella lingua attiva / getGenres)"]
     SBack --> API
     PBack --> API2["ApiService\n(GET /search/person)"]
     API --> TMDB[("TMDB API v3")]
@@ -33,7 +33,7 @@ flowchart LR
 
 A seconda del filtro attivo (`all`, `title`, `actor`, `director`, `genre`), la ricerca orchestra in parallelo fino a tre famiglie di sorgenti:
 
-1. **Titoli (`all` / `title`)**: `MovieRepository.searchMovies` e `SeriesRepository.searchSeries` interrogano rispettivamente `/search/movie` e `/search/tv` con fetch bilingue (`it-IT` + `en-US` via `fetchLanguagesList`), producendo due caroselli indipendenti (`Film` e `Serie TV`).
+1. **Titoli (`all` / `title`)**: `MovieRepository.searchMovies` e `SeriesRepository.searchSeries` interrogano rispettivamente `/search/movie` e `/search/tv` con **1 GET** nella sola lingua attiva (`language=<normalizedLang>`), producendo due caroselli indipendenti (`Film` e `Serie TV`).
 2. **Persone (`all` / `actor` / `director`)**: `PersonRepository.searchPeople` interroga `/search/person`. In modalità `all`, `Attori` (`knownForDepartment === 'Acting'`) e `Registi` (`knownForDepartment === 'Directing'`) condividono la stessa richiesta HTTP per pagina attraverso la mappa interna `pages` (con eviction automatica su reject per permettere retry puliti).
 3. **Generi localizzati (`all` / `genre`)**: recupera i registri generi di film e serie (`getGenres({ language })`), seleziona fino a `MAX_GENRE_MATCHES = 4` generi compatibili con [matchSearchGenres](file:///C:/GitHub_Repositories/Cameos/src/utils/media/search.js#L99-L115) (supporto a sottostringhe, diacritici ed edit distance limitata) e compone caroselli misti `type: 'mixed'` ordinati per popolarità da `/discover/movie` e `/discover/tv`, fermando automaticamente le sorgenti esaurite tramite la mappa `totals`.
 
@@ -41,10 +41,10 @@ A seconda del filtro attivo (`all`, `title`, `actor`, `director`, `genre`), la r
 
 ### 1.2 Layer ViewModel (`SearchViewModel`, `useSearchViewModel`, `BaseViewModel`)
 
-- **Singleton condiviso di sessione (`sharedSearchVM`)** ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L53-L87), [L115-L134](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L115-L134)):
+- **Singleton condiviso di sessione (`sharedSearchVM`)** ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L118-L139)):
   - `useSearchViewModel({ query, filter, language })` sottoscrive il singleton `sharedSearchVM` (salvo iniezione esplicita di `repositories` nei test) tramite `useSyncExternalStore`.
-  - Al ritorno da una pagina di dettaglio (`Search -> MovieDetail/TVSeriesDetail/PersonDetail -> Back`), se `sharedSearchVM.state` corrisponde già a `(normalizedQuery, normalizedFilter)` con `hasSearched === true` (o richiesta già in corso), `useSearchViewModel` salta completamente `search()`, **preservando istantaneamente tutte le pagine `2..N` caricate nei caroselli** senza `<LoadingScreen />` né chiamate di rete.
-  - Il trigger di ricerca usa `useEffectEvent` con dipendenze `[normalizedQuery, normalizedFilter]`: il cambio lingua `IT <-> EN` aggiorna `vm.setLanguage(language)` senza rilanciare `search()`, traducendo live titoli sezione e card bilingue senza azzerare la paginazione né far sparire ricerche per genere localizzate.
+  - Al ritorno da una pagina di dettaglio (`Search -> MovieDetail/TVSeriesDetail/PersonDetail -> Back`) nella stessa lingua, se `sharedSearchVM.state` corrisponde già a `(normalizedQuery, normalizedFilter, searchedLanguage === normalizedLanguage)` con `hasSearched === true` (o richiesta già in corso), `useSearchViewModel` salta completamente `search()`, **preservando istantaneamente tutte le pagine `2..N` caricate nei caroselli** senza `<LoadingScreen />` né chiamate di rete.
+  - Al cambio lingua `IT <-> EN` (`searchedLanguage !== normalizedLanguage`), `useEffect` aggiorna `vm.setLanguage(language)` e riesegue `search(normalizedQuery, normalizedFilter, normalizedLanguage)` così da ottenere i risultati localizzati nella nuova lingua tramite i Repository (TTL hit immediato da IndexedDB se già cercati entro 5 minuti, oppure 1 GET per sorgente).
 - **Orchestrazione e anti-stale (`SearchViewModel`)** ([SearchViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/search/SearchViewModel.js#L30-L208)):
   - **Stato iniziale**: `loading: false` (nessun flash `<LoadingScreen />` su `/Cameos/search` senza query); la View sincronizza lo stato rispetto alla route tramite `isRouteSynced`.
   - **Metadati `titleKey`** ([_section](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/search/SearchViewModel.js#L59-L62)): le sezioni statiche (`movie`, `tv`, `actor`, `director`) espongono `titleKey` (`nav.movies`, `nav.tvSeries`, `search.actors`, `search.directors`) oltre a `title`, consentendo la traduzione live in `Search.jsx`; le sezioni genere lasciano `titleKey: null`.
@@ -61,20 +61,22 @@ Tutte le query di ricerca passano per [BaseRepository._executePaginatedQuery](fi
 
 | Metodo Repository | Store principale | Formato `cacheKey` | Effetti secondari / Fallback offline |
 | :--- | :--- | :--- | :--- |
-| `MovieRepository.searchMovies` ([L165-L171](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L165-L171)) → [MediaCatalogRepository._executeMediaSearch](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js#L82-L102) | `STORES.QUERIES` | `search_movies:language=<l>&page=<p>&query=<q>` oppure `search_movies_by_genre:genreId=<id>&language=<l>&page=<p>` | Salva i singoli `Movie` in `STORES.MOVIES` (`isComplete: false`) **solo se assenti** (`shouldReplace: (existing) => !existing`); rifiltra `isExcludedMedia` anche da cache; per `searchBy === 'title'` attiva fallback locale su [\_searchLocalEntities](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js#L115-L145) |
-| `SeriesRepository.searchSeries` ([L186-L192](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L186-L192)) → `_executeMediaSearch` | `STORES.QUERIES` | `search_series:language=<l>&page=<p>&query=<q>` oppure `search_series_by_genre:genreId=<id>&language=<l>&page=<p>` | Come sopra su `STORES.SERIES` e modello `Series` |
-| `MovieRepository.getGenres` ([L28-L30](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L28-L30)) / `SeriesRepository.getGenres` ([L28-L30](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L28-L30)) → [\_getGenres](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js#L53-L68) | `STORES.QUERIES` | `genres_movie:language=<l>` / `genres_tv:language=<l>` | Cache TTL `5 min` con fallback offline per lingua |
-| `PersonRepository.searchPeople` ([L30-L37](file:///C:/GitHub_Repositories/Cameos/src/repository/person/PersonRepository.js#L30-L37)) | `STORES.QUERIES` | `search_people:language=<l>&page=<p>&query=<q>` | Non scrive record parziali in `STORES.PERSONS`, preservando integralmente eventuali profili completi già salvati |
+| `MovieRepository.searchMovies` ([MovieRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js)) → [MediaCatalogRepository._executeMediaSearch](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js) | `STORES.QUERIES` | `search_movies:language=<l>&page=<p>&query=<q>` oppure `search_movies_by_genre:genreId=<id>&language=<l>&page=<p>` | Salva i singoli `Movie` in `STORES.MOVIES` (`isComplete: false`) **solo se assenti** (`shouldReplace: (existing) => !existing`); rifiltra `isExcludedMedia` anche da cache; per `searchBy === 'title'` attiva fallback locale su [\_searchLocalEntities](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js) filtrando strettamente `record.language === language` (nessun fallback cross-lingua) |
+| `SeriesRepository.searchSeries` ([SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js)) → `_executeMediaSearch` | `STORES.QUERIES` | `search_series:language=<l>&page=<p>&query=<q>` oppure `search_series_by_genre:genreId=<id>&language=<l>&page=<p>` | Come sopra su `STORES.SERIES` e modello `Series` |
+| `MovieRepository.getGenres` / `SeriesRepository.getGenres` → [\_getGenres](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js) | `STORES.QUERIES` | `genres_movie:language=<l>` / `genres_tv:language=<l>` | Cache TTL `5 min` isolata per lingua con fallback offline nella sola lingua attiva |
+| `PersonRepository.searchPeople` ([PersonRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/person/PersonRepository.js)) | `STORES.QUERIES` | `search_people:language=<l>&page=<p>&query=<q>` | Non scrive record parziali in `STORES.PERSONS`, preservando integralmente eventuali profili completi già salvati |
+
+Per il flusso completo di smistamento locale/remoto, TTL indipendenti per lingua e isolamento offline vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
 
 ---
 
 ### 1.4 Layer Backend & Sorgente Remota (`BaseBackend`, `PersonBackend`, `ApiService`)
 
-- **`BaseBackend._searchMedia`** ([BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js#L159-L185)) invocato da `MovieBackend.searchMovies` e `SeriesBackend.searchSeries`:
-  - `searchBy: 'title'` → [ApiService.searchMovie](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js#L268-L270) / [searchTv](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js#L259-L261) (`fetchLanguagesList` parallelo `it-IT` + `en-US`, tollerante a fallimenti parziali).
-  - `searchBy: 'genre'` → [ApiService.searchMoviesByGenre](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js#L278-L280) / [searchSeriesByGenre](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js#L273-L275) (`/discover/movie` e `/discover/tv` con `with_genres`, bilingue).
+- **`BaseBackend._searchMedia`** ([BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js)) invocato da `MovieBackend.searchMovies` e `SeriesBackend.searchSeries`:
+  - `searchBy: 'title'` → [ApiService.searchMovie](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js) / `searchTv` (**1 GET** nella lingua attiva verso `/search/movie` e `/search/tv`).
+  - `searchBy: 'genre'` → [ApiService.searchMoviesByGenre](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js) / `searchSeriesByGenre` (**1 GET** nella lingua attiva verso `/discover/movie` e `/discover/tv` con `with_genres`).
   - Applica `isExcludedMedia` sia sul payload grezzo sia sul modello istanziato (`Movie`/`Series`), rimuovendo documentari (`99`), talk show (`10767`), reality (`10764`), news (`10763`), premiazioni e contenuti `video: true`.
-- **`PersonBackend.searchPeople`** ([PersonBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/person/PersonBackend.js#L41-L46)) → [ApiService.searchPeople](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js#L283-L285) (`GET /search/person`): mantiene l'ordinamento per rilevanza di TMDB e mappa i risultati in modelli [Person](file:///C:/GitHub_Repositories/Cameos/src/models/Person.js). *(Nota: il matching per sottostringa arbitraria sui nomi persona non è supportato nativamente dall'API TMDB.)*
+- **`PersonBackend.searchPeople`** ([PersonBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/person/PersonBackend.js)) → [ApiService.searchPeople](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js) (`GET /search/person` nella lingua attiva): mantiene l'ordinamento per rilevanza di TMDB e mappa i risultati in modelli [Person](file:///C:/GitHub_Repositories/Cameos/src/models/Person.js). *(Nota: il matching per sottostringa arbitraria sui nomi persona non è supportato nativamente dall'API TMDB.)* Per i dettagli su URL e immagini vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
 
 ---
 
@@ -84,7 +86,7 @@ Tutte le query di ricerca passano per [BaseRepository._executePaginatedQuery](fi
 | :--- | :--- | :--- | :--- |
 | `q` (`query`) | `useSearchParams()` → `normalizeSearchRequest` | Trimmato (`''` se assente/spazi) | Evita ricerche vuote e garantisce coerenza chiave tra URL, `SearchBar`, `sharedSearchVM` e UI. |
 | `filter` | `useSearchParams()` → `normalizeSearchRequest` | `'all' \| 'title' \| 'actor' \| 'director' \| 'genre'` | Valori sconosciuti ripiegano automaticamente su `'all'`, prevenendo sezioni vuote o chiamate non gestite. |
-| `language` / `normalizedLang` | `useSearchViewModel` → `SearchViewModel` | `'it-IT'` o `'en-US'` | Inizializza la lingua della ricerca e dei registri generi; al cambio lingua successivo non rilancia `search()` (`useEffectEvent`), preservando le pagine caricate e i generi già trovati. |
+| `language` / `normalizedLang` | `useSearchViewModel` → `SearchViewModel` | `'it-IT'` o `'en-US'` | Definisce lingua della ricerca, chiave cache per lingua e registri generi (`searchedLanguage`); al cambio lingua `useSearchViewModel` riesegue `search()` nella nuova lingua (TTL hit locale immediato se già cercata entro 5 minuti). |
 | `force` | `retrySearch()` → `search(..., { force: true })` | `true` solo su `Riprova` | Bypassa il TTL di 5 minuti se online su tentativo esplicito dell'utente; resta omesso in `search()` iniziale e in `loadMore()`. |
 | `MAX_SEARCH_PAGE_BATCH` | `SearchViewModel._loadSection` | `3` | Salta fino a 3 pagine consecutive svuotate dai filtri `isExcludedMedia` senza scorrere indefinitamente l'API TMDB. |
 | `MAX_GENRE_MATCHES` | `matchSearchGenres` | `4` | Limita a 4 caroselli genere contemporanei per query generiche (es. prefissi brevi). |
@@ -131,7 +133,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | `useSearchParams()` | `const [params] = useSearchParams()` | Legge reattivamente `?q=` e `?filter=` dall'URL, normalizzandoli tramite `normalizeSearchRequest`. |
 | `useTranslation()` | `{ t, normalizedLang }` | Risolve le stringhe UI, i titoli delle sezioni statiche tramite `section.titleKey` (`t(section.titleKey)`) e il tag lingua per `useSearchViewModel`. |
-| `useSearchViewModel({ query, filter, language })` | Destrutturazione diretta di stato e `retrySearch` | Sottoscrive `sharedSearchVM` via `useSyncExternalStore`; avvia `search()` via `useEffectEvent` solo al cambio di `query`/`filter` quando lo stato condiviso non corrisponde già alla richiesta corrente. |
+| `useSearchViewModel({ query, filter, language })` | Destrutturazione diretta di stato e `retrySearch` | Sottoscrive `sharedSearchVM` via `useSyncExternalStore`; avvia `search()` quando cambiano `query`, `filter` o `normalizedLanguage` rispetto a `(state.query, state.filter, state.searchedLanguage)`, saltando il fetch sul ritorno da un dettaglio nella stessa lingua. |
 | `useScrollToTop(\`${query}:${filter}\`, !isLoading)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `scrollRestoration = 'manual'` e riporta lo scroll a `(0, 0)` a ogni cambio di query o filtro una volta completato il caricamento. |
 | `useGoBack(APP_ROUTES.movies)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L55-L60) | Torna alla pagina precedente nella history interna (preservata da `SearchBar` con `replace: true` su ricerche consecutive) o ripiega su `/Cameos/movies` in caso di accesso diretto. |
 

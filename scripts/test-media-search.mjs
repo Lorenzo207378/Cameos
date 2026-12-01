@@ -201,15 +201,22 @@ test('person credits preserve localized media titles, overviews, artwork and ori
     calls.push([endpoint, params]);
     if (endpoint === '/search/person') return { results: [{ id: 42, name: 'Person' }] };
     const italian = params.language === 'it-IT';
-    return { id: 42, cast: [{ id: 1, title: italian ? 'Titolo' : 'Title', overview: italian ? 'Trama' : 'Overview', posterUrl: { it: 'it.jpg', en: 'en.jpg' }, genre_ids: [18] }],
-      crew: [{ id: 1, title: italian ? 'Titolo' : 'Title', job: 'Producer' }, { id: 1, title: italian ? 'Titolo' : 'Title', job: 'Director' }] };
+    return {
+      id: 42,
+      cast: [{ id: 1, title: italian ? 'Titolo' : 'Title', overview: italian ? 'Trama' : 'Overview', posterUrl: italian ? 'it.jpg' : 'en.jpg', genre_ids: [18] }],
+      crew: [{ id: 1, title: italian ? 'Titolo' : 'Title', job: 'Producer' }, { id: 1, title: italian ? 'Titolo' : 'Title', job: 'Director' }]
+    };
   };
   const backend = new MovieBackend(api);
-  const result = await backend.searchMoviesByActor({ query: 'Person', language: 'it-IT' });
-  assert.equal(result.results[0].getTitle('it'), 'Titolo');
-  assert.equal(result.results[0].getTitle('en'), 'Title');
-  assert.equal(result.results[0].getOverview('it'), 'Trama');
-  assert.equal(result.results[0].getPosterUrl('en'), 'en.jpg');
+  const resultIt = await backend.searchMoviesByActor({ query: 'Person', language: 'it-IT' });
+  assert.equal(resultIt.results[0].getTitle('it'), 'Titolo');
+  assert.equal(resultIt.results[0].getOverview('it'), 'Trama');
+  assert.equal(resultIt.results[0].getPosterUrl('it'), 'it.jpg');
+
+  const resultEn = await backend.searchMoviesByActor({ personId: 42, language: 'en-US' });
+  assert.equal(resultEn.results[0].getTitle('en'), 'Title');
+  assert.equal(resultEn.results[0].getPosterUrl('en'), 'en.jpg');
+
   assert.equal((await backend.searchMoviesByDirector({ personId: 42 })).results.length, 1);
   assert.ok(calls.some(([endpoint]) => endpoint === '/person/42/movie_credits'));
   assert.equal(calls.some(([, params]) => 'append_to_response' in params), false);
@@ -222,7 +229,9 @@ for (const { mediaType, name, Backend, Repository, ViewModel } of types) {
     api.fetch = async (endpoint, params) => {
       calls.push([endpoint, params]);
       if (endpoint === '/search/person') return { results: [{ id: 42, name: 'Person' }] };
-      if (endpoint === `/genre/${mediaType}/list`) return { genres: [{ id: 18, name: 'Dramma' }] };
+      if (endpoint === `/genre/${mediaType}/list`) {
+        return { genres: [{ id: 18, name: params.language === 'en-US' ? 'Drama' : 'Dramma' }] };
+      }
       const item = { ...media(1), title: params.language === 'it-IT' ? 'Titolo' : 'Title', name: params.language === 'it-IT' ? 'Titolo' : 'Title' };
       if (endpoint === `/person/42/${mediaType}_credits`) return { cast: [item], crew: [{ ...item, job: 'Director' }] };
       assert.ok([`/search/${mediaType}`, `/discover/${mediaType}`].includes(endpoint), endpoint);
@@ -230,12 +239,18 @@ for (const { mediaType, name, Backend, Repository, ViewModel } of types) {
     };
     const vm = new ViewModel(new Repository(new Backend(api), new IndexedDBService()));
     for (const [searchBy, query] of [['title', 'Sample'], ['genre', 'Dramma'], ['actor', 'Person'], ['director', 'Person']]) {
-      const result = await vm[`search${name}`]({ searchBy, query, language: 'it-IT' });
-      assert.ok(result, vm.state.error);
-      const item = result.results[0];
-      const getTitle = mediaType === 'movie' ? item.getTitle.bind(item) : item.getName.bind(item);
-      assert.equal(getTitle('it'), 'Titolo');
-      assert.equal(getTitle('en'), 'Title');
+      const resultIt = await vm[`search${name}`]({ searchBy, query, language: 'it-IT' });
+      assert.ok(resultIt, vm.state.error);
+      const itemIt = resultIt.results[0];
+      const getTitleIt = mediaType === 'movie' ? itemIt.getTitle.bind(itemIt) : itemIt.getName.bind(itemIt);
+      assert.equal(getTitleIt('it'), 'Titolo');
+
+      const queryEn = searchBy === 'genre' ? 'Drama' : query;
+      const resultEn = await vm[`search${name}`]({ searchBy, query: queryEn, language: 'en-US' });
+      assert.ok(resultEn, vm.state.error);
+      const itemEn = resultEn.results[0];
+      const getTitleEn = mediaType === 'movie' ? itemEn.getTitle.bind(itemEn) : itemEn.getName.bind(itemEn);
+      assert.equal(getTitleEn('en'), 'Title');
     }
     assert.ok(calls.some(([endpoint]) => endpoint === `/search/${mediaType}`));
     assert.ok(calls.some(([endpoint, params]) => endpoint === `/discover/${mediaType}` && params.with_genres === 18));

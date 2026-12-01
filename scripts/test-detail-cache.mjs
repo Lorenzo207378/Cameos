@@ -29,7 +29,7 @@ test('explicit no-credits requests reach TMDB without falling back to default cr
  ]) {
   urls.length=0;
   await backend[method]({...params,[flag]:false});
-  assert.equal(urls.length,method==='getPersonProfile'?1:2);
+  assert.equal(urls.length,1);
   const expected=['getMovieDetails','getSeriesDetails','getSeasonDetails'].includes(method)?'images':null;
   assert.ok(urls.every(u=>u.searchParams.get('append_to_response')===expected), method);
   urls.length=0;
@@ -134,21 +134,41 @@ for (const kind of ['movie', 'series']) {
   assert.equal((await storage.getAll(store))[0].isComplete, true);
  });
 
- test(`${kind}: offline details prefer complete credits over a list in the requested language`, async () => {
+ test(`${kind}: offline details stay strictly isolated by language without cross-language fallback`, async () => {
   const storage = new IndexedDBService();
   const Model = kind === 'movie' ? Movie : Series;
   const Repository = kind === 'movie' ? MovieRepository : SeriesRepository;
   const discover = kind === 'movie' ? 'discoverMovies' : 'discoverSeries';
   const details = kind === 'movie' ? 'getMovieDetails' : 'getSeriesDetails';
   const repo = new Repository({
-   [discover]: async () => ({page:1,total_pages:1,results:[new Model({id:1,title:'List',name:'List'})]}),
-   [details]: async () => new Model({id:1,title:'Full',name:'Full',cast:[actor]})
+   [discover]: async ({ language }) => ({
+    page: 1, total_pages: 1,
+    results: [new Model({ id: 1, title: `List ${language}`, name: `List ${language}` })]
+   }),
+   [details]: async ({ language }) => new Model({
+    id: 1, title: `Full ${language}`, name: `Full ${language}`, cast: [actor]
+   })
   }, storage);
-  const params = {movieId:1,seriesId:1};
-  await repo[details]({...params,language:'en-US'});
-  await repo[discover]({language:'it-IT'});
+  const params = { movieId: 1, seriesId: 1 };
+
+  // Full detail cached in en-US; only list summary cached in it-IT
+  await repo[details]({ ...params, language: 'en-US' });
+  await repo[discover]({ language: 'it-IT' });
   repo.setOnlineOverride(false);
-  const offline = await repo[details]({...params,language:'it-IT'});
-  assert.equal(offline.cast[0]?.name,'Full credits');
+
+  // Offline in it-IT must return the it-IT summary (never mix in the en-US detail)
+  const offlineIt = await repo[details]({ ...params, language: 'it-IT' });
+  assert.equal(offlineIt.title || offlineIt.name, 'List it-IT');
+  assert.equal(offlineIt.cast.length, 0);
+
+  // Offline in en-US returns the full en-US record
+  const offlineEn = await repo[details]({ ...params, language: 'en-US' });
+  assert.equal(offlineEn.cast[0]?.name, 'Full credits');
+
+  // Offline in a language never cached rejects cleanly
+  await assert.rejects(
+   () => repo[details]({ ...params, language: 'fr-FR' }),
+   /Connettività assente/
+  );
  });
 }

@@ -1,5 +1,6 @@
-import { IMAGE_PLACEHOLDERS, resolveLangKey } from '../models/utils/modelUtils.js';
-import { DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, SUPPORTED_LANGUAGE_KEYS } from '../utils/language/languages.js';
+/// <reference types="vite/client" />
+import { IMAGE_PLACEHOLDERS } from '../models/utils/modelUtils.js';
+import { DEFAULT_LANGUAGE, normalizeLanguage, resolveLangKey } from '../utils/language/languages.js';
 
 /**
  * @typedef {Object} ApiPage
@@ -9,194 +10,30 @@ import { DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, SUPPORTED_LANGUAGE_KEYS } from '
  * @property {Object[]} results
  */
 
-const IMAGE_FIELD_RULES = Object.freeze([
-  { pathKey: 'poster_path', rawKey: 'raw_poster_path', snakeUrlKey: 'poster_url', targetKey: 'posterUrl', size: 'w500', placeholder: IMAGE_PLACEHOLDERS.POSTER },
-  { pathKey: 'backdrop_path', rawKey: 'raw_backdrop_path', snakeUrlKey: 'backdrop_url', targetKey: 'backdropUrl', size: 'w780', placeholder: IMAGE_PLACEHOLDERS.BACKDROP },
-  { pathKey: 'profile_path', rawKey: 'raw_profile_path', snakeUrlKey: 'profile_url', targetKey: 'profileUrl', size: 'w185', placeholder: IMAGE_PLACEHOLDERS.PROFILE },
-  { pathKey: 'still_path', rawKey: 'raw_still_path', snakeUrlKey: 'still_url', targetKey: 'stillUrl', size: 'w300', placeholder: IMAGE_PLACEHOLDERS.STILL },
-  { pathKey: 'logo_path', rawKey: 'raw_logo_path', snakeUrlKey: 'logo_url', targetKey: 'logoUrl', size: 'w185', placeholder: IMAGE_PLACEHOLDERS.POSTER }
-]);
-
-function languagesMap(getValue, fallback = '') {
-  const values = SUPPORTED_LANGUAGE_KEYS.map(getValue);
-  const fallbackValue = values.find(Boolean) || fallback;
-  return Object.fromEntries(SUPPORTED_LANGUAGE_KEYS.map((key, index) => [key, values[index] || fallbackValue]));
-}
-
-async function fetchLanguagesResponses(apiService, endpoint, params, fetcher, allowPartial = true) {
-  const requests = SUPPORTED_LANGUAGES.map((language) => fetcher(apiService, endpoint, { ...params, language }));
-  let responses;
-  if (allowPartial) {
-    const settled = await Promise.allSettled(requests);
-    if (settled.every((response) => response.status === 'rejected')) throw settled[0].reason;
-    responses = settled.map((response) => response.status === 'fulfilled' ? response.value : null);
-  } else {
-    responses = await Promise.all(requests);
-  }
-  const dataByLanguage = new Map(SUPPORTED_LANGUAGE_KEYS.map((key, index) => [key, responses[index]]));
-  const requestedKey = resolveLangKey(params.language || apiService.defaultLanguage || DEFAULT_LANGUAGE);
-  const primaryData = dataByLanguage.get(requestedKey) || responses.find(Boolean);
-  return { dataByLanguage, primaryData };
-}
-
-/** @returns {Object} Localized API payload, retaining the endpoint-specific fields. */
-function mergeLanguagesMedia(primaryData, dataByLanguage) {
-  const data = { ...primaryData };
-  // Remove scalar fields even when they arrived via the spread.
-  delete data.title;
-  delete data.name;
-  const titles = languagesMap((key) => {
-    const item = dataByLanguage.get(key);
-    return item?.title || item?.name;
-  });
-  data.titles = titles;
-  data.names = { ...titles };
-  data.overview = languagesMap((key) => dataByLanguage.get(key)?.overview);
-  for (const { targetKey, placeholder } of IMAGE_FIELD_RULES) {
-    if ([...dataByLanguage.values()].some((item) => item?.[targetKey])) {
-      data[targetKey] = languagesMap((key) => {
-        const image = dataByLanguage.get(key)?.[targetKey];
-        return typeof image === 'string' ? image : image?.[key];
-      }, placeholder);
-    }
-  }
-  return data;
-}
-
-/** @returns {Promise<ApiPage>} */
-export async function fetchLanguagesList(apiService, endpoint, params = {}) {
-  const { dataByLanguage, primaryData } = await fetchLanguagesResponses(
-    apiService, endpoint, params, (service, path, query) => service.fetch(path, query)
-  );
-  const itemsByLanguage = new Map([...dataByLanguage].map(([key, data]) => [
-    key, new Map((data?.results || []).map((item) => [item.id, item]))
-  ]));
-  const results = (primaryData?.results || []).map((item) => mergeLanguagesMedia(
-    item, new Map([...itemsByLanguage].map(([key, items]) => [key, items.get(item.id)]))
-  ));
-  return { ...primaryData, results };
-}
-
-function fetchWithImages(apiService, endpoint, defaultAppend, params = {}) {
-  const append = [...new Set([
-    ...(params.append_to_response ?? defaultAppend ?? '').split(',').filter(Boolean), 'images'
-  ])].join(',');
-  return apiService.fetch(endpoint, {
-    include_image_language: [...SUPPORTED_LANGUAGE_KEYS, 'null'].join(','),
-    ...params,
-    append_to_response: append
-  });
-}
-
-function attachVideosByLanguage(data, dataByLanguage) {
-  if ([...dataByLanguage.values()].some((item) => Array.isArray(item?.videos?.results))) {
-    data.videosByLanguage = Object.fromEntries(
-      SUPPORTED_LANGUAGE_KEYS.map((key) => [key, dataByLanguage.get(key)?.videos?.results || []])
-    );
-  }
-  return data;
-}
-
-export async function fetchLanguagesDetail(apiService, endpoint, defaultAppend, params = {}) {
-  const { dataByLanguage, primaryData } = await fetchLanguagesResponses(
-    apiService, endpoint, params, (service, path, query) => fetchWithImages(service, path, defaultAppend, query)
-  );
-  const data = mergeLanguagesMedia(primaryData, dataByLanguage);
-  for (const [field, key] of [['episodes', 'episode_number'], ['seasons', 'season_number']]) {
-    const collections = new Map([...dataByLanguage].map(([language, item]) => [language, item?.[field]]));
-    const primaryItems = primaryData[field] || [...collections.values()].find(Array.isArray);
-    if (Array.isArray(primaryItems)) data[field] = mergeLanguagesCollection(primaryItems, collections, key);
-  }
-  data.taglines = languagesMap((key) => dataByLanguage.get(key)?.tagline);
-  data.tagline = data.taglines[resolveLangKey(params.language || apiService.defaultLanguage)] || '';
-  return attachVideosByLanguage(data, dataByLanguage);
-}
-
-function mergeLanguagesCollection(primaryItems, collections, key) {
-  const itemsByLanguage = new Map([...collections].map(([language, items]) => [
-    language, new Map((Array.isArray(items) ? items : []).map((item) => [item[key], item]))
-  ]));
-  return primaryItems.map((item) => mergeLanguagesMedia(
-    item, new Map([...itemsByLanguage].map(([language, items]) => [language, items.get(item[key])]))
-  ));
-}
-
-/** Localize person credits without treating a person's name as a media title. */
-export async function fetchLanguagesCredits(apiService, endpoint, params = {}) {
-  const { dataByLanguage, primaryData } = await fetchLanguagesResponses(
-    apiService, endpoint, params, (service, path, query) => service.fetch(path, query)
-  );
-  const data = { ...primaryData };
-  for (const field of ['cast', 'crew']) {
-    const collections = new Map([...dataByLanguage].map(([language, item]) => [language, item?.[field]]));
-    data[field] = mergeLanguagesCollection(primaryData[field] || [], collections, 'id');
-  }
-  return data;
-}
-
-export async function fetchLanguagesEpisode(apiService, endpoint, params = {}) {
-  const { dataByLanguage, primaryData } = await fetchLanguagesResponses(
-    apiService, endpoint, params, (service, path, query) => service.fetch(path, query)
-  );
-  return attachVideosByLanguage(mergeLanguagesMedia(primaryData, dataByLanguage), dataByLanguage);
-}
-
-function getImageUrl(apiService, path, size = 'w500', placeholder = IMAGE_PLACEHOLDERS.POSTER) {
-  if (!path) return placeholder;
-  if (typeof path === 'string' && path.startsWith('https://')) return path;
-  return `${apiService.imageBaseUrl}/${size}${path}`;
-}
-
-function buildLanguagesGalleryImages(apiService, items = [], defaultPath = null, size = 'w500', preferTextlessFallback = false, placeholder = IMAGE_PLACEHOLDERS.POSTER) {
-  const textlessPath = preferTextlessFallback ? items.find((img) => img.iso_639_1 === null)?.file_path : null;
-  const fallbackPath = defaultPath || textlessPath || items[0]?.file_path;
-  return Object.fromEntries(SUPPORTED_LANGUAGE_KEYS.map((key) => [
-    key, getImageUrl(apiService, items.find((img) => img.iso_639_1 === key)?.file_path || fallbackPath, size, placeholder)
-  ]));
-}
-
 /**
- * Enrich arbitrary JSON payloads recursively using the configured image rules.
- * @param {import('./ApiService.js').ApiService} apiService
- * @param {Object<string, *>} data
- * @returns {Object<string, *>}
+ * ApiServiceHelpers.js
+ * Utility di trasporto HTTP e arricchimento immagini per ApiService:
+ * - risoluzione token / chiave API v3 TMDB (per evitare preflight CORS OPTIONS);
+ * - costruzione URL, lingua normalizzata e chiave di deduplicazione;
+ * - limitatore di concorrenza (max 10 richieste simultanee) e clonazione payload;
+ * - conversione dei campi `*_path` / `images` di TMDB in URL immagine completi.
  */
-export function enrichWithImageUrls(apiService, data) {
-  if (!data || typeof data !== 'object') return data;
-  if (Array.isArray(data)) {
-    data.forEach((item) => { enrichWithImageUrls(apiService, item); });
-    return data;
-  }
-  if (data.images && typeof data.images === 'object') {
-    const { posters = [], backdrops = [], logos = [] } = data.images;
-    data.posterUrl = buildLanguagesGalleryImages(apiService, posters, data.poster_path, 'w500');
-    data.backdropUrl = buildLanguagesGalleryImages(apiService, backdrops, data.backdrop_path, 'w780', true, IMAGE_PLACEHOLDERS.BACKDROP);
-    if (logos.length > 0 || data.logo_path) {
-      data.logoUrl = buildLanguagesGalleryImages(apiService, logos, data.logo_path, 'w185');
-    }
-    delete data.images;
-  }
-  IMAGE_FIELD_RULES.forEach((rule) => {
-    if (rule.pathKey in data && !data[rule.targetKey]) {
-      const url = getImageUrl(apiService, data[rule.pathKey], rule.size, rule.placeholder);
-      data[rule.targetKey] = Object.fromEntries(SUPPORTED_LANGUAGE_KEYS.map((key) => [key, url]));
-    }
-    delete data[rule.pathKey];
-    delete data[rule.rawKey];
-    delete data[rule.snakeUrlKey];
-  });
-  Object.values(data).forEach((value) => {
-    if (value && typeof value === 'object') enrichWithImageUrls(apiService, value);
-  });
-  return data;
-}
 
 const MAX_CONCURRENT_REQUESTS = 10;
+const HEX_API_KEY_REGEX = /^[0-9a-f]{32}$/i;
+
+const IMAGE_FIELDS = Object.freeze([
+  { pathKey: 'poster_path', targetKey: 'posterUrl', size: 'w500', placeholder: IMAGE_PLACEHOLDERS.POSTER },
+  { pathKey: 'backdrop_path', targetKey: 'backdropUrl', size: 'w780', placeholder: IMAGE_PLACEHOLDERS.BACKDROP },
+  { pathKey: 'profile_path', targetKey: 'profileUrl', size: 'w185', placeholder: IMAGE_PLACEHOLDERS.PROFILE },
+  { pathKey: 'still_path', targetKey: 'stillUrl', size: 'w300', placeholder: IMAGE_PLACEHOLDERS.STILL },
+  { pathKey: 'logo_path', targetKey: 'logoUrl', size: 'w185', placeholder: IMAGE_PLACEHOLDERS.POSTER }
+]);
 
 /**
- * Extract TMDB v3 32-hex API key from a v4 JWT Read Access Token ('aud' claim) if present.
- * Using ?api_key=... without an Authorization header turns GET calls into CORS Simple Requests,
- * eliminating browser OPTIONS preflight requests and preventing preflight rate-limit failures.
+ * Estrae la API key v3 (32 caratteri hex) dal claim `aud` di un token JWT TMDB v4.
+ * Inviare `?api_key=...` senza header custom rende la GET una "CORS Simple Request",
+ * evitando richieste preflight OPTIONS del browser.
  * @param {string} token
  * @returns {string}
  */
@@ -204,123 +41,108 @@ function extractApiKeyFromJwt(token) {
   if (!token || typeof token !== 'string') return '';
   const parts = token.trim().split('.');
   if (parts.length !== 3) return '';
+
   try {
-    const rawBase64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const paddedBase64 = rawBase64.padEnd(rawBase64.length + ((4 - (rawBase64.length % 4)) % 4), '=');
-    /** @type {{from: (value: string, encoding: string) => {toString: (encoding: string) => string}}|undefined} */
-    const buffer = globalThis.Buffer;
-    const json = typeof atob === 'function'
-      ? atob(paddedBase64)
-      : buffer?.from(paddedBase64, 'base64').toString('utf8');
-    if (!json) return '';
-    const payload = JSON.parse(json);
-    if (typeof payload?.aud === 'string' && /^[0-9a-f]{32}$/i.test(payload.aud)) {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload?.aud === 'string' && HEX_API_KEY_REGEX.test(payload.aud)) {
       return payload.aud;
     }
   } catch {
-    // Ignore non-JWT or malformed tokens
+    // Token non JWT o malformato: ricade su autenticazione Bearer standard.
   }
+
   return '';
 }
 
 /**
- * Normalize a 32-hex v3 API key or extract it from a v4 JWT token ('aud' claim)
+ * Restituisce una API key v3 valida (direttamente o estratta dal JWT TMDB v4).
  * @param {string|null|undefined} value
  * @returns {string}
  */
 export function normalizeOrExtractApiKey(value) {
   if (!value || typeof value !== 'string') return '';
   const trimmed = value.trim();
-  if (/^[0-9a-f]{32}$/i.test(trimmed)) {
+  if (HEX_API_KEY_REGEX.test(trimmed)) {
     return trimmed;
   }
   return extractApiKeyFromJwt(trimmed);
 }
 
-/** Resolve an explicit token, Vite configuration or Node environment at call time.
- * @param {string|null} token
+/**
+ * Risolve il token TMDB dal valore passato al costruttore, da Vite (`import.meta.env`)
+ * oppure dall'ambiente Node (`process.env`) durante i test.
+ * @param {string|null} explicitToken
  * @returns {string}
  */
-export function resolveApiToken(token) {
-  if (token) {
-    return token;
-  }
-
-  // Check Vite / ESM environment safely
-  try {
-    if (import.meta.env?.VITE_TMDB_API_TOKEN) {
-      return import.meta.env.VITE_TMDB_API_TOKEN;
-    }
-  } catch {
-    // Ignore reference errors in non-ESM environments
-  }
-
-  // Check Node / process environment safely without triggering no-undef
-  try {
-    const nodeToken = globalThis['process']?.env?.VITE_TMDB_API_TOKEN;
-    if (nodeToken) {
-      return nodeToken;
-    }
-  } catch {
-    // Ignore reference errors in browser environments
-  }
-
-  return '';
+export function resolveApiToken(explicitToken) {
+  if (explicitToken) return explicitToken;
+  if (import.meta.env?.VITE_TMDB_API_TOKEN) return import.meta.env.VITE_TMDB_API_TOKEN;
+  const nodeEnv = /** @type {{ process?: { env?: Record<string, string|undefined> } }} */ (globalThis).process?.env;
+  return nodeEnv?.VITE_TMDB_API_TOKEN || '';
 }
 
 /**
- * Run a network task through the concurrency limiter
- * @param {import('./ApiService.js').ApiService} apiService
+ * Esegue un'operazione asincrona rispettando il tetto di `MAX_CONCURRENT_REQUESTS`.
+ * Le richieste eccedenti attendono in coda FIFO e partono appena si libera uno slot.
  * @template T
+ * @param {import('./ApiService.js').ApiService} apiService
  * @param {() => Promise<T>} task
  * @returns {Promise<T>}
  */
 export function scheduleApiRequest(apiService, task) {
   return new Promise((resolve, reject) => {
-    const execute = async () => {
-      apiService._activeRequests++;
+    const runTask = async () => {
+      apiService._activeRequests += 1;
       try {
-        resolve(await task());
-      } catch (err) {
-        reject(err);
+        const result = await task();
+        resolve(result);
+      } catch (error) {
+        reject(error);
       } finally {
-        apiService._activeRequests--;
-        if (apiService._requestQueue.length > 0) {
-          const next = apiService._requestQueue.shift();
-          next();
+        apiService._activeRequests -= 1;
+        const nextTask = apiService._requestQueue.shift();
+        if (nextTask) {
+          void nextTask();
         }
       }
     };
 
     if (apiService._activeRequests < MAX_CONCURRENT_REQUESTS) {
-      void execute();
+      void runTask();
     } else {
-      apiService._requestQueue.push(execute);
+      apiService._requestQueue.push(runTask);
     }
   });
 }
 
-/** Prepare URL, authentication mode and the in-flight identity without performing network calls.
+/**
+ * Costruisce l'URL completo nella lingua richiesta, sceglie l'autenticazione (query key vs Bearer)
+ * e genera la chiave univoca per la deduplicazione delle richieste in volo.
  * @param {import('./ApiService.js').ApiService} apiService
  * @param {string} endpoint
- * @param {Record<string, *>} params
- * @param {{headers?: Record<string, string>}} options
+ * @param {Record<string, any>} params
+ * @param {{ headers?: Record<string, string> }} options
+ * @returns {{ formattedEndpoint: string, url: URL, useSimpleCorsQuery: boolean, requestKey: string, language: string }}
  */
 export function createApiRequest(apiService, endpoint, params, options) {
   const formattedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const url = new URL(`${apiService.baseUrl}${formattedEndpoint}`);
+  const language = normalizeLanguage(params.language || apiService.defaultLanguage || DEFAULT_LANGUAGE);
 
-  if (!params.language && apiService.defaultLanguage) {
-    url.searchParams.append('language', apiService.defaultLanguage);
+  if (language) {
+    url.searchParams.append('language', language);
   }
 
   for (const [key, value] of Object.entries(params)) {
+    if (key === 'language') continue;
     if (value !== undefined && value !== null && value !== '') {
       url.searchParams.append(key, String(value));
     }
   }
 
-  const hasCustomHeaders = options.headers && Object.keys(options.headers).length > 0;
+  const hasCustomHeaders = Boolean(options.headers && Object.keys(options.headers).length > 0);
   const resolvedApiKey = apiService.apiKey;
   const useSimpleCorsQuery = Boolean(resolvedApiKey && !hasCustomHeaders);
 
@@ -328,16 +150,108 @@ export function createApiRequest(apiService, endpoint, params, options) {
     url.searchParams.append('api_key', resolvedApiKey);
   }
 
-  const requestKey = `${url.toString()}|${hasCustomHeaders ? JSON.stringify(options.headers) : ''}`;
+  const headersKey = hasCustomHeaders ? JSON.stringify(options.headers) : '';
+  const requestKey = `${url.toString()}|${headersKey}`;
 
-  return { formattedEndpoint, url, useSimpleCorsQuery, requestKey };
+  return { formattedEndpoint, url, useSimpleCorsQuery, requestKey, language };
 }
 
-/** Isolate a shared response before image enrichment or consumer mutations.
+/**
+ * Clona una risposta JSON condivisa prima dell'arricchimento immagini o di modifiche del chiamante.
  * @template T
  * @param {T} data
  * @returns {T}
  */
 export function cloneApiPayload(data) {
-  return typeof structuredClone === 'function' ? structuredClone(data) : JSON.parse(JSON.stringify(data));
+  return typeof structuredClone === 'function'
+    ? structuredClone(data)
+    : JSON.parse(JSON.stringify(data));
+}
+
+/**
+ * Converte un path relativo TMDB (es. '/abc.jpg') in URL completo con fallback al placeholder.
+ * @param {import('./ApiService.js').ApiService} apiService
+ * @param {string|null|undefined} path
+ * @param {string} [size='w500']
+ * @param {string} [placeholder=IMAGE_PLACEHOLDERS.POSTER]
+ * @returns {string}
+ */
+function buildImageUrl(apiService, path, size = 'w500', placeholder = IMAGE_PLACEHOLDERS.POSTER) {
+  if (!path) return placeholder;
+  if (typeof path === 'string' && path.startsWith('https://')) return path;
+  return `${apiService.imageBaseUrl}/${size}${path}`;
+}
+
+/**
+ * Sceglie il path immagine piu' adatto da una galleria TMDB (`posters`, `backdrops`, `logos`)
+ * per la lingua attiva, con fallback al path principale o a una variante senza testo.
+ * @param {import('./ApiService.js').ApiService} apiService
+ * @param {Array<{ iso_639_1?: string|null, file_path?: string }>} items
+ * @param {string|null|undefined} defaultPath
+ * @param {string} langKey
+ * @param {string} size
+ * @param {boolean} preferTextlessFallback
+ * @param {string} placeholder
+ * @returns {string}
+ */
+function pickGalleryImageUrl(apiService, items, defaultPath, langKey, size, preferTextlessFallback, placeholder) {
+  const list = Array.isArray(items) ? items : [];
+  const localizedPath = list.find((img) => img.iso_639_1 === langKey)?.file_path;
+  const textlessPath = preferTextlessFallback
+    ? list.find((img) => img.iso_639_1 === null)?.file_path
+    : null;
+  const selectedPath = localizedPath || defaultPath || textlessPath || list[0]?.file_path;
+  return buildImageUrl(apiService, selectedPath, size, placeholder);
+}
+
+/**
+ * Arricchisce ricorsivamente una risposta JSON TMDB convertendo i campi `*_path`
+ * e l'eventuale oggetto `images` in URL completi (`posterUrl`, `backdropUrl`, ...).
+ * @param {import('./ApiService.js').ApiService} apiService
+ * @param {any} data
+ * @param {string} [language]
+ * @returns {any}
+ */
+export function enrichWithImageUrls(apiService, data, language = apiService.defaultLanguage) {
+  if (!data || typeof data !== 'object') return data;
+
+  const langKey = resolveLangKey(language);
+
+  if (Array.isArray(data)) {
+    for (const item of data) {
+      enrichWithImageUrls(apiService, item, langKey);
+    }
+    return data;
+  }
+
+  if (data.images && typeof data.images === 'object') {
+    const { posters = [], backdrops = [], logos = [] } = data.images;
+    data.posterUrl = pickGalleryImageUrl(
+      apiService, posters, data.poster_path, langKey, 'w500', false, IMAGE_PLACEHOLDERS.POSTER
+    );
+    data.backdropUrl = pickGalleryImageUrl(
+      apiService, backdrops, data.backdrop_path, langKey, 'w780', true, IMAGE_PLACEHOLDERS.BACKDROP
+    );
+    if (logos.length > 0 || data.logo_path) {
+      data.logoUrl = pickGalleryImageUrl(
+        apiService, logos, data.logo_path, langKey, 'w185', false, IMAGE_PLACEHOLDERS.POSTER
+      );
+    }
+    delete data.images;
+  }
+
+  for (const field of IMAGE_FIELDS) {
+    if (field.pathKey in data && !data[field.targetKey]) {
+      data[field.targetKey] = buildImageUrl(apiService, data[field.pathKey], field.size, field.placeholder);
+    }
+    delete data[field.pathKey];
+  }
+
+  for (const value of Object.values(data)) {
+    if (value && typeof value === 'object') {
+      enrichWithImageUrls(apiService, value, langKey);
+    }
+  }
+
+  return data;
 }

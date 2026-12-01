@@ -29,16 +29,17 @@ export class CameoRepository extends MediaCatalogRepository {
    * @returns {Promise<Array<Cameo>>}
    */
   async _executeCameoList(prefix, keyParams, fetchRemote, { force = false } = {}) {
+    const lang = this.normalizeLanguage(keyParams.language);
     const cacheKey = this.buildCacheKey(prefix, {
       ...keyParams,
-      language: this.normalizeLanguage(keyParams.language)
+      language: lang
     });
     return this.executeCatalogQuery({
       storeName: STORES.CAMEOS,
       force,
       context: cacheKey,
       fetchRemote: async () => {
-        const freshList = await fetchRemote();
+        const freshList = await fetchRemote(lang);
         return (freshList || []).filter((item) => !isExcludedMedia(item));
       },
       saveLocal: async (freshList) => {
@@ -77,7 +78,7 @@ export class CameoRepository extends MediaCatalogRepository {
       storeName: STORES.CAMEOS,
       force,
       context: cacheKey,
-      fetchRemote,
+      fetchRemote: () => fetchRemote(lang),
       saveLocal: async (freshData) => {
         const now = Date.now();
         await this.storage.put(STORES.CAMEOS, { cacheKey, cachedAt: now, data: freshData });
@@ -148,7 +149,7 @@ export class CameoRepository extends MediaCatalogRepository {
       keyParams: { movieId: Number(movieId), minPopularity },
       language,
       force,
-      fetchRemote: () => this.backend.getMovieCameos(params),
+      fetchRemote: (lang) => this.backend.getMovieCameos({ ...params, language: lang }),
       onSave: async (freshData, lang, cachedAt) => {
         if (freshData.movie?.id) {
           await this.storage.putMany(
@@ -189,7 +190,7 @@ export class CameoRepository extends MediaCatalogRepository {
     return this._executeCameoList(
       'actor_movie_cameos',
       { personId: Number(personId), minPopularity, language },
-      () => this.backend.getActorMovieCameos({ ...params, minPopularity }),
+      (lang) => this.backend.getActorMovieCameos({ ...params, minPopularity, language: lang }),
       { force }
     );
   }
@@ -221,7 +222,7 @@ export class CameoRepository extends MediaCatalogRepository {
       },
       language,
       force,
-      fetchRemote: () => this.backend.getEpisodeCameos(params),
+      fetchRemote: (lang) => this.backend.getEpisodeCameos({ ...params, language: lang }),
       onSave: async (freshData, lang, cachedAt) => {
         if (freshData.episode) {
           await this.storage.put(STORES.EPISODES, {
@@ -269,7 +270,7 @@ export class CameoRepository extends MediaCatalogRepository {
       },
       language,
       force,
-      fetchRemote: () => this.backend.getSeasonCameos(params),
+      fetchRemote: (lang) => this.backend.getSeasonCameos({ ...params, language: lang }),
       onSave: async (freshData, lang, cachedAt) => {
         if (freshData.season) {
           await this.storage.put(STORES.SEASONS, {
@@ -308,7 +309,7 @@ export class CameoRepository extends MediaCatalogRepository {
     return this._executeCameoList(
       'series_cameos',
       { seriesId: Number(seriesId), maxEpisodes, minPopularity, language },
-      () => this.backend.getSeriesCameos(params),
+      (lang) => this.backend.getSeriesCameos({ ...params, language: lang }),
       { force }
     );
   }
@@ -329,7 +330,7 @@ export class CameoRepository extends MediaCatalogRepository {
     return this._executeCameoList(
       'actor_career_cameos',
       { personId: Number(personId), minPopularity, language },
-      () => this.backend.getActorCareerCameos({ ...params, minPopularity }),
+      (lang) => this.backend.getActorCareerCameos({ ...params, minPopularity, language: lang }),
       { force }
     );
   }

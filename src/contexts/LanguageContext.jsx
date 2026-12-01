@@ -1,7 +1,7 @@
 import PropTypes from "prop-types";
-import {createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState} from "react";
+import {createContext, useCallback, useContext, useEffect, useMemo, useState} from "react";
 import {AuthContext} from "./AuthContext.jsx";
-import {normalizeLanguage, resolveLangKey} from "../models/utils/index.js";
+import {normalizeLanguage, resolveLangKey} from "../utils/language/languages.js";
 import {getSavedLanguage, translate, formatTranslation, STORAGE_LANG_KEY} from "../utils/language/translations.js";
 
 /**
@@ -60,10 +60,6 @@ export function LanguageProvider({ children = undefined, userProfile: userProfil
             // storage non disponibile
         }
 
-        if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('cameos:languageChange', { detail: { language: resolved } }));
-        }
-
         if (auth?.updateUserProfile && auth?.user) {
             try {
                 auth.updateUserProfile({ language: normalizeLanguage(resolved) }).catch(() => {});
@@ -76,20 +72,6 @@ export function LanguageProvider({ children = undefined, userProfile: userProfil
             onLanguageChange(normalizeLanguage(resolved));
         }
     }, [auth, onLanguageChange]);
-
-    const onExternalLanguageChange = useEffectEvent((e) => {
-        const incoming = e?.detail?.language;
-        if (incoming && incoming !== langKey) {
-            setLangKeyState(resolveLangKey(incoming));
-        }
-    });
-
-    // Listener per eventi di cambio lingua esterni
-    useEffect(() => {
-        if (typeof window === 'undefined') return undefined;
-        window.addEventListener('cameos:languageChange', onExternalLanguageChange);
-        return () => window.removeEventListener('cameos:languageChange', onExternalLanguageChange);
-    }, []);
 
     const tBound = useCallback((path) => translate(path, langKey), [langKey]);
 

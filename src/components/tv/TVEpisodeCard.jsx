@@ -35,10 +35,13 @@ export default function TVEpisodeCard({
   const { isMobile } = useDevice();
 
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
-  const [details, setDetails] = useState(/** @type {import('../../models/Episode.js').Episode|null} */ (null));
+  const [detailsState, setDetailsState] = useState(
+    /** @type {{ lang: string, data: import('../../models/Episode.js').Episode }|null} */ (null)
+  );
+  const details = detailsState?.lang === normalizedLang ? detailsState.data : null;
   const cardRef = useRef(/** @type {HTMLDivElement|null} */ (null));
   const mountedRef = useRef(true);
-  const fetchingRef = useRef(false);
+  const fetchingLangRef = useRef(/** @type {string|null} */ (null));
 
   const epNum = episode?.episodeNumber ?? 1;
   const sId = episode?.seriesId || seriesId;
@@ -59,25 +62,38 @@ export default function TVEpisodeCard({
 
   const fetchDetailsIfMissing = useCallback(() => {
     const hasData = Boolean(episode?.airDate && episode?.voteAverage);
-    if (hasData || details || fetchingRef.current || !onLoadEpisodeDetails || !sId || sNum === null || sNum === undefined) {
+    if (
+      hasData
+      || details
+      || fetchingLangRef.current === normalizedLang
+      || !onLoadEpisodeDetails
+      || !sId
+      || sNum === null
+      || sNum === undefined
+    ) {
       return;
     }
-    fetchingRef.current = true;
-    onLoadEpisodeDetails({ seriesId: sId, seasonNumber: sNum, episodeNumber: epNum, language: normalizedLang })
+    const targetLang = normalizedLang;
+    fetchingLangRef.current = targetLang;
+    onLoadEpisodeDetails({ seriesId: sId, seasonNumber: sNum, episodeNumber: epNum, language: targetLang })
       .then((fetched) => {
-        if (mountedRef.current && fetched) setDetails(fetched);
+        if (mountedRef.current && fetched) {
+          setDetailsState({ lang: targetLang, data: fetched });
+        }
       })
       .catch((err) => {
         console.warn('[TVEpisodeCard] Error fetching episode details:', err);
       })
       .finally(() => {
-        fetchingRef.current = false;
+        if (fetchingLangRef.current === targetLang) {
+          fetchingLangRef.current = null;
+        }
       });
   }, [episode?.airDate, episode?.voteAverage, details, onLoadEpisodeDetails, sId, sNum, epNum, normalizedLang]);
 
   useEffect(() => {
-    if (defaultExpanded) fetchDetailsIfMissing();
-  }, [defaultExpanded, fetchDetailsIfMissing]);
+    if (isExpanded) fetchDetailsIfMissing();
+  }, [isExpanded, fetchDetailsIfMissing]);
 
   useKeepExpandedCardAnchored(cardRef, isExpanded);
 
@@ -89,9 +105,7 @@ export default function TVEpisodeCard({
   const episodeLink = sId && sNum !== null && sNum !== undefined ? APP_ROUTES.episode(sId, sNum, epNum) : '#';
 
   const toggleExpand = () => {
-    const next = !isExpanded;
-    setIsExpanded(next);
-    if (next) fetchDetailsIfMissing();
+    setIsExpanded((prev) => !prev);
   };
 
   const stillSrcSet = buildTmdbSrcSet(stillSrc, true);
@@ -245,7 +259,9 @@ export default function TVEpisodeCard({
 
               {isExpanded && (
                 <div className="tv-episode-preferences mt-2" onClick={(event) => event.stopPropagation()}>
-                  <MediaPreferencesBar target={episodePreferenceTarget} actionRight={detailsLink} />
+                  <MediaPreferencesBar target={episodePreferenceTarget}>
+                    {detailsLink}
+                  </MediaPreferencesBar>
                 </div>
               )}
             </>

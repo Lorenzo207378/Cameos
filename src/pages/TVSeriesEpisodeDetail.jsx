@@ -1,7 +1,7 @@
 import { useGoBack, useScrollToTop } from '../utils/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import PropTypes from 'prop-types';
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import CastCarousel from '../components/media/CastCarousel.jsx';
 import CameoCarousel from '../components/cameo/CameoCarousel.jsx';
@@ -54,22 +54,18 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
   const routeKey = `${id ?? ''}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`;
   const [revealedEpisodeKey, setRevealedEpisodeKey] = useState(/** @type {string|null} */ (null));
 
-  const fetchEpisodeData = useEffectEvent((targetId, targetSeason, targetEpisode) => {
-    // Route state can contain partial season data. Let the repository resolve full details or its cache.
-    void loadEpisodeDetails({
-      seriesId: targetId,
-      seasonNumber: targetSeason,
-      episodeNumber: targetEpisode,
-      appendCredits: true,
-      language: normalizedLang
-    });
-  });
-
   useEffect(() => {
     if (id && seasonNumber !== undefined && episodeNumber !== undefined) {
-      fetchEpisodeData(id, seasonNumber, episodeNumber);
+      // Route state can contain partial season data. Let the repository resolve full details or its cache.
+      void loadEpisodeDetails({
+        seriesId: id,
+        seasonNumber,
+        episodeNumber,
+        appendCredits: true,
+        language: normalizedLang
+      });
     }
-  }, [id, seasonNumber, episodeNumber]);
+  }, [id, seasonNumber, episodeNumber, normalizedLang, loadEpisodeDetails]);
 
   const handleRetryEpisode = useCallback(() => {
     if (!id || seasonNumber === undefined || episodeNumber === undefined) return;

@@ -47,7 +47,7 @@ function isValidEpisodeRoute(seriesId, seasonNumber, episodeNumber) {
  * @property {Array<import('../../models/Series.js').Series>} westernSeries
  * @property {Array<import('../../models/Series.js').Series>} soapSeries
  * @property {Record<string, Array<import('../../models/Series.js').Series>>} categorySeries
- * @property {Record<string, { page: number, totalPages: number, hasMore: boolean, loadingMore: boolean, loading?: boolean, error?: string|null }>} categoryPagination
+ * @property {Record<string, { page: number, totalPages: number, hasMore: boolean, loadingMore: boolean, loading?: boolean, error?: string|null, language?: string }>} categoryPagination
  * @property {boolean} feedLoaded
  * @property {Array<import('../../models/Series.js').Series>} searchResults
  * @property {import('../../models/Series.js').Series|null} selectedSeries

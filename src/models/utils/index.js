@@ -14,8 +14,6 @@ export { Trailer } from '../Trailer.js';
 export { isExcludedMedia, isVideoMedia } from './mediaLabels.js';
 export {
     IMAGE_PLACEHOLDERS,
-    normalizeLanguage,
-    resolveLangKey,
     normalizeLanguagesImage,
     normalizeMediaArtwork,
     normalizeMediaMetrics,

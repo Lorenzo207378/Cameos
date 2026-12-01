@@ -25,7 +25,7 @@ const movieCategoryKeys = allMovieCategoryKeys.filter((key) => key !== 'upcoming
  * @property {Array<import('../../models/Movie.js').Movie>} adventureMovies
  * @property {Array<import('../../models/Movie.js').Movie>} warMovies
  * @property {Record<string, Array<import('../../models/Movie.js').Movie>>} categoryMovies
- * @property {Record<string, { page: number, totalPages: number, hasMore: boolean, loadingMore: boolean, loading?: boolean, error?: string|null }>} categoryPagination
+ * @property {Record<string, { page: number, totalPages: number, hasMore: boolean, loadingMore: boolean, loading?: boolean, error?: string|null, language?: string }>} categoryPagination
  * @property {boolean} feedLoaded
  * @property {Array<import('../../models/Movie.js').Movie>} searchResults
  * @property {import('../../models/Movie.js').Movie|null} selectedMovie

@@ -1,6 +1,6 @@
 import { useGoBack, useScrollToTop } from '../utils/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import CastCarousel from '../components/media/CastCarousel.jsx';
 import CameoCarousel from '../components/cameo/CameoCarousel.jsx';
@@ -38,15 +38,11 @@ export default function MovieDetail() {
   const [isProvidersModalOpen, setIsProvidersModalOpen] = useState(false);
   const [revealedMovieId, setRevealedMovieId] = useState(/** @type {string|null} */ (null));
 
-  const fetchMovieData = useEffectEvent((targetId) => {
-    void loadMovieDetails({ movieId: targetId, appendCredits: true, language: normalizedLang });
-  });
-
   useEffect(() => {
     if (id) {
-      fetchMovieData(id);
+      void loadMovieDetails({ movieId: id, appendCredits: true, language: normalizedLang });
     }
-  }, [id]);
+  }, [id, normalizedLang, loadMovieDetails]);
 
   const handleRetryMovie = useCallback(() => {
     if (!id) return;
@@ -145,23 +141,19 @@ export default function MovieDetail() {
               )}
 
               {/* BARRA PULSANTI PREFERENZE */}
-              <MediaPreferencesBar
-                target={movie}
-                variant={isMobile ? 'icons-plain' : 'default'}
-                actionRight={
-                  isMobile && (
-                    <button
-                      type="button"
-                      onClick={() => setIsProvidersModalOpen(true)}
-                      className="media-pref-platforms-btn"
-                      aria-label={t('detail.platforms')}
-                    >
-                      <i className="bi bi-tv text-success" aria-hidden="true" />
-                      <span>{t('detail.platforms')}</span>
-                    </button>
-                  )
-                }
-              />
+              <MediaPreferencesBar target={movie} variant={isMobile ? 'icons-plain' : 'default'}>
+                {isMobile && (
+                  <button
+                    type="button"
+                    onClick={() => setIsProvidersModalOpen(true)}
+                    className="media-pref-platforms-btn"
+                    aria-label={t('detail.platforms')}
+                  >
+                    <i className="bi bi-tv text-success" aria-hidden="true" />
+                    <span>{t('detail.platforms')}</span>
+                  </button>
+                )}
+              </MediaPreferencesBar>
             </div>
             <div className="col-12 col-lg-4">
               <MediaDetail media={movie} type="movie" />

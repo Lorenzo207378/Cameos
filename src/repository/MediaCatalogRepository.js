@@ -34,7 +34,7 @@ export class MediaCatalogRepository extends BaseRepository {
   }) {
     const lang = this.normalizeLanguage(language);
     const queryKey = this.buildCacheKey(prefix, { ...queryParams, language: lang });
-    return this._executePaginatedQuery(queryKey, fetchRemote, ModelClass, {
+    return this._executePaginatedQuery(queryKey, () => fetchRemote(lang), ModelClass, {
       cache,
       force,
       onSaveItems: saveItems ? (results) => saveItems(results, lang) : undefined
@@ -118,14 +118,14 @@ export class MediaCatalogRepository extends BaseRepository {
     const deduped = new Map();
 
     for (const record of allRecords) {
+      if (record?.language !== language) continue;
       const entity = record?.data;
       if (!entity || isExcludedMedia(entity)) continue;
 
       const isMatch = textFields.some((field) => (entity[field] || '').toLowerCase().includes(needle));
       if (!isMatch) continue;
 
-      const existing = deduped.get(entity.id);
-      if (!existing || (record.language === language && existing.language !== language)) {
+      if (!deduped.has(entity.id) || record.isComplete) {
         deduped.set(entity.id, record);
       }
     }

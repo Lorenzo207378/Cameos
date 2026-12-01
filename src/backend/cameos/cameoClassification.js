@@ -1,4 +1,5 @@
 import { Cameo } from '../../models/Cameo.js';
+import { isExcludedMedia } from '../../models/utils/mediaLabels.js';
 import { UNCREDITED_REGEX, resolveLocalizedText, stripUncredited } from '../../models/utils/modelUtils.js';
 import { dedupeCast, excludeCameosFromCast, mergeCharacterRoles } from '../../utils/formatters.js';
 
@@ -197,4 +198,67 @@ export function extractCameosFromSeriesCast(
   }
 
   return sortCameosByPopularity(seriesCameos);
+}
+
+/**
+ * Classify career cameos for an actor from their TMDB movie or TV acting credits,
+ * using rules symmetric with `extractCameosFromMovieCast` and `extractCameosFromSeriesCast`.
+ * @param {Object|null} personData
+ * @param {Object} [options={}]
+ * @param {'movie'|'tv'} [options.mediaType='tv']
+ * @param {number} [options.minPopularity=DEFAULT_CAMEO_MIN_POPULARITY]
+ * @returns {Array<Cameo>}
+ */
+export function extractActorCareerCameos(
+  personData,
+  { mediaType = 'tv', minPopularity = DEFAULT_CAMEO_MIN_POPULARITY } = {}
+) {
+  if (!personData) return [];
+
+  const isMovie = mediaType === 'movie';
+  const creditsKey = `${mediaType}_credits`;
+  const personName = personData.name || '';
+  const isFamousPerson = (Number(personData.popularity) || 0) >= minPopularity;
+  const rawCast = personData[creditsKey]?.cast || [];
+  const uniqueCredits = dedupeCast(rawCast.filter((credit) => !isExcludedMedia(credit)));
+
+  /** @type {Array<Cameo>} */
+  const cameos = [];
+
+  for (const credit of uniqueCredits) {
+    const { charName, isExplicitCameo, isSelf } = analyzeCameoRole(personName, credit.character);
+    const episodeCount = credit.episode_count || 0;
+    const isGuest = isMovie
+      ? (credit.order || 0) >= MAIN_CAST_CUTOFF && isFamousPerson
+      : episodeCount > 0 && episodeCount <= MAX_SERIES_CAMEO_EPISODES && isFamousPerson;
+
+    if (!isGuest && !isExplicitCameo && !isSelf) continue;
+
+    const title = isMovie ? credit.title : credit.name;
+    const mediaTitles = (isMovie ? credit.titles : credit.names) || null;
+    cameos.push(
+      new Cameo({
+        id: credit.id,
+        mediaId: credit.id,
+        mediaType,
+        title,
+        mediaTitles,
+        mediaTitle: title,
+        name: personName,
+        character: charName,
+        ...(isMovie
+          ? { order: credit.order, releaseDate: credit.release_date }
+          : { episodeCount, firstAirDate: credit.first_air_date }),
+        posterUrl: credit.posterUrl,
+        backdropUrl: credit.backdropUrl,
+        voteAverage: credit.vote_average,
+        popularity: credit.popularity,
+        cameoBadge: resolveCameoBadge(isSelf, isExplicitCameo, true, 'Guest Star'),
+        isCameoHighlight: true,
+        genreIds: credit.genre_ids || credit.genreIds || []
+      })
+    );
+  }
+
+  return sortCameosByPopularity(cameos);
 }

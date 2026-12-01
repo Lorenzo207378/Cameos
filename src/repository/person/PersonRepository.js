@@ -57,15 +57,16 @@ export class PersonRepository extends BaseRepository {
   async getPersonProfile(params = {}) {
     const { personId, language, force = false } = params;
     if (!personId) throw new Error('personId is required');
+    const lang = this.normalizeLanguage(language);
 
     return this._executeEntityDetails(Person, {
       storeName: STORES.PERSONS,
-      entityKey: this._personKey(personId, language),
+      entityKey: this._personKey(personId, lang),
       id: personId,
-      language,
+      language: lang,
       isComplete: params.appendCredits !== false,
       force,
-      fetchRemote: () => this.backend.getPersonProfile(params)
+      fetchRemote: () => this.backend.getPersonProfile({ ...params, language: lang })
     });
   }
 
@@ -95,7 +96,7 @@ export class PersonRepository extends BaseRepository {
       storeName: STORES.QUERIES,
       force,
       context: queryKey,
-      fetchRemote: () => this.backend.getPersonFilmography(params),
+      fetchRemote: () => this.backend.getPersonFilmography({ ...params, language: lang }),
       saveLocal: async (freshData) => {
         const now = Date.now();
         await this.storage.put(STORES.QUERIES, { cacheKey: queryKey, cachedAt: now, data: freshData });

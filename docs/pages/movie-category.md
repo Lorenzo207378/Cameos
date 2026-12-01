@@ -17,14 +17,14 @@ flowchart LR
     MCVM --> MRepo["MovieRepository\n(STORES.QUERIES + STORES.MOVIES)"]
     MRepo <--> IDB[("IndexedDBService\nTTL 5m")]
     MRepo --> MBack["MovieBackend\n(extends BaseBackend)"]
-    MBack --> API["ApiService + ApiServiceHelpers\n(fetchLanguagesList IT+EN)"]
+    MBack --> API["ApiService + ApiServiceHelpers\n(1 GET nella lingua attiva)"]
     API --> TMDB[("TMDB API v3\n/discover/movie")]
 ```
 
-La pagina gestisce **un solo flusso paginato per categoria**, con tre comportamenti distinti all'ingresso:
+La pagina gestisce **un solo flusso paginato per categoria**, con quattro comportamenti distinti all'ingresso:
 
-1. **Ingresso dal catalogo ([Movies.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/Movies.jsx))**: `sharedMovieVM.categoryMovies[categoryKey]` e `categoryPagination[categoryKey]` contengono già le 2 pagine pre-caricate dal feed; la griglia si apre istantaneamente senza `<LoadingScreen />` né chiamate di rete aggiuntive.
-2. **Ingresso diretto via URL su categoria valida**: `useEffect` invoca `loadMoviesFromCategory(categoryKey, { page: 1, language: normalizedLang })` via `useEffectEvent` per caricare pagina `1` (con `20` film su generi standard o i film futuri filtrati per `upcoming`).
+1. **Ingresso dal catalogo ([Movies.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/Movies.jsx))**: `sharedMovieVM.categoryMovies[categoryKey]` e `categoryPagination[categoryKey]` contengono già la pagina pre-caricata dal feed nella lingua attiva; la griglia si apre istantaneamente senza `<LoadingScreen />` né chiamate di rete aggiuntive.
+2. **Ingresso diretto via URL su categoria valida (o cambio lingua)**: `useEffect` invoca `loadMoviesFromCategory(categoryKey, { page: 1, initialPages: pagesToLoad, language: normalizedLang })` quando la categoria non è ancora caricata (`pagesToLoad = 1`) oppure quando cambia `normalizedLang` rispetto a `pagination.language` (`pagesToLoad = Math.max(1, pagination.page || 1)`, preservando il numero di pagine già caricate tramite cache TTL o fetch nella nuova lingua).
 3. **URL con categoria non valida (`!Object.hasOwn(MOVIE_CATEGORY_CONFIG, categoryKey)`)**: bloccato sia nella View sia in `MovieViewModel.loadMoviesFromCategory` con **0 chiamate al Repository** e **0 scritture in cache/stato**; la pagina renderizza subito `DetailNotFound`.
 4. **Paginazione incrementale ("Carica altri")**: `handleLoadMore` chiama `loadMoviesFromCategory(categoryKey, { append: true, language: normalizedLang })` richiedendo `currentPage + 1` e accodando i risultati deduplicati per `id`.
 
@@ -53,18 +53,19 @@ Entrambi i flussi (`getMoviesByCategory` [L114-L128](file:///C:/GitHub_Repositor
 | `getMoviesByCategory(key, params)` | `STORES.QUERIES` | `category_movies_<key>:categoryKey=<key>&language=<lang>&page=<p>` | Inserisce i singoli `Movie` in `STORES.MOVIES` (`isComplete: false`) **solo se assenti** (`shouldReplace: (existing) => !existing`) |
 | `getUpcomingMovies(params)` | `STORES.QUERIES` | `upcoming_movies:language=<lang>&page=<p>` | Salva i `Movie` in `STORES.MOVIES` (non distruttivo) e ri-applica il filtro `isMediaUpcoming(movie, today)` anche sui record letti da cache |
 
-- **Deduplicazione in-flight e TTL 5 minuti**: richieste concorrenti sulla stessa chiave (es. React StrictMode) condividono la stessa `Promise` in `_catalogRequests`; con `force: false`, record entro `300_000 ms` sono serviti subito da IndexedDB re-idratati in `new Movie(...)`.
-- **Network-First + Fallback offline**: quando `handleRetry` passa `force: true`, se online bypassa il TTL e aggiorna la cache; se offline (anche con `force: true`), legge comunque la cache locale se disponibile, oppure lancia un errore controllato mostrato dalla UI con pulsante `Riprova`.
+- **Deduplicazione in-flight e TTL 5 minuti per lingua**: richieste concorrenti sulla stessa chiave (es. React StrictMode) condividono la stessa `Promise` in `_catalogRequests`; con `force: false`, record della lingua attiva entro `300_000 ms` sono serviti subito da IndexedDB re-idratati in `new Movie(...)`. Ogni lingua ha chiavi e TTL indipendenti.
+- **Network-First + Fallback offline isolato per lingua**: quando `handleRetry` passa `force: true`, se online bypassa il TTL e aggiorna la cache; se offline (anche con `force: true`), legge la cache locale della sola lingua attiva senza fallback cross-lingua, oppure lancia un errore controllato mostrato dalla UI con pulsante `Riprova`. Per i dettagli su smistamento locale/remoto e TTL vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
 
 ---
 
 ### 1.4 Layer Backend & Sorgente Remota (`MovieBackend`, `BaseBackend`, `ApiService`)
 
-- **`MovieBackend.getMoviesByCategory`** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js#L79-L86)) → **`BaseBackend._getMediaByCategory`** ([BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js#L55-L77)) → **`ApiService.discoverMovie`** ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js#L181-L183)):
-  - Chiama `GET /discover/movie` in parallelo per `it-IT` ed `en-US` tramite `fetchLanguagesList` (tollerante a fallimenti parziali di una lingua con `Promise.allSettled`), filtrando `primary_release_date.lte: today`, `sort_by: 'popularity.desc'`, `with_genres: config.genreId` e gli eventuali `additionalParams` (es. `'vote_count.gte': 500` per `sagas`).
-  - Restituisce modelli [Movie](file:///C:/GitHub_Repositories/Cameos/src/models/Movie.js) già bilingue (`titles`, `overviews`, `posterUrl`, `backdropUrl`).
-- **`MovieBackend.getUpcomingMovies`** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js#L46-L68)) → **`ApiService.getUpcomingMovies`** ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js#L205-L212)):
-  - Chiama `GET /discover/movie` bilingue con `primary_release_date.gte: today`, filtra i candidati con `isMediaUpcoming`, arricchisce lo `status` dei candidati privi di status con `_enrichWithConcurrency(..., 4)` su `/movie/{id}` e rifiltra i soli titoli non ancora rilasciati.
+- **`MovieBackend.getMoviesByCategory`** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js)) → **`BaseBackend._getMediaByCategory`** ([BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js)) → **`ApiService.discoverMovie`** ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js)):
+  - Esegue **1 GET** `GET /discover/movie` nella sola lingua attiva (`language=<normalizedLang>`), filtrando `primary_release_date.lte: today`, `sort_by: 'popularity.desc'`, `with_genres: config.genreId` e gli eventuali `additionalParams` (es. `'vote_count.gte': 500` per `sagas`).
+  - Restituisce modelli [Movie](file:///C:/GitHub_Repositories/Cameos/src/models/Movie.js) nella lingua richiesta (con `posterUrl` e `backdropUrl` già risolti da `enrichWithImageUrls`).
+- **`MovieBackend.getUpcomingMovies`** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js)) → **`ApiService.getUpcomingMovies`** ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js)):
+  - Esegue **1 GET** `GET /discover/movie` nella lingua attiva con `primary_release_date.gte: today` e filtra localmente i candidati con `isMediaUpcoming` (nessun arricchimento N+1 su `/movie/{id}`).
+- Per costruzione chiamate TMDB e gestione immagini vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
 
 ---
 
@@ -73,9 +74,9 @@ Entrambi i flussi (`getMoviesByCategory` [L114-L128](file:///C:/GitHub_Repositor
 | Parametro | Layer / Chiamata | Valore in `MovieCategory.jsx` | Motivazione tecnica |
 | :--- | :--- | :--- | :--- |
 | `category` (`categoryKey`) | `useParams()` → `loadMoviesFromCategory` | `:category` (default `'upcoming'`) | Seleziona la configurazione TMDB da `MOVIE_CATEGORY_CONFIG`, il titolo/sottotitolo da `getCategoryDisplayInfo` e lo slice in `categoryMovies`/`categoryPagination`; validato con `Object.hasOwn`. |
-| `page` | `fetchInitialCategory`, `handleRetry` | `1` | Su ingresso diretto o retry carica la prima pagina da `20` film, lasciando all'utente il controllo esplicito di paginazione via `"Carica altri"`. |
+| `page` / `initialPages` | `useEffect`, `handleRetry` | `1` (o `Math.max(1, pagination.page)` su cambio lingua) | Su ingresso diretto o retry carica pagina `1` (`20` film); al cambio lingua mantiene lo stesso numero di pagine già aperte caricandole nella nuova lingua. |
 | `append` | `handleLoadMore` | `true` | Attiva il ramo incrementale di `loadPagination`, calcolando `currentPage + 1` e mantenendo intatte tutte le card già visualizzate. |
-| `language` / `normalizedLang` | Hook → VM → Repo | `'it-IT'` o `'en-US'` | Chiave di cache della query; il cambio lingua **non** rilancia il fetch (gestito via `useEffectEvent`) perché i `Movie` in memoria sono già bilingue e si traducono live preservando le pagine `2..N`. |
+| `language` / `normalizedLang` | Hook → VM → Repo → API | `'it-IT'` o `'en-US'` | Chiave di cache della query e lingua del singolo fetch TMDB; al cambio lingua il Repository serve subito la copia cache se entro il TTL di 5 minuti, altrimenti ricarica nella nuova lingua preservando le pagine `1..N`. |
 | `force` | `handleRetry` | `true` (solo su Retry) | Forza il bypass del TTL di 5 minuti se online su tentativo esplicito dell'utente, mantenendo il fallback IndexedDB se offline. |
 | `primary_release_date.lte` / `.gte` | `BaseBackend` / `ApiService` | Data odierna ISO `YYYY-MM-DD` | Separa in modo netto i film già usciti (categorie di genere) da quelli in uscita (`upcoming`). |
 | `vote_count.gte` | `MOVIE_CATEGORY_CONFIG.sagas` | `500` (solo `sagas`) | Isola i grandi franchise azione/avventura da produzioni minori con gli stessi generi `28,12`. |
@@ -113,7 +114,7 @@ flowchart TD
   - Se fallisce il caricamento iniziale (`items.length === 0 && error`), mostra il blocco centrato con `role="alert"` e il pulsante `Riprova` che chiama `handleRetry` (`force: true`).
   - Se fallisce la paginazione incrementale (`items.length > 0 && error`), mantiene tutte le card caricate in griglia, mostra un avviso compatto `role="alert"` subito sopra il footer e commuta il pulsante `.load-more-btn` su `Riprova` (invocando `handleLoadMore`).
 - **Pagina 1 filtrata vuota con `hasMore: true`**: anche se `items.length === 0` senza errori (es. pagina 1 di `upcoming` con tutti i candidati scartati dal filtro temporale mentre esistono pagine successive), il pulsante `Carica altri` resta disponibile per avanzare a pagina 2.
-- **Cambio lingua `IT <-> EN`**: aggiorna live titolo categoria, sottotitolo, badge conteggio (`N Film` ↔ `N Movies`) e tutte le `MediaCard` senza re-fetch né perdita delle pagine `2..N`.
+- **Cambio lingua `IT <-> EN`**: aggiorna live titolo categoria, sottotitolo e badge conteggio (`N Film` ↔ `N Movies`), e ricarica le pagine `1..N` nella nuova lingua tramite `MovieRepository` (TTL hit locale immediato se già visitate entro 5 minuti, oppure fetch remoto preservando il numero di pagine aperte).
 
 ---
 
@@ -122,12 +123,11 @@ flowchart TD
 | Hook | Codice / Dipendenze | Come funziona e perché viene usato |
 | :--- | :--- | :--- |
 | `useParams()` | `const { category } = useParams()` | Estrae lo slug `:category` dalla route e lo valida contro `MOVIE_CATEGORY_CONFIG`. |
-| `useTranslation()` | `{ t, normalizedLang }` | Fornisce traduzioni per `getCategoryDisplayInfo`/`DetailNotFound` e tag esteso per `useMovieViewModel` e fetch iniziali/retry. |
+| `useTranslation()` | `{ t, normalizedLang }` | Fornisce traduzioni per `getCategoryDisplayInfo`/`DetailNotFound` e tag esteso per `useMovieViewModel` e fetch/retry. |
 | `useMovieViewModel({ language })` | Destrutturati `{ categoryMovies, categoryPagination, loadMoviesFromCategory }` | Sottoscrive `sharedMovieVM` in modo tearing-safe, condividendo in memoria le pagine già caricate da `Movies.jsx`. |
 | `useMemo` (`categoryInfo`) | Deps: `[categoryKey, isValidCategory, t]` | Risolve `{ name, fullTitle, subtitle }` solo al cambio categoria o lingua (saltato se categoria invalida). |
 | `useScrollToTop(categoryKey, !initialLoading)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `scrollRestoration = 'manual'` e resetta lo scroll di `window` solo a caricamento iniziale completato. |
-| `useEffectEvent` (`fetchInitialCategory`) | Invoca `loadMoviesFromCategory(targetCategory, { page: 1, language: normalizedLang })` | Legge sempre `normalizedLang` corrente senza inserirlo nelle dipendenze di `useEffect`, azzerando i re-fetch distruttivi al cambio lingua. |
-| `useEffect` (fetch iniziale) | Deps: `[categoryKey, isValidCategory, movies.length, pagination?.loading, pagination?.error, pagination?.page]` | Carica pagina `1` solo su categoria valida, vuota, mai richiesta e priva di errore pendente. |
+| `useEffect` (fetch iniziale / cambio lingua) | Deps: `[categoryKey, isValidCategory, normalizedLang, movies.length, pagination?.loading, pagination?.error, pagination?.page, pagination?.language, loadMoviesFromCategory]` | Carica pagina `1` se la categoria valida è vuota e mai richiesta, oppure ricarica `initialPages: Math.max(1, pagination.page || 1)` quando `pagination.language !== normalizedLang`. |
 | `useGoBack(APP_ROUTES.movies)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L55-L60) | Torna alla vista precedente nella history interna o ripiega su `/Cameos/movies` su accesso diretto. |
 | `useCallback` (`handleLoadMore`, `handleRetry`) | Deps minime per azione | Mantengono stabile l'identità dei callback verso `MediaCategoryLayout`; `handleLoadMore` accoda la pagina successiva (`append: true`), `handleRetry` forza il ricaricamento (`force: true`). |
 

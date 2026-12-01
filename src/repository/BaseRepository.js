@@ -1,5 +1,5 @@
 import { indexedDBService as defaultStorage, STORES } from '../storage/IndexedDBService.js';
-import { normalizeLanguage as normalizeLangTag } from '../models/utils/modelUtils.js';
+import { normalizeLanguage as normalizeLangTag } from '../utils/language/languages.js';
 import {
   isNetworkOnline,
   // ** FUNZIONI DI TEST **
@@ -169,8 +169,9 @@ export class BaseRepository {
   }
 
   /**
-   * Read an entity from IndexedDB by exact key with fallback to secondary index (any cached language)
-   * Prefer complete details over an exact-language summary when offline.
+   * Read an entity from IndexedDB strictly within the requested language.
+   * Prefers a complete record over a summary/basic record in the same language,
+   * and returns `null` when no copy exists for that language (no cross-language fallback).
    * @protected
    * @template T
    * @param {string} storeName
@@ -179,9 +180,18 @@ export class BaseRepository {
    * @param {*} indexValue
    * @param {function(new:T, Object)} ModelClass
    * @param {Object} [prefetchedExact]
+   * @param {string} [language]
    * @returns {Promise<T|null>}
    */
-  async _getEntityWithIndexFallback(storeName, exactKey, indexName, indexValue, ModelClass, prefetchedExact = undefined) {
+  async _getLocalEntity(
+    storeName,
+    exactKey,
+    indexName,
+    indexValue,
+    ModelClass,
+    prefetchedExact = undefined,
+    language = undefined
+  ) {
     const exact = prefetchedExact !== undefined
       ? prefetchedExact
       : await this.storage.get(storeName, exactKey);
@@ -189,9 +199,13 @@ export class BaseRepository {
       return new ModelClass(exact.data);
     }
 
-    const matches = await this.storage.getByIndex(storeName, indexName, indexValue);
-    const preferred = matches.find((record) => record.isComplete && record.data)
-      || (exact?.data ? exact : matches.find((record) => record.data));
+    const lang = this.normalizeLanguage(language);
+    const sameLangMatches = (await this.storage.getByIndex(storeName, indexName, indexValue))
+      .filter((record) => record?.language === lang && record?.data);
+
+    const preferred = sameLangMatches.find((record) => record.isComplete)
+      || (exact?.data ? exact : sameLangMatches[0]);
+
     return preferred ? new ModelClass(preferred.data) : null;
   }
 
@@ -375,8 +389,8 @@ export class BaseRepository {
           await onSave(freshEntity, lang);
         }
       },
-      getLocal: (prefetchedRecord) => this._getEntityWithIndexFallback(
-        storeName, cacheKey, indexName, indexValue, ModelClass, prefetchedRecord
+      getLocal: (prefetchedRecord) => this._getLocalEntity(
+        storeName, cacheKey, indexName, indexValue, ModelClass, prefetchedRecord, lang
       )
     });
   }

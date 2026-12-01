@@ -1,4 +1,4 @@
-import { DEFAULT_LANGUAGE, DEFAULT_LANGUAGE_KEY, SUPPORTED_LANGUAGES, SUPPORTED_LANGUAGE_KEYS, resolveLangKey } from '../../utils/language/languages.js';
+import { DEFAULT_LANGUAGE_KEY, SUPPORTED_LANGUAGE_KEYS, resolveLangKey } from '../../utils/language/languages.js';
 import { MEDIA_TYPES } from './mediaLabels.js';
 
 /**
@@ -28,26 +28,6 @@ export const IMAGE_PLACEHOLDERS = Object.freeze({
   PROFILE: makeSvgPlaceholder(185, 278, 'Photo not available'),
   STILL: makeSvgPlaceholder(300, 169, "")
 });
-
-/**
- * Normalize language tag ('it' | 'it-IT' -> 'it-IT', 'en' | 'en-US' -> 'en-US')
- * @param {string} [language='it-IT']
- * @returns {string}
- */
-export function normalizeLanguage(language = DEFAULT_LANGUAGE) {
-  if (!language) return DEFAULT_LANGUAGE;
-  const clean = String(language).trim().toLowerCase();
-  const key = clean.split('-')[0];
-  return SUPPORTED_LANGUAGES.find((locale) => locale.toLowerCase() === clean) ||
-    SUPPORTED_LANGUAGES.find((locale) => locale.split('-')[0].toLowerCase() === key) || language;
-}
-
-/**
- * Resolve a supported short language key from a language tag.
- * @param {string} [lang='it']
- * @returns {string}
- */
-export { resolveLangKey };
 
 /**
  * Normalize an image map for the configured languages.

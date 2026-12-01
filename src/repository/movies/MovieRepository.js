@@ -71,7 +71,7 @@ export class MovieRepository extends MediaCatalogRepository {
       },
       language: params.language,
       force: params.force,
-      fetchRemote: () => this.backend.discoverMovies(params),
+      fetchRemote: (lang) => this.backend.discoverMovies({ ...params, language: lang }),
       saveItems: (results, lang) => this._saveMovieItemsFromList(results, lang)
     });
   }
@@ -90,7 +90,7 @@ export class MovieRepository extends MediaCatalogRepository {
       queryParams: { page: params.page ?? 1 },
       language: params.language,
       force: params.force,
-      fetchRemote: () => this.backend.getUpcomingMovies(params),
+      fetchRemote: (lang) => this.backend.getUpcomingMovies({ ...params, language: lang }),
       saveItems: (results, lang) => this._saveMovieItemsFromList(results, lang)
     });
 
@@ -122,7 +122,7 @@ export class MovieRepository extends MediaCatalogRepository {
       },
       language: params.language,
       force: params.force,
-      fetchRemote: () => this.backend.getMoviesByCategory(categoryKey, params),
+      fetchRemote: (lang) => this.backend.getMoviesByCategory(categoryKey, { ...params, language: lang }),
       saveItems: (results, lang) => this._saveMovieItemsFromList(results, lang)
     });
   }
@@ -152,7 +152,7 @@ export class MovieRepository extends MediaCatalogRepository {
       },
       language: params.language,
       force: params.force,
-      fetchRemote: () => this.backend.getTrendingMovies({ ...params, timeWindow, onlyReleased, limit }),
+      fetchRemote: (lang) => this.backend.getTrendingMovies({ ...params, timeWindow, onlyReleased, limit, language: lang }),
       saveItems: (results, lang) => this._saveMovieItemsFromList(results, lang)
     });
   }
@@ -197,15 +197,16 @@ export class MovieRepository extends MediaCatalogRepository {
   async getMovieDetails(params = {}) {
     const { movieId, language } = params;
     if (!movieId) throw new Error('movieId is required');
+    const lang = this.normalizeLanguage(language);
 
     return this._executeEntityDetails(Movie, {
       storeName: STORES.MOVIES,
-      entityKey: this._movieKey(movieId, language),
+      entityKey: this._movieKey(movieId, lang),
       id: movieId,
-      language,
+      language: lang,
       isComplete: params.appendCredits !== false,
       force: params.force,
-      fetchRemote: () => this.backend.getMovieDetails(params)
+      fetchRemote: () => this.backend.getMovieDetails({ ...params, language: lang })
     });
   }
 }

@@ -1870,9 +1870,10 @@ try {
   assert.ok(await evaluate('document.querySelector(".provider-name")?.textContent === "Netflix"'), 'Rehydrated IndexedDB watch providers must render cleanly without JSX model instantiation');
   const detailCallsBeforeSwitch = await evaluate('window.movieDetailEdgeStats.detailCalls.length');
   await evaluate('window.savedMovieDetailRoot = document.querySelector(".film-detail-page"); window.switchMovieDetailLanguage("en")');
-  await until('document.querySelector(".film-detail-title")?.textContent === "Detail Movie EN"', 'Language switch on MovieDetail must translate live');
+  await until('document.querySelector(".film-detail-title")?.textContent === "Detail Movie EN"', 'Language switch on MovieDetail must load and translate live');
   assert.equal(await evaluate('window.savedMovieDetailRoot.isConnected && !document.querySelector(".cameos-loading-screen")'), true, 'Language switch must keep MovieDetail mounted without LoadingScreen');
-  assert.equal(await evaluate('window.movieDetailEdgeStats.detailCalls.length'), detailCallsBeforeSwitch, 'Language switch must not refetch movie details');
+  assert.equal(await evaluate('window.movieDetailEdgeStats.detailCalls.length'), detailCallsBeforeSwitch + 1, 'Language switch must request the new language through MovieRepository');
+  assert.equal(await evaluate('window.movieDetailEdgeStats.detailCalls.at(-1)?.language'), 'en-US', 'Language switch must request en-US from MovieRepository');
   assert.equal(await evaluate('window.movieDetailEdgeStats.cameoCalls.length'), 0, 'Language switch must still perform zero getMovieCameos requests');
   assert.deepEqual(
     await evaluate('Array.from(document.querySelectorAll(".genre-pill"), el => el.textContent.trim())'),
@@ -1894,7 +1895,7 @@ try {
   assert.equal(await evaluate('window.movieDetailEdgeStats.detailCalls.length'), 0, 'Malformed non-numeric movie route must make zero repository calls');
   assert.equal(await evaluate('Boolean(document.querySelector("[role=alert]"))'), false, 'Malformed movie route must not show error alert');
   await evaluate('window.restoreMovieDetailEdge()');
-  console.log('PASS MovieDetail.jsx error/retry recovery, true not-found, malformed route guard, zero-refetch live bilingual translation and rehydrated providers');
+  console.log('PASS MovieDetail.jsx error/retry recovery, true not-found, malformed route guard, per-language live switch and rehydrated providers');
 
   await evaluate('window.setCameosOffline(false); window.mountTrailerNetworkEdge()');
   await until('Boolean(document.querySelector(".media-trailer-trigger"))', 'MediaTrailerCard trigger must render online');
@@ -1949,12 +1950,13 @@ try {
   const seriesCallsBeforeSwitch = await evaluate('window.seriesDetailEdgeStats.detailCalls.length');
   const seasonCallsBeforeSwitch = await evaluate('window.seriesDetailEdgeStats.seasonCalls.length');
   await evaluate('window.switchSeriesDetailLanguage("en")');
-  await until('document.querySelector(".film-detail-title")?.textContent === "Detail Series EN"', 'Language switch on TVSeriesDetail must translate live');
+  await until('document.querySelector(".film-detail-title")?.textContent === "Detail Series EN" && document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Enriched Pilot EN"', 'Language switch on TVSeriesDetail must load and translate series, season and expanded episode live');
   assert.equal(await evaluate('window.savedSeriesDetailRoot.isConnected && window.savedEpCard.isConnected && window.savedEpCard.classList.contains("is-expanded") && !document.querySelector(".cameos-loading-screen")'), true, 'Language switch must keep TVSeriesDetail and expanded episode card mounted without LoadingScreen');
-  assert.equal(await evaluate('window.seriesDetailEdgeStats.detailCalls.length'), seriesCallsBeforeSwitch, 'Language switch must not refetch series details');
-  assert.equal(await evaluate('window.seriesDetailEdgeStats.seasonCalls.length'), seasonCallsBeforeSwitch, 'Language switch must not refetch season details');
+  assert.equal(await evaluate('window.seriesDetailEdgeStats.detailCalls.length'), seriesCallsBeforeSwitch + 1, 'Language switch must request en-US series details via repository');
+  assert.equal(await evaluate('window.seriesDetailEdgeStats.detailCalls.at(-1)?.language'), 'en-US');
+  assert.equal(await evaluate('window.seriesDetailEdgeStats.seasonCalls.length'), seasonCallsBeforeSwitch + 1, 'Language switch must request en-US season details via repository');
+  assert.equal(await evaluate('window.seriesDetailEdgeStats.seasonCalls.at(-1)?.language'), 'en-US');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.seriesCameoCalls.length'), 0, 'Language switch must still perform zero getSeriesCameos requests');
-  assert.equal(await evaluate('document.querySelector(".tv-episode-card .tv-episode-title")?.textContent'), 'Enriched Pilot EN', 'Enriched episode title must translate live to EN');
   assert.ok((await evaluate('document.querySelector(".tv-episodes-container h5")?.textContent')).includes('1 Episode'), 'Single-episode label must translate live to EN singular');
   assert.deepEqual(
     await evaluate('Array.from(document.querySelectorAll(".genre-pill"), el => el.textContent.trim())'),
@@ -2056,9 +2058,10 @@ try {
   await evaluate('window.savedEpisodeDetailRoot = document.querySelector(".episode-detail-page"); undefined');
   const episodeCallsBeforeSwitch = await evaluate('window.episodeDetailEdgeStats.episodeCalls.length');
   await evaluate('window.switchEpisodeDetailLanguage("en")');
-  await until('document.querySelector(".episode-detail-page h1")?.textContent === "Episode Detail EN"', 'Language switch on TVSeriesEpisodeDetail must translate live');
+  await until('document.querySelector(".episode-detail-page h1")?.textContent === "Episode Detail EN"', 'Language switch on TVSeriesEpisodeDetail must load and translate live');
   assert.equal(await evaluate('window.savedEpisodeDetailRoot.isConnected && !document.querySelector(".cameos-loading-screen")'), true, 'Language switch must keep TVSeriesEpisodeDetail mounted without LoadingScreen');
-  assert.equal(await evaluate('window.episodeDetailEdgeStats.episodeCalls.length'), episodeCallsBeforeSwitch, 'Language switch must not refetch episode details');
+  assert.equal(await evaluate('window.episodeDetailEdgeStats.episodeCalls.length'), episodeCallsBeforeSwitch + 1, 'Language switch must request en-US episode details via repository');
+  assert.equal(await evaluate('window.episodeDetailEdgeStats.episodeCalls.at(-1)?.language'), 'en-US');
   assert.ok((await evaluate('document.querySelector(".media-overview-card")?.textContent || ""')).includes('Season 3 • Episode 16'), 'MediaOverview episode badge must translate live to EN');
   assert.ok((await evaluate('document.querySelector(".media-overview-card .media-overview-rating-badge.is-tmdb")?.textContent || ""')).includes('42 votes'), 'MediaOverview TMDb episode rating pill must display and translate votes live to EN');
   assert.equal(await evaluate('Boolean(document.querySelector(".media-overview-card .media-overview-rating-badge.is-cameos"))'), true, 'MediaOverview episode must display Cameos rating pill');
@@ -2074,7 +2077,7 @@ try {
   await until('document.body.textContent.includes("Episodio non trovato") && !document.querySelector(".cameos-loading-screen")', 'Malformed non-numeric episode route must show Episodio non trovato instead of infinite LoadingScreen');
   assert.equal(await evaluate('window.episodeDetailEdgeStats.episodeCalls.length'), 0, 'Malformed non-numeric episode route must make zero repository calls');
   await evaluate('window.restoreEpisodeDetailEdge()');
-  console.log('PASS TVSeriesEpisodeDetail.jsx error/retry recovery, CrewCredits, zero-refetch live bilingual translation, not-found and malformed route guard');
+  console.log('PASS TVSeriesEpisodeDetail.jsx error/retry recovery, CrewCredits, per-language live switch, not-found and malformed route guard');
 
   for (const kind of ['movie','tv']) {
     await evaluate('window.mountCategory('+JSON.stringify(kind)+')');
@@ -2097,11 +2100,12 @@ try {
   await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'Load More must append page 2');
   const categoryCallsBeforeSwitch = await evaluate('window.movieCategoryEdgeStats.calls.length');
   await evaluate('window.switchMovieCategoryLanguage("en")');
-  await until('document.querySelector(".category-title")?.textContent === "Action" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Movie 1 EN|Movie 2 EN"', 'Language switch on MovieCategory must translate live while keeping all loaded pages');
-  assert.equal(await evaluate('window.movieCategoryEdgeStats.calls.length'), categoryCallsBeforeSwitch, 'Language switch on MovieCategory must trigger zero extra repository calls');
+  await until('document.querySelector(".category-title")?.textContent === "Action" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Movie 1 EN|Movie 2 EN"', 'Language switch on MovieCategory must load en-US while keeping all loaded pages');
+  assert.equal(await evaluate('window.movieCategoryEdgeStats.calls.length'), categoryCallsBeforeSwitch + 2, 'Language switch on MovieCategory must request all loaded pages in en-US via repository');
+  assert.deepEqual(await evaluate('window.movieCategoryEdgeStats.calls.slice(-2).map(c => c.language)'), ['en-US', 'en-US']);
   assert.ok((await evaluate('document.querySelector(".count-pill")?.textContent || ""')).includes('2 Movies'), 'Derived countLabel must translate live to EN');
   await evaluate('window.switchMovieCategoryLanguage("it")');
-  await until('document.querySelector(".category-title")?.textContent === "Azione"', 'Restoring Italian updates MovieCategory header immediately');
+  await until('document.querySelector(".category-title")?.textContent === "Azione" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Film 1 IT|Film 2 IT"', 'Restoring Italian reloads MovieCategory pages in IT');
   await evaluate('window.setMovieCategoryMode("error-page3"); document.querySelector(".load-more-btn").click()');
   await until('Boolean(document.querySelector(".media-category-page [role=alert]")) && document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'Append error must show role=alert while keeping existing grid items visible');
   assert.equal(await evaluate('document.querySelector(".load-more-btn")?.textContent.trim()'), 'Riprova', 'Load More button must switch to Retry label on append error');
@@ -2118,7 +2122,7 @@ try {
   assert.equal(await evaluate('window.movieCategoryEdgeStats.calls.length'), 0, 'Unknown movie category slug must trigger zero repository requests');
   assert.equal(await evaluate('Boolean(document.querySelector("[role=alert]"))'), false, 'Unknown movie category slug must not render an error alert');
   await evaluate('window.restoreMovieCategoryEdge()');
-  console.log('PASS MovieCategory.jsx force retry, zero-refetch live language switch preserving pages, visible append error recovery, empty-page hasMore CTA and invalid category guard');
+  console.log('PASS MovieCategory.jsx force retry, per-language live switch preserving pages, visible append error recovery, empty-page hasMore CTA and invalid category guard');
 
   await viewport(1280);
   await evaluate('window.mountSeriesCategoryEdge("error-initial")');
@@ -2131,11 +2135,12 @@ try {
   await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'TVSeriesCategory Load More must append page 2');
   const seriesCategoryCallsBeforeSwitch = await evaluate('window.seriesCategoryEdgeStats.calls.length');
   await evaluate('window.switchSeriesCategoryLanguage("en")');
-  await until('document.querySelector(".category-title")?.textContent === "Drama" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Series 1 EN|Series 2 EN"', 'Language switch on TVSeriesCategory must translate live while keeping all loaded pages');
-  assert.equal(await evaluate('window.seriesCategoryEdgeStats.calls.length'), seriesCategoryCallsBeforeSwitch, 'Language switch on TVSeriesCategory must trigger zero extra repository calls');
+  await until('document.querySelector(".category-title")?.textContent === "Drama" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Series 1 EN|Series 2 EN"', 'Language switch on TVSeriesCategory must load en-US while keeping all loaded pages');
+  assert.equal(await evaluate('window.seriesCategoryEdgeStats.calls.length'), seriesCategoryCallsBeforeSwitch + 2, 'Language switch on TVSeriesCategory must request all loaded pages in en-US via repository');
+  assert.deepEqual(await evaluate('window.seriesCategoryEdgeStats.calls.slice(-2).map(c => c.language)'), ['en-US', 'en-US']);
   assert.ok((await evaluate('document.querySelector(".count-pill")?.textContent || ""')).includes('2 TV Series'), 'Derived TV countLabel must translate live to EN');
   await evaluate('window.switchSeriesCategoryLanguage("it")');
-  await until('document.querySelector(".category-title")?.textContent === "Dramma"', 'Restoring Italian updates TVSeriesCategory header immediately');
+  await until('document.querySelector(".category-title")?.textContent === "Dramma" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Serie 1 IT|Serie 2 IT"', 'Restoring Italian reloads TVSeriesCategory pages in IT');
   await evaluate('window.setSeriesCategoryMode("error-page3"); document.querySelector(".load-more-btn").click()');
   await until('Boolean(document.querySelector(".media-category-page [role=alert]")) && document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'TVSeriesCategory append error must show role=alert while keeping existing grid items visible');
   assert.equal(await evaluate('document.querySelector(".load-more-btn")?.textContent.trim()'), 'Riprova', 'TVSeriesCategory Load More button must switch to Retry label on append error');
@@ -2152,7 +2157,7 @@ try {
   assert.equal(await evaluate('window.seriesCategoryEdgeStats.calls.length'), 0, 'Unknown series category slug must trigger zero repository requests');
   assert.equal(await evaluate('Boolean(document.querySelector("[role=alert]"))'), false, 'Unknown series category slug must not render an error alert');
   await evaluate('window.restoreSeriesCategoryEdge()');
-  console.log('PASS TVSeriesCategory.jsx force retry, zero-refetch live language switch preserving pages, visible append error recovery, empty-page hasMore CTA and invalid category guard');
+  console.log('PASS TVSeriesCategory.jsx force retry, per-language live switch preserving pages, visible append error recovery, empty-page hasMore CTA and invalid category guard');
 
   await evaluate('window.mountSearchEdge("ok", "/Cameos/search")');
   await until('Boolean(document.querySelector(".search-page")) && !document.querySelector(".cameos-loading-screen")', 'Blank Search route must render prompt immediately without LoadingScreen');
@@ -2168,15 +2173,17 @@ try {
   await until('document.querySelectorAll("section:has(h3[title=\\"Film\\"]) .media-card-title").length === 24', 'Movie search loadMore must append page 2');
   const searchCallsBeforeLang = await evaluate('window.searchEdgeStats.calls.length');
   await evaluate('window.switchSearchEdgeLanguage("en")');
-  await until('Boolean(document.querySelector("section:has(h3[title=\\"Movies\\"])")) && Boolean(document.querySelector("section:has(h3[title=\\"Actors\\"])"))', 'Language switch on Search must translate static section headings live');
-  assert.equal(await evaluate('document.querySelectorAll("section:has(h3[title=\\"Movies\\"]) .media-card-title").length'), 24, 'Language switch must preserve all loaded pages in Search carousels');
-  assert.equal(await evaluate('document.querySelector("section:has(h3[title=\\"Movies\\"]) .media-card-title")?.textContent'), 'Movie P1-1 EN', 'Bilingual movie cards must translate live on Search');
-  assert.equal(await evaluate('window.searchEdgeStats.calls.length'), searchCallsBeforeLang, 'Language switch on Search must trigger zero extra repository calls');
+  await until('Boolean(document.querySelector("section:has(h3[title=\\"Movies\\"]) .media-card-title")) && Boolean(document.querySelector("section:has(h3[title=\\"Actors\\"])"))', 'Language switch on Search must reload results in the new language');
+  assert.ok((await evaluate('window.searchEdgeStats.calls.length')) > searchCallsBeforeLang, 'Language switch on Search must request en-US from repositories');
+  assert.equal(await evaluate('document.querySelector("section:has(h3[title=\\"Movies\\"]) .media-card-title")?.textContent'), 'Movie P1-1 EN', 'Movie cards must update to EN on Search');
+  await evaluate('window.searchEdgeVm.loadMore("movie")');
+  await until('document.querySelectorAll("section:has(h3[title=\\"Movies\\"]) .media-card-title").length === 24', 'Movie search loadMore in EN must append page 2');
+  const searchCallsAfterEn = await evaluate('window.searchEdgeStats.calls.length');
   await evaluate('window.navigateSearchEdge("/Cameos/movie/101")');
   await until('Boolean(document.querySelector("#search-edge-detail"))', 'Navigating away from Search unmounts the page');
   await evaluate('window.navigateSearchEdge(-1)');
   await until('document.querySelectorAll("section:has(h3[title=\\"Movies\\"]) .media-card-title").length === 24 && !document.querySelector(".cameos-loading-screen")', 'Returning to Search must restore shared ViewModel state immediately with all pages preserved');
-  assert.equal(await evaluate('window.searchEdgeStats.calls.length'), searchCallsBeforeLang, 'Returning from a detail page to the same Search must trigger zero extra repository calls');
+  assert.equal(await evaluate('window.searchEdgeStats.calls.length'), searchCallsAfterEn, 'Returning from a detail page to the same Search in the same language must trigger zero extra repository calls');
   assert.equal(await evaluate('window.searchEdgeStats.consoleErrors.length'), 0, 'Search rendering must emit zero console errors or PropTypes warnings');
   await evaluate('window.restoreSearchEdge()');
 
@@ -2195,7 +2202,7 @@ try {
   await until('!document.querySelector(".search-page [role=alert]") && document.querySelectorAll("section:has(h3[title=\\"Dramma\\"]) .media-card-title").length === 12', 'Search Retry must recover failed genre section');
   assert.equal(await evaluate('window.searchEdgeStats.calls.at(-1)?.force'), true, 'Search Retry must forward force:true to repositories');
   await evaluate('window.restoreSearchEdge()');
-  console.log('PASS Search.jsx shared ViewModel back-nav preservation, zero-refetch live language switch, empty-batch hasMore UX, genre-error sentinel cleanliness and force:true retry');
+  console.log('PASS Search.jsx shared ViewModel back-nav preservation, per-language live switch, empty-batch hasMore UX, genre-error sentinel cleanliness and force:true retry');
 
   await evaluate('window.mountTranslatedCards()');
   await until('document.querySelector(".media-card-title")?.textContent === "Film italiano"','Cards must start with the active Italian language');
@@ -2739,18 +2746,19 @@ try {
     assert.equal(filteredTabs[1], 'Preferiti (1)', 'Filter must apply to Preferiti count');
     assert.equal(filteredTabs[2], 'Watched (1)', 'Filter must apply to Watched count');
 
-    // Language switch IT -> EN on Profile must NOT refetch profile or trigger duplicate updateLanguage write
+    // Language switch IT -> EN on Profile must NOT refetch user doc on Firestore or trigger duplicate updateLanguage write,
+    // and must re-hydrate media lists in the newly selected language via Repository cache/network
     const countsBeforeLangSwitch = await evaluate('({ ...window.__profileCounters })');
     await evaluate('Array.from(document.querySelectorAll(".profile-lang-option")).find((el) => el.textContent.includes("EN")).click()');
-    await until('document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Episodes"', 'Language switch must update filter label live to EN');
-    await sleep(120);
+    await until(`document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Episodes" && window.__profileCounters.resolveUserMediaList === ${countsBeforeLangSwitch.resolveUserMediaList + 1}`, 'Language switch must update filter label live to EN and re-hydrate media lists in EN');
+    await sleep(80);
     const countsAfterLangSwitch = await evaluate('({ ...window.__profileCounters })');
-    assert.equal(countsAfterLangSwitch.getUser, countsBeforeLangSwitch.getUser, 'Language switch must not re-fetch user profile');
-    assert.equal(countsAfterLangSwitch.resolveUserMediaList, countsBeforeLangSwitch.resolveUserMediaList, 'Language switch must not re-hydrate media lists');
+    assert.equal(countsAfterLangSwitch.getUser, countsBeforeLangSwitch.getUser, 'Language switch must not re-fetch user profile from Firestore');
+    assert.equal(countsAfterLangSwitch.resolveUserMediaList, countsBeforeLangSwitch.resolveUserMediaList + 1, 'Language switch must re-hydrate media lists once for the new language');
     assert.equal(countsAfterLangSwitch.updateLanguage, 0, 'Profile must not trigger duplicate UserViewModel.switchLanguage write');
-    // Restore IT for subsequent Italian label assertions
+    // Restore IT for subsequent Italian label assertions and wait for IT re-hydration before navigating
     await evaluate('Array.from(document.querySelectorAll(".profile-lang-option")).find((el) => el.textContent.includes("IT")).click()');
-    await until('document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Episodi"', 'Switching back to IT must update labels live');
+    await until(`document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Episodi" && window.__profileCounters.resolveUserMediaList === ${countsBeforeLangSwitch.resolveUserMediaList + 2}`, 'Switching back to IT must update labels live and settle IT media lists');
 
     // Navigating from filtered Profile into ProfileMediaCategory must reuse sharedUserVM (0 fetches) and inherit ?type=episode
     const countsBeforeCategory = await evaluate('({ ...window.__profileCounters })');

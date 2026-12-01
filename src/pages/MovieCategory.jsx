@@ -1,6 +1,6 @@
 import { useGoBack, useScrollToTop } from '../utils/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
-import { useEffect, useEffectEvent, useMemo, useCallback } from 'react';
+import { useEffect, useMemo, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import MediaCategoryLayout from '../components/media/MediaCategoryLayout.jsx';
 import { DetailNotFound } from '../components/media/MediaDetailLayout.jsx';
@@ -39,16 +39,29 @@ export default function MovieCategory() {
 
   useScrollToTop(categoryKey, !initialLoading);
 
-  const fetchInitialCategory = useEffectEvent((targetCategory) => {
-    void loadMoviesFromCategory(targetCategory, { page: 1, language: normalizedLang });
-  });
-
   useEffect(() => {
     if (!isValidCategory || pagination?.loading || pagination?.error) return;
-    if (movies.length === 0 && !pagination?.page) {
-      fetchInitialCategory(categoryKey);
+    const isWrongLanguage = Boolean(pagination?.language && pagination.language !== normalizedLang);
+    const isUnloaded = movies.length === 0 && !pagination?.page;
+    if (isUnloaded || isWrongLanguage) {
+      const pagesToLoad = isWrongLanguage ? Math.max(1, pagination?.page || 1) : 1;
+      void loadMoviesFromCategory(categoryKey, {
+        page: 1,
+        initialPages: pagesToLoad,
+        language: normalizedLang
+      });
     }
-  }, [categoryKey, isValidCategory, movies.length, pagination?.loading, pagination?.error, pagination?.page]);
+  }, [
+    categoryKey,
+    isValidCategory,
+    normalizedLang,
+    movies.length,
+    pagination?.loading,
+    pagination?.error,
+    pagination?.page,
+    pagination?.language,
+    loadMoviesFromCategory
+  ]);
 
   const goBack = useGoBack(APP_ROUTES.movies);
 

@@ -22,7 +22,7 @@ flowchart LR
 
     MRepo --> MBack["MovieBackend\n(extends BaseBackend)"]
 
-    MBack --> API["ApiService + ApiServiceHelpers\n(Coda max 10, Dedup, IT+EN)"]
+    MBack --> API["ApiService + ApiServiceHelpers\n(Coda max 10, Dedup, Lingua attiva)"]
 
     API --> TMDB[("TMDB API v3")]
 ```
@@ -78,7 +78,8 @@ Database: `cameos_pwa_db` v3 gestito da [IndexedDBService.js](file:///C:/GitHub_
 | [MovieRepository.getUpcomingMovies](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L87-L102) | `STORES.QUERIES` | `upcoming_movies:language=<lang>&page=<p>` | Inserisce i singoli `Movie` in `STORES.MOVIES` (`isComplete: false`, solo se assenti) e ri-applica il filtro `isMediaUpcoming` contro la data odierna anche sui dati letti da cache |
 | [MovieRepository.getMoviesByCategory](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L114-L128) | `STORES.QUERIES` | `category_movies_<key>:categoryKey=<key>&language=<lang>&page=<p>` | Inserisce i singoli `Movie` in `STORES.MOVIES` (`isComplete: false`, solo se assenti) |
 
-- **Inserimento senza sovrascrittura ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L148-L169))**: quando le liste catalogo salvano le singole card in `STORES.MOVIES` tramite `putMany(..., { shouldReplace: (existing) => !existing })`, la condizione viene valutata atomicamente dentro la transazione IndexedDB: i record sommari (`isComplete: false`) vengono scritti **solo se la chiave non esiste già**, evitando qualsiasi sovrascrittura sia di dettagli completi (`isComplete: true`) sia di record già presenti nello store.
+- **Inserimento senza sovrascrittura ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L148-L169))**: quando le liste catalogo salvano le singole card in `STORES.MOVIES` tramite `putMany(..., { shouldReplace: (existing) => !existing })`, la condizione viene valutata atomicamente dentro la transazione IndexedDB per ciascuna chiave `movie:<id>:<lang>`: i record sommari (`isComplete: false`) vengono scritti **solo se la chiave per quella lingua non esiste già**, evitando sovrascritture di dettagli completi (`isComplete: true`) e mantenendo isolate le copie per lingua.
+- **Isolamento rigoroso per lingua offline**: ogni copia linguistica ha un proprio TTL indipendente; offline il Repository legge esclusivamente i record della lingua attiva senza fallback cross-lingua. Per il flusso completo di smistamento locale/remoto e TTL vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
 
 ---
 
@@ -90,18 +91,18 @@ Database: `cameos_pwa_db` v3 gestito da [IndexedDBService.js](file:///C:/GitHub_
 - **Coda di concorrenza FIFO**: massimo **`MAX_CONCURRENT_REQUESTS = 10`** richieste HTTP simultanee (`scheduleApiRequest`). È il motivo per cui l'ordine delle categorie in `MOVIE_CATEGORY_CONFIG` è allineato all'ordine visivo: i caroselli visibili sopra la piega (`upcoming`, `animation`, `adventure`) entrano in coda per primi.
 - **Deduplicazione HTTP in-flight**: `_inflightRequests` condivide la stessa fetch per URL identici e clona il payload (`cloneApiPayload`) prima di arricchirlo con gli URL immagine (`enrichWithImageUrls`).
 - **Retry automatico**: 1 retry dopo 200 ms su errore di rete (con fallback ad `Authorization: Bearer`) e 1 retry dopo 300 ms su HTTP `429` o `5xx`.
-- **Fetch bilingue (`it-IT` + `en-US`)**: tutte le operazioni di lista (`fetchLanguagesList`) e di dettaglio (`fetchLanguagesDetail`) lanciano in parallelo `it-IT` ed `en-US` con `Promise.allSettled` (`allowPartial = true`), fondendo i risultati in mappe localizzate (`titles`, `overview`, `posterUrl`, `backdropUrl`, `taglines`, `videosByLanguage`). Se una delle due lingue fallisce per errore transitorio o rate-limit, l'altra permette di completare il caricamento; se falliscono entrambe viene rilanciato l'errore originale.
+- **Fetch nella sola lingua attiva (`1 GET`)**: ogni lista o dettaglio esegue una singola chiamata TMDB con `language=<normalizedLang>` (`it-IT` o `en-US`) e converte i campi `*_path` in URL completi tramite `enrichWithImageUrls`. Per la costruzione puntuale di URL, `append_to_response` e immagini vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
 
 #### Endpoint TMDB e logica di trasformazione per flusso
 
-1. **Trending (`MovieBackend.getTrendingMovies`)** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js#L98-L104), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js#L80-L98)):
-   - Endpoint: `GET /discover/movie` con `sort_by=popularity.desc`, `primary_release_date.gte=<oggi - 30gg>`, `primary_release_date.lte=<oggi>` (finestra mobile ultimi 30 giorni).
+1. **Trending (`MovieBackend.getTrendingMovies`)** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js)):
+   - Endpoint: `GET /discover/movie` nella lingua attiva con `sort_by=popularity.desc`, `primary_release_date.gte=<oggi - 30gg>`, `primary_release_date.lte=<oggi>` (finestra mobile ultimi 30 giorni).
    - Post-processing: filtra `releaseDate <= oggi` (`onlyReleased: true`), taglia ai primi `limit: 10` e mappa in `new Movie(item)`.
-2. **Prossime uscite (`MovieBackend.getUpcomingMovies`)** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js#L46-L68)):
-   - Endpoint lista: `GET /discover/movie` con `sort_by=popularity.desc`, `primary_release_date.gte=<oggi>`.
-   - Arricchimento stato: filtra i candidati con `isMediaUpcoming`, poi verifica con concorrenza limitata a 4 (`_enrichWithConcurrency`, [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js#L107-L123)) lo `status` reale chiamando `GET /movie/{id}` per i candidati senza `status`, scartando film marcati `Released` su TMDB.
-3. **13 Categorie di genere (`MovieBackend.getMoviesByCategory`)** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js#L79-L86), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js#L55-L77)):
-   - Endpoint: `GET /discover/movie` con `page`, `sort_by=popularity.desc`, `primary_release_date.lte=<oggi>` (esclude titoli non ancora usciti), `with_genres=<genreId>` (e `vote_count.gte=500` per `sagas`).
+2. **Prossime uscite (`MovieBackend.getUpcomingMovies`)** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js)):
+   - Endpoint lista: `GET /discover/movie` nella lingua attiva con `sort_by=popularity.desc`, `primary_release_date.gte=<oggi>`.
+   - Post-processing: filtra direttamente la risposta con `isMediaUpcoming(item, today)` senza chiamate N+1 aggiuntive su `/movie/{id}`, e mappa in `new Movie(item)`.
+3. **13 Categorie di genere (`MovieBackend.getMoviesByCategory`)** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js)):
+   - Endpoint: `GET /discover/movie` nella lingua attiva con `page`, `sort_by=popularity.desc`, `primary_release_date.lte=<oggi>` (esclude titoli non ancora usciti), `with_genres=<genreId>` (e `vote_count.gte=500` per `sagas`).
 
 ---
 
@@ -172,7 +173,7 @@ flowchart TD
 | `useScrollToTop('movies', isPageReady)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `history.scrollRestoration = 'manual'` (con cleanup simmetrico allo smontaggio) e riporta lo scroll a `(0, 0)` non appena `isPageReady` diventa `true`. |
 | `useEffect` (fetch iniziale) | Deps: `[loadFilmsFeed, normalizedLang]` | Avvia il caricamento asincrono del feed film (`initialPages: 1`) al mount e al cambio lingua. Le azioni provengono da campi bound del ViewModel, quindi sono referenzialmente stabili. |
 | `useMemo` (`carouselSections`) | Deps: `[upcomingMovies, categoryMovies, t]` | Costruisce la lista ordinata delle 14 sezioni tramite [getMovieCarouselSections](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js#L4-L92) passando solo `{ upcomingMovies, categoryMovies }`: evita ricalcoli inutili quando cambiano altri campi di `movieViewModel` (es. `trendingMovies`, `categoryPagination`, `loading`). |
-| `useMemo` (`loadMoreByCategory`) | Deps: `[loadMoviesFromCategory, loadUpcomingMovies]` | Costruisce **una sola volta** la mappa `{ [key]: () => void }` sulle chiavi statiche `MOVIE_CATEGORY_KEYS`. È `useMemo` (non `useCallback`) perché produce un oggetto di 14 callback, impossibile da generare con `useCallback` dentro `.map()` per le Rules of Hooks. |
+| `useMemo` (`loadMoreByCategory`) | Deps: `[loadMoviesFromCategory, loadUpcomingMovies, normalizedLang]` | Costruisce la mappa `{ [key]: () => void }` sulle chiavi statiche `MOVIE_CATEGORY_KEYS` inoltrando esplicitamente `language: normalizedLang`. È `useMemo` (non `useCallback`) perché produce un oggetto di 14 callback, impossibile da generare con `useCallback` dentro `.map()` per le Rules of Hooks. |
 | `useMemo` (`retryByCategory`) | Deps: `[loadMoviesFromCategory, loadUpcomingMovies, normalizedLang]` | Costruisce una mappa stabile `{ [key]: () => void }` per il retry (`initialPages: 1`) di ciascuna delle 14 categorie, coerente con `loadMoreByCategory`, aggiornandosi solo al cambio lingua. |
 | `useCallback` (`handleRetryTrending`) | Deps: `[loadTrendingMovies, normalizedLang]` | Callback stabile passata come `onRetry` a `TrendingMediaCardSlider`. |
 

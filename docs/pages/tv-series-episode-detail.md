@@ -19,18 +19,18 @@ flowchart LR
     SRepo <--> IDB[("IndexedDBService\nSTORES.EPISODES")]
     SRepo --> SBack["SeriesBackend\n(extends BaseBackend)"]
     SBack --> Class["cameoClassification.js\n(extractCameosFromGuestStars)"]
-    SBack --> API["ApiService + ApiServiceHelpers\n(fetchLanguagesEpisode IT+EN)"]
+    SBack --> API["ApiService + ApiServiceHelpers\n(1 GET nella lingua attiva + append)"]
     API --> TMDB[("TMDB API v3\n/tv/{id}/season/{n}/episode/{e}")]
 ```
 
 Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeriesEpisodeDetail.jsx` esegue un **unico flusso di rete** (`SeriesViewModel.loadEpisodeDetails`):
 
-1. **Dettagli completi dell'episodio (`selectedEpisode`)**: invoca `loadEpisodeDetails({ seriesId: id, seasonNumber, episodeNumber, appendCredits: true, language: normalizedLang })`. Se la route è valida, `SeriesBackend.getEpisodeDetails` scarica in parallelo `it-IT` ed `en-US` di `/tv/{id}/season/{n}/episode/{e}?append_to_response=credits,videos` (2 GET totali) e costruisce un modello bilingue [Episode](file:///C:/GitHub_Repositories/Cameos/src/models/Episode.js).
+1. **Dettagli completi dell'episodio (`selectedEpisode`)**: invoca `loadEpisodeDetails({ seriesId: id, seasonNumber, episodeNumber, appendCredits: true, language: normalizedLang })`. Se la route è valida, `SeriesBackend.getEpisodeDetails` esegue **1 GET** verso `/tv/{id}/season/{n}/episode/{e}?append_to_response=credits,videos&include_video_language=<lang>,en,null` nella lingua attiva (`normalizedLang`) e costruisce un modello [Episode](file:///C:/GitHub_Repositories/Cameos/src/models/Episode.js).
 2. **Cast, Crew, Camei e Trailer nello stesso payload**: il modello `Episode` espone in memoria senza ulteriori richieste HTTP:
    - `episode.cameos`: guest star evidenziate come cameo (`isCameoHighlight`), classificate da `extractCameosFromGuestStars` nel Backend;
    - `episode.cast`: cast regolare + guest star non cameo, deduplicati per `id`;
    - `episode.getDirectors()` / `episode.getWriters()`: regia e sceneggiatura estratte da `episode.crew` tramite `selectCrewByRole`;
-   - `episode.trailers` / `episode.getTrailer(langKey)`: eventuali trailer o teaser YouTube/Vimeo bilingue.
+   - `episode.trailers` / `episode.getTrailer(langKey)`: eventuali trailer o teaser YouTube/Vimeo nella lingua richiesta (con fallback inglese lato TMDB tramite `include_video_language`).
 
 ---
 
@@ -59,21 +59,21 @@ Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeries
 | :--- | :--- | :--- | :--- | :--- |
 | `STORES.EPISODES` | `episode:<seriesId>:<seasonNumber>:<episodeNumber>:<lang>` (`:basic` se `appendCredits: false`) | `episode:<seriesId>:<seasonNumber>:<episodeNumber>:<lang>:summary` (scritta da `getSeasonDetails`) | `episodeKey` `[seriesId, seasonNumber, episodeNumber]` | 5 min + dedup in-flight |
 
-- **Coabitazione non distruttiva con i sommari di stagione**: `getSeasonDetails` ([SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L266-L280)) salva gli episodi della stagione con suffisso `:summary` (`isComplete: false`), lasciando intatti i record completi (`isComplete: true`) comprensivi di `crew`, `cast`, `cameos` e `trailers`.
-- **Network-First + Fallback offline cross-lingua (`_getEntityWithIndexFallback`)**: anche su retry (`force: true`), in assenza di rete legge da `STORES.EPISODES` via indice `episodeKey`, preferendo sempre un record `isComplete: true` (anche nell'altra lingua, essendo già bilingue) rispetto a un record `:summary` e re-idratando `new Episode(record.data)` (`Cameo`, `Trailer`, `crew`). Se la cache è vuota lancia un errore gestito dalla UI tramite `DetailNotFound` con pulsante `Riprova`.
+- **Coabitazione non distruttiva con i sommari di stagione**: `getSeasonDetails` ([SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js)) salva gli episodi della stagione con suffisso `:summary` (`isComplete: false`) per ciascuna lingua, lasciando intatti i record completi (`isComplete: true`) comprensivi di `crew`, `cast`, `cameos` e `trailers`.
+- **Network-First + Fallback offline isolato per lingua (`_getLocalEntity`)**: anche su retry (`force: true`), in assenza di rete legge da `STORES.EPISODES` filtrando strettamente `record.language === lang` (preferendo `isComplete: true` rispetto a `:summary` nella stessa lingua) e re-idratando `new Episode(record.data)` (`Cameo`, `Trailer`, `crew`). Non esiste alcun fallback cross-lingua: se offline manca la copia nella lingua attiva lancia un errore gestito dalla UI tramite `DetailNotFound` con pulsante `Riprova`. Per il flusso completo vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
 
 ---
 
 ### 1.4 Layer Backend, Classificazione Camei & Sorgente Remota
 
-- **`SeriesBackend.getEpisodeDetails`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js#L235-L250)):
-  - Chiama [ApiService.getEpisodeDetails](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js#L340-L346) con `append_to_response: appendCredits ? 'credits,videos' : ''`.
-  - [ApiServiceHelpers.fetchLanguagesEpisode](file:///C:/GitHub_Repositories/Cameos/src/service/ApiServiceHelpers.js#L137-L142) esegue in parallelo `GET /tv/{id}/season/{n}/episode/{e}` in `it-IT` ed `en-US`, fonde testi (`names`, `overviews`) e immagine `stillUrl` bilingue, e allega `videosByLanguage`.
+- **`SeriesBackend.getEpisodeDetails`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)):
+  - Chiama [ApiService.getEpisodeDetails](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js) → `_fetchDetail` eseguendo **1 GET** `GET /tv/{id}/season/{n}/episode/{e}` nella lingua attiva con `append_to_response=credits,videos` (quando `appendCredits !== false`) e `include_video_language=<langKey>,en,null`.
+  - `enrichWithImageUrls` risolve `stillUrl` per la lingua attiva e rimuove i campi `*_path` grezzi. Per i dettagli completi di `ApiService` vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
 - **Classificazione camei episodio (`extractCameosFromGuestStars`)** ([cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/cameoClassification.js)):
   - Deduplica `guest_stars` tramite `dedupeCast`, li analizza con `analyzeCameoRole` (ruoli `Self`, `Cameo`, `Uncredited`, `Voice`) e applica la soglia unificata `minPopularity = DEFAULT_CAMEO_MIN_POPULARITY` (`2`).
   - Costruisce istanze `Cameo` ordinate per popolarità decrescente, assegnando `cameoBadge` (`Cameo (Se stesso)`, `Cameo`, `Special Guest Star`), e filtra `star.isCameoHighlight`.
 - **Modello dominio `Episode`** ([Episode.js](file:///C:/GitHub_Repositories/Cameos/src/models/Episode.js)):
-  - Normalizza testi bilingue (`getName`, `getOverview`), fotogramma ridimensionabile (`getStillUrl(langKey, 'w1280')`), durata localizzata (`getRuntime(langKey)`), cast deduplicato ed epurato dai camei tramite `excludeCameosFromCast(dedupeCast(...), this.cameos)` ([formatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters.js)), `getDirectors()` / `getWriters()` ([Episode.js](file:///C:/GitHub_Repositories/Cameos/src/models/Episode.js#L120-L127)) via `selectCrewByRole`, e `getTrailer(langKey)`.
+  - Normalizza testi (`getName`, `getOverview`), fotogramma ridimensionabile (`getStillUrl(langKey, 'w1280')`), durata localizzata (`getRuntime(langKey)`), cast deduplicato ed epurato dai camei tramite `excludeCameosFromCast(dedupeCast(...), this.cameos)` ([formatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters.js)), `getDirectors()` / `getWriters()` ([Episode.js](file:///C:/GitHub_Repositories/Cameos/src/models/Episode.js)) via `selectCrewByRole`, e `getTrailer(langKey)`.
 
 ---
 
@@ -84,8 +84,8 @@ Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeries
 | `seriesId` (`id`) | `useParams()` → `loadEpisodeDetails` | `:id` dalla route | Identifica la serie padre su TMDB, partiziona `STORES.EPISODES` e definisce il fallback di `useGoBack(APP_ROUTES.seriesOf(id))`. |
 | `seasonNumber` | `useParams()` → `loadEpisodeDetails` | `:seasonNumber` (accetta `0`) | Identifica la stagione (inclusi gli Specials `0`); validato come intero non negativo prima di qualunque fetch. |
 | `episodeNumber` | `useParams()` → `loadEpisodeDetails` | `:episodeNumber` (accetta `0`) | Identifica l'episodio nella stagione; validato come intero non negativo insieme a `seriesId` e `seasonNumber`. |
-| `appendCredits` | `loadEpisodeDetails` | `true` | Scarica `credits,videos` nella stessa coppia di GET bilingue e marca il record IndexedDB come `isComplete: true`. |
-| `language` / `normalizedLang` | `useSeriesViewModel`, `loadEpisodeDetails` | `'it-IT'` o `'en-US'` | Chiave primaria di cache; il cambio lingua sullo stesso episodio **non** rilancia il fetch grazie a `useEffectEvent` e ai campi bilingue in memoria. |
+| `appendCredits` | `loadEpisodeDetails` | `true` | Scarica `credits,videos` nella stessa **1 GET** nella lingua attiva e marca il record IndexedDB come `isComplete: true`. |
+| `language` / `normalizedLang` | `useSeriesViewModel`, `loadEpisodeDetails` | `'it-IT'` o `'en-US'` | Chiave primaria di cache per lingua e lingua del fetch TMDB; al cambio lingua `useEffect` richiama `loadEpisodeDetails` (TTL hit locale immediato se la copia è fresca, altrimenti 1 GET nella nuova lingua). |
 | `force` | `handleRetryEpisode` | `true` (solo su Retry) | Su errore di rete forza il bypass del TTL di 5 minuti se online, preservando il fallback IndexedDB se offline. |
 | `size` | `episode.getStillUrl(langKey, getDetailBackdropSize(isMobile))` | `'w780'` (mobile) / `'w1280'` (desktop) | Richiede direttamente al modello la variante del fotogramma still adeguata al viewport per `DetailBackdrop`, riutilizzata identica da `MediaTrailerCard`. |
 | `langKey` | Getter di `Episode` e componenti figli | `'it'` o `'en'` | Traduzione live e coerente di titolo, trama, durata, badge `"Stagione X • Episodio Y"`, voti e trailer. |
@@ -121,7 +121,7 @@ flowchart TD
 
 #### Stati di visualizzazione
 - **Loading iniziale**: mostra [LoadingScreen](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx) finché `episode` non corrisponde alla tripla di route, `!loading` è vero e `useMovieImagesReady(episodeId, backdropSrc)` ha decodificato lo still del backdrop (`1200 ms` timeout).
-- **Rivelazione sticky al cambio lingua (`revealedEpisodeKey`)**: una volta rivelata la pagina per `routeKey`, cambiare lingua `IT <-> EN` mantiene montata la pagina senza mostrare `<LoadingScreen />` né rilanciare `loadEpisodeDetails`, traducendo live titolo, trama, badge stagione/episodio, scheda tecnica, durata e trailer.
+- **Rivelazione sticky al cambio lingua (`revealedEpisodeKey`)**: una volta rivelata la pagina per `routeKey`, cambiare lingua `IT <-> EN` mantiene montata la pagina senza mostrare `<LoadingScreen />` mentre `loadEpisodeDetails` risolve la copia nella nuova lingua tramite `SeriesRepository` (TTL hit locale o 1 GET remoto), aggiornando titolo, trama, badge stagione/episodio, scheda tecnica, durata e trailer.
 - **Errore di rete vs Episodio non trovato**: con `!loading && !episode`, se `episodeError` è valorizzato renderizza [DetailNotFound](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx#L39-L86) con `role="alert"`, titolo `t('common.error')` e pulsante `Riprova` (`handleRetryEpisode` con `force: true`); altrimenti mostra `t('detail.episodeNotFound')` con solo il pulsante indietro.
 - **Route malformate non numeriche**: grazie a `isValidEpisodeRoute`, URL come `/series/888/season/abc/episode/1` hanno immediatamente `loading === false`, `episode === null` ed `episodeError === null`, approdando subito allo stato `Episodio non trovato` con 0 chiamate di rete.
 
@@ -136,8 +136,7 @@ flowchart TD
 | `useDevice()` | `{ isMobile }` | Adatta il margine inferiore del wrapper di `MediaOverview` (`mb-1` mobile vs `mb-3` desktop). |
 | `useSeriesViewModel({ language })` | Destrutturati `requestedEpisode`, `isEpisodeLoading`, `loadEpisodeDetails`, `getEpisodeForRoute` | Sottoscrive `sharedSeriesVM` in modo tearing-safe destrutturando solo slice e azioni usati dalla pagina. |
 | `useState` | `revealedEpisodeKey` (`string \| null`) | Traccia se la route corrente è già stata rivelata, impedendo ritorni a `<LoadingScreen />` durante il cambio lingua live. |
-| `useEffectEvent` (`fetchEpisodeData`) | Chiama `loadEpisodeDetails` leggendo `normalizedLang` corrente | Evita di includere `normalizedLang` nelle dipendenze di `useEffect`, azzerando i re-fetch inutili al cambio lingua. |
-| `useEffect` | Deps: `[id, seasonNumber, episodeNumber]` | Avvia il caricamento dell'episodio solo al mount o al cambio effettivo di uno dei tre parametri di route. |
+| `useEffect` | Deps: `[id, seasonNumber, episodeNumber, normalizedLang, loadEpisodeDetails]` | Avvia il caricamento dell'episodio al mount, al cambio di uno dei tre parametri di route e al cambio lingua (delegando a `SeriesRepository` il lookup TTL per lingua). |
 | `useCallback` (`handleRetryEpisode`) | Deps: `[id, seasonNumber, episodeNumber, normalizedLang, loadEpisodeDetails]` | Callback stabile passata a `DetailNotFound.onRetry` per forzare un nuovo tentativo con `force: true`. |
 | `useMovieImagesReady(episodeId, backdropSrc)` | [imageUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/imageUtils.js) | Precarica e decodifica lo still backdrop (`w780`/`w1280`) prima della rivelazione iniziale (timeout 1200 ms). |
 | `useScrollToTop(routeKey, isPageReady)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `scrollRestoration = 'manual'` e riporta lo scroll a `(0, 0)` a pagina pronta. |

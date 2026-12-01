@@ -1,7 +1,7 @@
 import { useGoBack, useScrollToTop } from '../utils/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import PropTypes from 'prop-types';
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import CastCarousel from '../components/media/CastCarousel.jsx';
 import CameoCarousel from '../components/cameo/CameoCarousel.jsx';
@@ -65,15 +65,11 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
   const [selectedSeasonNumber, setSelectedSeasonNumber] = useState(() => parseSeasonParam(seasonParam));
   const [revealedSeriesId, setRevealedSeriesId] = useState(/** @type {string|null} */ (null));
 
-  const fetchSeriesData = useEffectEvent((targetId) => {
-    void loadSeriesDetails({ seriesId: targetId, appendAggregateCredits: true, language: normalizedLang });
-  });
-
   useEffect(() => {
     if (id) {
-      fetchSeriesData(id);
+      void loadSeriesDetails({ seriesId: id, appendAggregateCredits: true, language: normalizedLang });
     }
-  }, [id]);
+  }, [id, normalizedLang, loadSeriesDetails]);
 
   const series = selectedSeries && String(selectedSeries.id) === String(id) ? selectedSeries : null;
 
@@ -82,20 +78,16 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
   // Delay season > 1 fetch until series metadata confirms the requested season is within totalSeasons.
   const canFetchSeason = Boolean(id && (series || activeSeasonNumber === 1));
 
-  const fetchSeasonData = useEffectEvent((targetId, targetSeasonNumber) => {
-    void loadSeasonDetails({
-      seriesId: targetId,
-      seasonNumber: targetSeasonNumber,
-      appendAggregateCredits: true,
-      language: normalizedLang
-    });
-  });
-
   useEffect(() => {
     if (canFetchSeason && id) {
-      fetchSeasonData(id, activeSeasonNumber);
+      void loadSeasonDetails({
+        seriesId: id,
+        seasonNumber: activeSeasonNumber,
+        appendAggregateCredits: true,
+        language: normalizedLang
+      });
     }
-  }, [canFetchSeason, id, activeSeasonNumber]);
+  }, [canFetchSeason, id, activeSeasonNumber, normalizedLang, loadSeasonDetails]);
 
   const handleRetrySeries = useCallback(() => {
     if (!id) return;
@@ -228,23 +220,19 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
               )}
 
               {/* BARRA PULSANTI PREFERENZE */}
-              <MediaPreferencesBar
-                target={series}
-                variant={isMobile ? 'icons-plain' : 'default'}
-                actionRight={
-                  isMobile && (
-                    <button
-                      type="button"
-                      onClick={() => setIsProvidersModalOpen(true)}
-                      className="media-pref-platforms-btn"
-                      aria-label={t('detail.platforms')}
-                    >
-                      <i className="bi bi-tv text-success" aria-hidden="true" />
-                      <span>{t('detail.platforms')}</span>
-                    </button>
-                  )
-                }
-              />
+              <MediaPreferencesBar target={series} variant={isMobile ? 'icons-plain' : 'default'}>
+                {isMobile && (
+                  <button
+                    type="button"
+                    onClick={() => setIsProvidersModalOpen(true)}
+                    className="media-pref-platforms-btn"
+                    aria-label={t('detail.platforms')}
+                  >
+                    <i className="bi bi-tv text-success" aria-hidden="true" />
+                    <span>{t('detail.platforms')}</span>
+                  </button>
+                )}
+              </MediaPreferencesBar>
             </div>
             <div className="col-12 col-lg-4">
               <MediaDetail media={series} type="tv" />

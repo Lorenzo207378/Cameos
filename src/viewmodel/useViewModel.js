@@ -1,4 +1,4 @@
-import { useState, useEffect, useEffectEvent, useSyncExternalStore, useMemo, useCallback } from 'react';
+import { useState, useEffect, useSyncExternalStore, useMemo, useCallback } from 'react';
 import { subscribeNetworkStatus } from '../utils/networkStatus.js';
 import { normalizeSearchRequest } from '../utils/media/search.js';
 import { SeriesViewModel } from './series/SeriesViewModel.js';
@@ -122,17 +122,19 @@ export function useSearchViewModel({ query = '', filter = 'all', language = 'it-
     { language }
   );
   const { search, viewModel } = bound;
-  const runSearch = useEffectEvent((nextQuery, nextFilter) => {
+  const normalizedLanguage = viewModel.normalizeLanguage(language);
+
+  useEffect(() => {
     const current = viewModel.state;
-    const isSameRequest = current.query === nextQuery && current.filter === nextFilter;
-    if (isSameRequest && (!nextQuery || current.hasSearched || current.loading)) {
+    const isSameRequest = current.query === normalizedQuery
+      && current.filter === normalizedFilter
+      && current.searchedLanguage === normalizedLanguage;
+    if (isSameRequest && (!normalizedQuery || current.hasSearched || current.loading)) {
       return;
     }
-    void search(nextQuery, nextFilter, language);
-  });
-  useEffect(() => {
-    runSearch(normalizedQuery, normalizedFilter);
-  }, [normalizedQuery, normalizedFilter]);
+    void search(normalizedQuery, normalizedFilter, normalizedLanguage);
+  }, [normalizedQuery, normalizedFilter, normalizedLanguage, search, viewModel]);
+
   return bound;
 }
 
@@ -174,8 +176,8 @@ export function useUserViewModel({
 /**
  * Shared profile loader hook for own and visitor profile routes.
  * Reuses `sharedUserVM` for own profile routes (preserving hydrated lists between `Profile` and
- * `ProfileMediaCategory`), isolates visitor profiles on a fresh `UserViewModel`, and performs
- * zero-refetch live language switching via React 19 `useEffectEvent`.
+ * `ProfileMediaCategory`), isolates visitor profiles on a fresh `UserViewModel`, and re-hydrates
+ * media lists via Repository cache/network when the active language changes.
  *
  * @param {Object} options
  * @param {string} [options.routeUid]
@@ -202,6 +204,7 @@ export function useProfileLoader({
   const {
     currentUser,
     loadedUid,
+    loadedLanguage,
     watchlist,
     favorites,
     watched,
@@ -217,14 +220,11 @@ export function useProfileLoader({
     loadProfile
   } = userVm;
 
-  const runInitialLoad = useEffectEvent((uidToLoad, visitorMode) => {
-    void loadProfile(uidToLoad, { isVisitor: visitorMode, language: normalizedLang });
-  });
-
   useEffect(() => {
-    if (!enabled || !user?.uid || !targetUid || loadedUid === targetUid) return;
-    runInitialLoad(targetUid, isVisitor);
-  }, [enabled, user?.uid, targetUid, isVisitor, loadedUid]);
+    if (!enabled || !user?.uid || !targetUid) return;
+    if (loadedUid === targetUid && loadedLanguage === normalizedLang) return;
+    void loadProfile(targetUid, { isVisitor, language: normalizedLang });
+  }, [enabled, user?.uid, targetUid, isVisitor, loadedUid, loadedLanguage, normalizedLang, loadProfile]);
 
   const retry = useCallback(() => {
     if (!enabled || !user?.uid || !targetUid) return;

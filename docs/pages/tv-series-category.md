@@ -17,14 +17,14 @@ flowchart LR
     MCVM --> SRepo["SeriesRepository\n(STORES.QUERIES + STORES.SERIES)"]
     SRepo <--> IDB[("IndexedDBService\nTTL 5m")]
     SRepo --> SBack["SeriesBackend\n(extends BaseBackend)"]
-    SBack --> API["ApiService + ApiServiceHelpers\n(fetchLanguagesList IT+EN)"]
+    SBack --> API["ApiService + ApiServiceHelpers\n(1 GET nella lingua attiva)"]
     API --> TMDB[("TMDB API v3\n/discover/tv + /tv/{id} upcoming")]
 ```
 
 La pagina gestisce **un solo flusso paginato per categoria**, con quattro scenari operativi:
 
-1. **Ingresso dal catalogo ([TVSeries.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/TVSeries.jsx))**: `sharedSeriesVM.categorySeries[categoryKey]` e `categoryPagination[categoryKey]` contengono già le 2 pagine pre-caricate dal feed; la griglia si apre istantaneamente senza `<LoadingScreen />` né chiamate di rete aggiuntive.
-2. **Ingresso diretto via URL su categoria valida**: `useEffect` invoca `loadSeriesFromCategory(categoryKey, { page: 1, language: normalizedLang })` via `useEffectEvent` per caricare pagina `1` (con `20` serie sui generi standard o l'unione di nuove serie e serie di ritorno con stagione futura per `upcoming`).
+1. **Ingresso dal catalogo ([TVSeries.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/TVSeries.jsx))**: `sharedSeriesVM.categorySeries[categoryKey]` e `categoryPagination[categoryKey]` contengono già la pagina pre-caricata dal feed nella lingua attiva; la griglia si apre istantaneamente senza `<LoadingScreen />` né chiamate di rete aggiuntive.
+2. **Ingresso diretto via URL su categoria valida (o cambio lingua)**: `useEffect` invoca `loadSeriesFromCategory(categoryKey, { page: 1, initialPages: pagesToLoad, language: normalizedLang })` quando la categoria non è ancora caricata (`pagesToLoad = 1`) oppure quando cambia `normalizedLang` rispetto a `pagination.language` (`pagesToLoad = Math.max(1, pagination.page || 1)`, preservando il numero di pagine già caricate tramite cache TTL o fetch nella nuova lingua).
 3. **URL con categoria non valida (`!Object.hasOwn(SERIES_CATEGORY_CONFIG, categoryKey)`)**: bloccato sia nella View sia in `SeriesViewModel.loadSeriesFromCategory` (incluse chiavi solo-film come `action` o proprietà del prototipo come `constructor`/`__proto__`) con **0 chiamate al Repository** e **0 scritture in cache/stato**; la pagina renderizza subito `DetailNotFound`.
 4. **Paginazione incrementale ("Carica altri")**: `handleLoadMore` chiama `loadSeriesFromCategory(categoryKey, { append: true, language: normalizedLang })` richiedendo `currentPage + 1` e accodando i risultati deduplicati per `id`.
 
@@ -53,18 +53,19 @@ Entrambi i flussi (`getSeriesByCategory` [L135-L149](file:///C:/GitHub_Repositor
 | `getSeriesByCategory(key, params)` | `STORES.QUERIES` | `category_series_<key>:categoryKey=<key>&language=<lang>&page=<p>` | Inserisce le singole `Series` in `STORES.SERIES` (`isComplete: false`) **solo se assenti** (`shouldReplace: (existing) => !existing`) |
 | `getUpcomingSeries(params)` | `STORES.QUERIES` | `upcoming_series:language=<lang>&page=<p>` | Salva le `Series` in `STORES.SERIES` (non distruttivo) e ri-applica il filtro `isMediaUpcoming(series, today)` anche sui record letti da cache, scartando eventuali stagioni di ritorno già scadute |
 
-- **Deduplicazione in-flight e TTL 5 minuti**: richieste concorrenti sulla stessa chiave (es. React StrictMode) condividono la stessa `Promise` in `_catalogRequests`; con `force: false`, record entro `300_000 ms` sono serviti subito da IndexedDB re-idratati in `new Series(...)`.
-- **Network-First + Fallback offline**: quando `handleRetry` passa `force: true`, se online bypassa il TTL e aggiorna la cache; se offline (anche con `force: true`), legge comunque la cache locale se disponibile, oppure lancia un errore controllato mostrato dalla UI con pulsante `Riprova`.
+- **Deduplicazione in-flight e TTL 5 minuti per lingua**: richieste concorrenti sulla stessa chiave (es. React StrictMode) condividono la stessa `Promise` in `_catalogRequests`; con `force: false`, record della lingua attiva entro `300_000 ms` sono serviti subito da IndexedDB re-idratati in `new Series(...)`. Ogni lingua ha chiavi e TTL indipendenti.
+- **Network-First + Fallback offline isolato per lingua**: quando `handleRetry` passa `force: true`, se online bypassa il TTL e aggiorna la cache; se offline (anche con `force: true`), legge la cache locale della sola lingua attiva senza fallback cross-lingua, oppure lancia un errore controllato mostrato dalla UI con pulsante `Riprova`. Per i dettagli su smistamento locale/remoto e TTL vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
 
 ---
 
 ### 1.4 Layer Backend & Sorgente Remota (`SeriesBackend`, `BaseBackend`, `ApiService`)
 
-- **`SeriesBackend.getSeriesByCategory`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js#L127-L134)) → **`BaseBackend._getMediaByCategory`** ([BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js#L55-L77)) → **`ApiService.discoverTv`** ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js#L172-L174)):
-  - Chiama `GET /discover/tv` in parallelo per `it-IT` ed `en-US` tramite `fetchLanguagesList` (tollerante a fallimenti parziali di una lingua con `Promise.allSettled`), filtrando `first_air_date.lte: today`, `sort_by: 'popularity.desc'` e `with_genres: config.genreId`.
-  - Restituisce modelli [Series](file:///C:/GitHub_Repositories/Cameos/src/models/Series.js) già bilingue (`names`, `overviews`, `posterUrl`, `backdropUrl`).
-- **`SeriesBackend.getUpcomingSeries`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js#L75-L116)) → **`ApiService.getUpcomingSeries`** ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js#L190-L197)) + **`ApiService.discoverTv`**:
-  - Unisce in parallelo le serie inedite (`first_air_date.gte: today`) e le serie di ritorno (`air_date.gte: today` & `first_air_date.lte: today`), arricchisce i candidati con `_enrichWithConcurrency(..., 4)` su `/tv/{id}` per individuare `status` e `upcomingSeason` (`findUpcomingSeason`) e rifiltra con `isMediaUpcoming(item, today)`.
+- **`SeriesBackend.getSeriesByCategory`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)) → **`BaseBackend._getMediaByCategory`** ([BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js)) → **`ApiService.discoverTv`** ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js)):
+  - Esegue **1 GET** `GET /discover/tv` nella sola lingua attiva (`language=<normalizedLang>`), filtrando `first_air_date.lte: today`, `sort_by: 'popularity.desc'` e `with_genres: config.genreId`.
+  - Restituisce modelli [Series](file:///C:/GitHub_Repositories/Cameos/src/models/Series.js) nella lingua richiesta (con `posterUrl` e `backdropUrl` già risolti da `enrichWithImageUrls`).
+- **`SeriesBackend.getUpcomingSeries`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)) → **`ApiService.getUpcomingSeries`** ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js)) + **`ApiService.discoverTv`**:
+  - Unisce in parallelo le serie inedite (`first_air_date.gte: today`) e le serie di ritorno (`air_date.gte: today` & `first_air_date.lte: today`) nella lingua attiva, arricchisce i candidati con `Promise.all` su `GET /tv/{id}` (regolato dalla coda FIFO max 10 di `ApiService`) per individuare `status` e `upcomingSeason` (`findUpcomingSeason`) e rifiltra con `isMediaUpcoming(item, today)`.
+- Per costruzione chiamate TMDB e gestione immagini vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
 
 ---
 
@@ -73,9 +74,9 @@ Entrambi i flussi (`getSeriesByCategory` [L135-L149](file:///C:/GitHub_Repositor
 | Parametro | Layer / Chiamata | Valore in `TVSeriesCategory.jsx` | Motivazione tecnica |
 | :--- | :--- | :--- | :--- |
 | `category` (`categoryKey`) | `useParams()` → `loadSeriesFromCategory` | `:category` (default `'upcoming'`) | Seleziona la configurazione TMDB da `SERIES_CATEGORY_CONFIG`, i metadati da `getCategoryDisplayInfo` e lo slice in `categorySeries`/`categoryPagination`; validato con `Object.hasOwn`. |
-| `page` | `fetchInitialCategory`, `handleRetry` | `1` | Su ingresso diretto o retry carica la prima pagina da `20` serie, lasciando all'utente il controllo esplicito di paginazione via `"Carica altri"`. |
+| `page` / `initialPages` | `useEffect`, `handleRetry` | `1` (o `Math.max(1, pagination.page)` su cambio lingua) | Su ingresso diretto o retry carica pagina `1` (`20` serie); al cambio lingua mantiene lo stesso numero di pagine già aperte caricandole nella nuova lingua. |
 | `append` | `handleLoadMore` | `true` | Attiva il ramo incrementale di `loadPagination`, calcolando `currentPage + 1` e mantenendo intatte tutte le card già visualizzate. |
-| `language` / `normalizedLang` | Hook → VM → Repo | `'it-IT'` o `'en-US'` | Chiave di cache della query; il cambio lingua **non** rilancia il fetch (gestito via `useEffectEvent`) perché i `Series` in memoria sono già bilingue e si traducono live preservando le pagine `2..N`. |
+| `language` / `normalizedLang` | Hook → VM → Repo → API | `'it-IT'` o `'en-US'` | Chiave di cache della query e lingua del singolo fetch TMDB; al cambio lingua il Repository serve subito la copia cache se entro il TTL di 5 minuti, altrimenti ricarica nella nuova lingua preservando le pagine `1..N`. |
 | `force` | `handleRetry` | `true` (solo su Retry) | Forza il bypass del TTL di 5 minuti se online su tentativo esplicito dell'utente, mantenendo il fallback IndexedDB se offline. |
 | `first_air_date.lte` / `.gte` + `air_date.gte` | `BaseBackend` / `SeriesBackend` | Data odierna ISO `YYYY-MM-DD` | Separa le serie già uscite (categorie di genere) dalle nuove uscite e dalle serie di ritorno con stagione imminente (`upcoming`). |
 | `upcoming` | `MediaCategoryLayout` → `MediaCard` | `categoryKey === 'upcoming'` | Nasconde il badge voto e abilita i metadati della nuova stagione in arrivo sulle card `upcoming`. |
@@ -112,7 +113,7 @@ flowchart TD
   - Se fallisce il caricamento iniziale (`items.length === 0 && error`), mostra il blocco centrato con `role="alert"` e il pulsante `Riprova` che chiama `handleRetry` (`force: true`).
   - Se fallisce la paginazione incrementale (`items.length > 0 && error`), mantiene tutte le card caricate in griglia, mostra un avviso compatto `role="alert"` subito sopra il footer e commuta il pulsante `.load-more-btn` su `Riprova` (invocando `handleLoadMore`).
 - **Pagina 1 filtrata vuota con `hasMore: true`**: anche se `items.length === 0` senza errori (es. pagina 1 di `upcoming` con tutti i candidati scartati dal filtro temporale mentre esistono pagine successive), il pulsante `Carica altri` resta disponibile per avanzare a pagina 2.
-- **Cambio lingua `IT <-> EN`**: aggiorna live titolo categoria, sottotitolo, badge conteggio (`N Serie TV` ↔ `N TV Series`) e tutte le `MediaCard` senza re-fetch né perdita delle pagine `2..N`.
+- **Cambio lingua `IT <-> EN`**: aggiorna live titolo categoria, sottotitolo e badge conteggio (`N Serie TV` ↔ `N TV Series`), e ricarica le pagine `1..N` nella nuova lingua tramite `SeriesRepository` (TTL hit locale immediato se già visitate entro 5 minuti, oppure fetch remoto preservando il numero di pagine aperte).
 
 ---
 
@@ -121,12 +122,11 @@ flowchart TD
 | Hook | Codice / Dipendenze | Come funziona e perché viene usato |
 | :--- | :--- | :--- |
 | `useParams()` | `const { category } = useParams()` | Estrae lo slug `:category` dalla route e lo valida contro `SERIES_CATEGORY_CONFIG`. |
-| `useTranslation()` | `{ t, normalizedLang }` | Fornisce traduzioni per `getCategoryDisplayInfo`/`DetailNotFound` e tag esteso per `useSeriesViewModel` e fetch iniziali/retry. |
+| `useTranslation()` | `{ t, normalizedLang }` | Fornisce traduzioni per `getCategoryDisplayInfo`/`DetailNotFound` e tag esteso per `useSeriesViewModel` e fetch/retry. |
 | `useSeriesViewModel({ language })` | Destrutturati `{ categorySeries, categoryPagination, loadSeriesFromCategory }` | Sottoscrive `sharedSeriesVM` in modo tearing-safe, condividendo in memoria le pagine già caricate da `TVSeries.jsx`. |
 | `useMemo` (`categoryInfo`) | Deps: `[categoryKey, isValidCategory, t]` | Risolve `{ name, fullTitle, subtitle }` tramite `getCategoryDisplayInfo(categoryKey, t, 'series')` solo al cambio categoria o lingua (saltato se categoria invalida). |
 | `useScrollToTop(categoryKey, !initialLoading)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `scrollRestoration = 'manual'` e resetta lo scroll di `window` solo a caricamento iniziale completato. |
-| `useEffectEvent` (`fetchInitialCategory`) | Invoca `loadSeriesFromCategory(targetCategory, { page: 1, language: normalizedLang })` | Legge sempre `normalizedLang` corrente senza inserirlo nelle dipendenze di `useEffect`, azzerando i re-fetch distruttivi al cambio lingua. |
-| `useEffect` (fetch iniziale) | Deps: `[categoryKey, isValidCategory, series.length, pagination?.loading, pagination?.error, pagination?.page]` | Carica pagina `1` solo su categoria valida, vuota, mai richiesta e priva di errore pendente. |
+| `useEffect` (fetch iniziale / cambio lingua) | Deps: `[categoryKey, isValidCategory, normalizedLang, series.length, pagination?.loading, pagination?.error, pagination?.page, pagination?.language, loadSeriesFromCategory]` | Carica pagina `1` se la categoria valida è vuota e mai richiesta, oppure ricarica `initialPages: Math.max(1, pagination.page || 1)` quando `pagination.language !== normalizedLang`. |
 | `useGoBack(APP_ROUTES.series)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L55-L60) | Torna alla vista precedente nella history interna o ripiega su `/Cameos/series` su accesso diretto. |
 | `useCallback` (`handleLoadMore`, `handleRetry`) | Deps minime per azione | Mantengono stabile l'identità dei callback verso `MediaCategoryLayout`; `handleLoadMore` accoda la pagina successiva (`append: true`), `handleRetry` forza il ricaricamento (`force: true`). |
 

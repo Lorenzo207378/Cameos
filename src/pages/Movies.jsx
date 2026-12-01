@@ -59,11 +59,11 @@ export default function Movies() {
     const handlers = {};
     for (const key of MOVIE_CATEGORY_KEYS) {
       handlers[key] = key === 'upcoming'
-        ? () => { void loadUpcomingMovies({ append: true }); }
-        : () => { void loadMoviesFromCategory(key, { append: true }); };
+        ? () => { void loadUpcomingMovies({ append: true, language: normalizedLang }); }
+        : () => { void loadMoviesFromCategory(key, { append: true, language: normalizedLang }); };
     }
     return handlers;
-  }, [loadMoviesFromCategory, loadUpcomingMovies]);
+  }, [loadMoviesFromCategory, loadUpcomingMovies, normalizedLang]);
 
   const retryByCategory = useMemo(() => {
     /** @type {Record<string, () => void>} */

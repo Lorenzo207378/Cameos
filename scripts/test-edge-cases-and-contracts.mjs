@@ -113,18 +113,23 @@ async function main() {
   );
   console.log('✓ Cache miss offline gestito correttamente con eccezione controllata.');
 
-  // 1.2 Fallback su lingua secondaria tramite indice
-  divider('1.2 Situazione Limite: Fallback Cross-Language tramite Indice Secondario');
+  // 1.2 Isolamento linguistico offline (nessun fallback cross-language)
+  divider('1.2 Situazione Limite: Isolamento Linguistico Offline (copie separate per lingua)');
   BaseRepository.setGlobalOnlineOverride(true);
   const movieIT = await movieRepo.getMovieDetails({ movieId: 299534, language: 'it-IT' });
   assert.equal(movieIT.id, 299534);
 
-  // Passa offline e richiedi film in lingua mai scaricata (en-US)
+  // Passa offline: la copia it-IT e' disponibile, mentre en-US mai scaricata genera errore controllato
   BaseRepository.setGlobalOnlineOverride(false);
-  const crossLangMovie = await movieRepo.getMovieDetails({ movieId: 299534, language: 'en-US' });
-  assert.ok(crossLangMovie instanceof Movie, 'Deve recuperare il record presente tramite indice secondario id');
-  assert.equal(crossLangMovie.id, 299534);
-  console.log(`✓ Richiesta lingua "en-US" offline recuperata tramite indice ID della lingua "it-IT": "${crossLangMovie.title}"`);
+  const cachedItMovie = await movieRepo.getMovieDetails({ movieId: 299534, language: 'it-IT' });
+  assert.ok(cachedItMovie instanceof Movie, 'La copia it-IT in cache deve essere recuperabile offline');
+  assert.equal(cachedItMovie.id, 299534);
+  await assert.rejects(
+    () => movieRepo.getMovieDetails({ movieId: 299534, language: 'en-US' }),
+    /Connettività assente e nessun dato locale/,
+    'Richiedere offline una lingua mai scaricata non deve mescolare lingue diverse'
+  );
+  console.log(`✓ Isolamento linguistico offline verificato: "it-IT" servito da cache ("${cachedItMovie.title}"), "en-US" assente rigettato.`);
 
   // 1.3 Protezione da sovrascrittura di record completi con card sintetiche
   divider('1.3 Situazione Limite: Protezione Record Completi (isComplete: true) da Card di Liste');

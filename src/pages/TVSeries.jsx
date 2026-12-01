@@ -59,11 +59,11 @@ export default function TVSeries() {
     const handlers = {};
     for (const key of SERIES_CATEGORY_KEYS) {
       handlers[key] = key === 'upcoming'
-        ? () => { void loadUpcomingSeries({ append: true }); }
-        : () => { void loadSeriesFromCategory(key, { append: true }); };
+        ? () => { void loadUpcomingSeries({ append: true, language: normalizedLang }); }
+        : () => { void loadSeriesFromCategory(key, { append: true, language: normalizedLang }); };
     }
     return handlers;
-  }, [loadSeriesFromCategory, loadUpcomingSeries]);
+  }, [loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]);
 
   const retryByCategory = useMemo(() => {
     /** @type {Record<string, () => void>} */

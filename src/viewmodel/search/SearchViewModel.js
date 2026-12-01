@@ -21,7 +21,7 @@ import { translate } from '../../utils/language/translations.js';
 
 /**
  * @typedef {import('../BaseViewModel.js').BaseViewModelState & {
- * query: string, filter: string, sections: Array<SearchSection>,
+ * query: string, filter: string, searchedLanguage: string|null, sections: Array<SearchSection>,
  * hasSearched: boolean, hasResults: boolean, hasFailures: boolean
  * }} SearchViewModelState
  */
@@ -29,7 +29,7 @@ import { translate } from '../../utils/language/translations.js';
 /** Prepare independent search carousels, sharing people requests and existing repository policies. */
 export class SearchViewModel extends BaseViewModel {
   constructor({ movies = movieRepository, series = seriesRepository, people = personRepository } = {}, options = {}) {
-    super({ query: '', filter: 'all', sections: [], loading: false, hasSearched: false, hasResults: false, hasFailures: false }, options);
+    super({ query: '', filter: 'all', searchedLanguage: null, sections: [], loading: false, hasSearched: false, hasResults: false, hasFailures: false }, options);
     this.media = [
       { type: 'movie', repository: movies, search: (params) => movies.searchMovies(params), titleKey: 'nav.movies' },
       { type: 'tv', repository: series, search: (params) => series.searchSeries(params), titleKey: 'nav.tvSeries' }
@@ -182,7 +182,7 @@ export class SearchViewModel extends BaseViewModel {
     const { query, filter } = normalizeSearchRequest(rawQuery, rawFilter);
     this.setLanguage(requestedLanguage);
     const language = this.language;
-    this.setState({ query, filter, sections: [], hasSearched: false, hasResults: false, hasFailures: false });
+    this.setState({ query, filter, searchedLanguage: language, sections: [], hasSearched: false, hasResults: false, hasFailures: false });
     return this.runAsync('search', async () => {
       if (!query) return [];
       const requests = [];

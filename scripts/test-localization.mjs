@@ -1,196 +1,232 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { ApiService } from '../src/service/ApiService.js';
+import { enrichWithImageUrls } from '../src/service/ApiServiceHelpers.js';
+import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
 import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';
+import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
+import { CATALOG_CACHE_TTL_MS } from '../src/repository/catalogCache.js';
+import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { Movie, Series, Season, Episode } from '../src/models/utils/index.js';
-import { SUPPORTED_LANGUAGES } from '../src/utils/language/languages.js';
-import {
-  enrichWithImageUrls, fetchLanguagesList
-} from '../src/service/ApiServiceHelpers.js';
 
-function mockApi(responses, enrich = enrichWithImageUrls) {
-  const api = new ApiService({ defaultLanguage: 'en-US' });
+function mockApi(responses, defaultLanguage = 'it-IT') {
+  const api = new ApiService({ defaultLanguage, apiKey: '0'.repeat(32) });
   api.calls = [];
-  api.fetch = async (endpoint, params) => {
-    api.calls.push({ endpoint, params });
-    const response = responses[params.language];
+  api._performFetch = async (url) => {
+    const parsed = new URL(url);
+    const endpoint = parsed.pathname.replace(/^\/3/, '');
+    const language = parsed.searchParams.get('language');
+    api.calls.push({ endpoint, url: parsed, language });
+    const response = responses[language];
     if (response instanceof Error) throw response;
-    return enrich(api, structuredClone(response));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => structuredClone(response)
+    };
   };
   return api;
 }
 
-function assertOnlyLists(item) {
-  assert.equal(Object.hasOwn(item, 'title'), false);
-  assert.equal(Object.hasOwn(item, 'name'), false);
-  assert.ok(item.titles);
-  assert.ok(item.names);
-}
-
-test('lists use the requested order and metadata, merge by ID, and fall back for missing translations', async () => {
-  const api = mockApi({
-    'it-IT': { page: 1, total_results: 2, results: [{ id: 1, title: 'Uno', overview: 'Trama' }, { id: 2, title: 'Due' }] },
-    'en-US': { page: 2, total_results: 2, results: [{ id: 2, title: 'Two' }, { id: 1, title: 'One', overview: '' }] }
-  });
-  const data = await api.searchMovie({ query: 'test', page: 2 });
-  assert.equal(data.page, 2);
-  assert.deepEqual(data.results.map((item) => item.id), [2, 1]);
-  assert.deepEqual(data.results[1].titles, { it: 'Uno', en: 'One' });
-  assert.deepEqual(data.results[1].overview, { it: 'Trama', en: 'Trama' });
-  data.results.forEach(assertOnlyLists);
-  assert.deepEqual(api.calls.map(({ params }) => params.language), SUPPORTED_LANGUAGES);
-  assert.ok(api.calls.every(({ params }) => params.query === 'test' && params.page === 2));
-  assert.equal(new Movie(data.results[1]).getTitle('en'), 'One');
-
-  const italian = await fetchLanguagesList(api, '/search/movie', { language: 'IT-it' });
-  assert.deepEqual(italian.results.map((item) => item.id), [1, 2]);
-});
-
-test('details preserve the language of seasons and episodes when English is primary', async () => {
+test('lists, details and episodes perform a single remote GET in the normalized requested language', async () => {
   const api = mockApi({
     'it-IT': {
-      id: 1, name: 'Serie', tagline: 'Slogan IT',
-      episodes: [{ episode_number: 1, name: 'Primo', overview: 'Trama', still_path: '/it.jpg' }, { episode_number: 2, name: 'Secondo' }],
-      seasons: [{ season_number: 1, name: 'Stagione uno' }]
+      id: 1,
+      page: 2,
+      total_pages: 3,
+      total_results: 2,
+      title: 'Titolo IT',
+      name: 'Serie IT',
+      overview: 'Trama IT',
+      tagline: 'Slogan IT',
+      poster_path: '/poster-it.jpg',
+      results: [{ id: 10, title: 'Uno IT', overview: 'Trama Uno', poster_path: '/uno.jpg' }],
+      seasons: [{ season_number: 1, name: 'Stagione 1' }],
+      episodes: [{ episode_number: 1, name: 'Episodio 1', still_path: '/ep-it.jpg' }]
     },
     'en-US': {
-      id: 1, name: 'Series', tagline: 'EN tagline',
-      episodes: [{ episode_number: 2, name: 'Second' }, { episode_number: 1, name: 'First', overview: 'Plot', still_path: '/en.jpg' }],
-      seasons: [{ season_number: 1, name: 'Season one' }]
+      id: 1,
+      page: 2,
+      total_pages: 3,
+      total_results: 2,
+      title: 'Title EN',
+      name: 'Series EN',
+      overview: 'Plot EN',
+      tagline: 'Tagline EN',
+      poster_path: '/poster-en.jpg',
+      results: [{ id: 10, title: 'One EN', overview: 'Plot One', poster_path: '/one.jpg' }],
+      seasons: [{ season_number: 1, name: 'Season 1' }],
+      episodes: [{ episode_number: 1, name: 'Episode 1', still_path: '/ep-en.jpg' }]
     }
   });
-  const data = await api.getTvSeriesDetails(1, { append_to_response: 'credits,images' });
-  assertOnlyLists(data);
-  assert.deepEqual(data.episodes.map((episode) => episode.episode_number), [2, 1]);
-  assert.deepEqual(data.episodes[1].names, { it: 'Primo', en: 'First' });
-  assert.deepEqual(data.episodes[1].overview, { it: 'Trama', en: 'Plot' });
-  assert.match(data.episodes[1].stillUrl.it, /\/it.jpg$/);
-  assert.match(data.episodes[1].stillUrl.en, /\/en.jpg$/);
-  assert.deepEqual(data.seasons[0].names, { it: 'Stagione uno', en: 'Season one' });
-  [...data.episodes, ...data.seasons].forEach(assertOnlyLists);
-  assert.equal(new Series(data).getName('en'), 'Series');
-  assert.equal(new Season(data.seasons[0]).getName('it'), 'Stagione uno');
-  assert.equal(new Episode(data.episodes[1]).getName('en'), 'First');
-  assert.equal(data.tagline, 'EN tagline');
-  assert.ok(api.calls.every(({ params }) => params.append_to_response === 'credits,images'));
-  assert.ok(api.calls.every(({ params }) => params.include_image_language === 'it,en,null'));
+
+  const listEn = await api.searchMovie({ query: 'test', page: 2, language: 'en' });
+  assert.equal(api.calls.length, 1);
+  assert.equal(api.calls[0].language, 'en-US');
+  assert.equal(listEn.results[0].title, 'One EN');
+  assert.match(listEn.results[0].posterUrl, /\/w500\/one\.jpg$/);
+  assert.equal('poster_path' in listEn.results[0], false);
+  assert.equal(new Movie(listEn.results[0]).getTitle('en'), 'One EN');
+
+  api.calls.length = 0;
+  const detailIt = await api.getTvSeriesDetails(1, { language: 'IT-it' });
+  assert.equal(api.calls.length, 1);
+  assert.equal(api.calls[0].language, 'it-IT');
+  assert.equal(api.calls[0].url.searchParams.get('include_image_language'), 'it,null');
+  assert.equal(api.calls[0].url.searchParams.get('include_video_language'), 'it,en,null');
+  assert.ok(api.calls[0].url.searchParams.get('append_to_response').includes('images'));
+  assert.equal(new Series(detailIt).getName('it'), 'Serie IT');
+  assert.equal(new Season(detailIt.seasons[0]).getName('it'), 'Stagione 1');
+  assert.equal(new Episode(detailIt.episodes[0]).getName('it'), 'Episodio 1');
+  assert.match(detailIt.episodes[0].stillUrl, /\/w300\/ep-it\.jpg$/);
+
+  api.calls.length = 0;
+  const epEn = await api.getEpisodeDetails(1, 1, 1, { language: 'en-US' });
+  assert.equal(api.calls.length, 1);
+  assert.equal(api.calls[0].language, 'en-US');
+  assert.equal(api.calls[0].url.searchParams.get('include_video_language'), 'en,null');
+  assert.equal(new Episode(epEn).getName('en'), 'Series EN');
 });
 
-test('details, episodes and lists tolerate a single failed language and preserve the original error when all fail', async () => {
-  const failure = new Error('Unavailable');
-  const api = mockApi({ 'it-IT': { id: 1, name: 'Episodio', overview: 'Trama' }, 'en-US': failure });
-  for (const data of [await api.getEpisodeDetails(1, 1, 1), await api.getSeasonDetails(1, 1)]) {
-    assertOnlyLists(data);
-    assert.deepEqual(data.names, { it: 'Episodio', en: 'Episodio' });
-    assert.deepEqual(data.overview, { it: 'Trama', en: 'Trama' });
-  }
+test('enrichWithImageUrls resolves gallery images for the active language and cleans raw TMDB fields', () => {
+  const api = new ApiService({ defaultLanguage: 'it-IT' });
 
-  // Secondary language fails while primary succeeds on list endpoints
-  const listSecondaryFail = mockApi({
-    'it-IT': { page: 1, total_pages: 3, results: [{ id: 10, title: 'Titolo IT', overview: 'Trama IT' }] },
-    'en-US': failure
-  });
-  const itList = await fetchLanguagesList(listSecondaryFail, '/discover/movie', { language: 'it-IT' });
-  assert.equal(itList.results.length, 1);
-  assertOnlyLists(itList.results[0]);
-  assert.deepEqual(itList.results[0].titles, { it: 'Titolo IT', en: 'Titolo IT' });
-  assert.deepEqual(itList.results[0].overview, { it: 'Trama IT', en: 'Trama IT' });
-
-  // Primary language fails while secondary succeeds on list endpoints (uniform allowPartial policy)
-  const listPrimaryFail = mockApi({
-    'it-IT': failure,
-    'en-US': { page: 1, total_pages: 2, results: [{ id: 11, title: 'Fallback EN', overview: 'Plot EN' }] }
-  });
-  const enFallbackList = await fetchLanguagesList(listPrimaryFail, '/discover/movie', { language: 'it-IT' });
-  assert.equal(enFallbackList.results.length, 1);
-  assert.deepEqual(enFallbackList.results[0].titles, { it: 'Fallback EN', en: 'Fallback EN' });
-
-  // Empty or missing results array does not throw
-  const emptyListApi = mockApi({ 'it-IT': {}, 'en-US': failure });
-  const emptyList = await fetchLanguagesList(emptyListApi, '/discover/movie', { language: 'it-IT' });
-  assert.deepEqual(emptyList.results, []);
-
-  const broken = mockApi({ 'it-IT': failure, 'en-US': new Error('Also unavailable') });
-  await assert.rejects(broken.getMovieDetails(1), (error) => error === failure);
-  await assert.rejects(broken.getEpisodeDetails(1, 1, 1), (error) => error === failure);
-  await assert.rejects(broken.discoverMovie(), (error) => error === failure);
-});
-
-test('missing list entries use available text and galleries provide localized and textless images', async () => {
-  const api = mockApi({
-    'it-IT': { results: [] },
-    'en-US': { results: [{ id: 1, name: 'Series' }] }
-  });
-  const data = await api.discoverTv();
-  assert.deepEqual(data.results[0].names, { it: 'Series', en: 'Series' });
-  const images = enrichWithImageUrls(api, {
+  const itPayload = enrichWithImageUrls(api, {
     images: {
       posters: [{ iso_639_1: 'it', file_path: '/italiano.jpg' }, { iso_639_1: 'en', file_path: '/english.jpg' }],
       backdrops: [{ iso_639_1: null, file_path: '/textless.jpg' }]
     },
-    poster_path: '/default.jpg', profile_path: '/profile.jpg',
+    poster_path: '/default.jpg',
+    profile_path: '/profile.jpg',
     episodes: [{ still_path: '/still.jpg' }]
-  });
-  assert.match(images.posterUrl.it, /\/italiano.jpg$/);
-  assert.match(images.posterUrl.en, /\/english.jpg$/);
-  assert.match(images.backdropUrl.it, /\/textless.jpg$/);
-  assert.match(images.profileUrl.en, /\/profile.jpg$/);
-  assert.match(images.episodes[0].stillUrl.it, /\/still.jpg$/);
-  assert.equal('images' in images, false);
-  assert.equal('poster_path' in images, false);
+  }, 'it-IT');
+
+  assert.match(itPayload.posterUrl, /\/w500\/italiano\.jpg$/);
+  assert.match(itPayload.backdropUrl, /\/w780\/textless\.jpg$/);
+  assert.match(itPayload.profileUrl, /\/w185\/profile\.jpg$/);
+  assert.match(itPayload.episodes[0].stillUrl, /\/w300\/still\.jpg$/);
+  assert.equal('images' in itPayload, false);
+  assert.equal('poster_path' in itPayload, false);
+
+  const enPayload = enrichWithImageUrls(api, {
+    images: {
+      posters: [{ iso_639_1: 'it', file_path: '/italiano.jpg' }, { iso_639_1: 'en', file_path: '/english.jpg' }]
+    },
+    poster_path: '/default.jpg'
+  }, 'en-US');
+  assert.match(enPayload.posterUrl, /\/w500\/english\.jpg$/);
 });
 
-test('cameo backends read localized titles while actor names remain intact', async () => {
+test('per-language cache copies maintain independent TTLs and never overwrite each other', async () => {
+  const storage = new IndexedDBService();
+  let version = 1;
+  const calls = [];
+  const api = mockApi({
+    'it-IT': { id: 550, title: 'Fight Club IT', status: 'Released', runtime: 139, credits: { cast: [], crew: [] } },
+    'en-US': { id: 550, title: 'Fight Club EN', status: 'Released', runtime: 139, credits: { cast: [], crew: [] } }
+  });
+  const basePerform = api._performFetch;
+  api._performFetch = async (url) => {
+    const parsed = new URL(url);
+    const lang = parsed.searchParams.get('language');
+    calls.push(lang);
+    const res = await basePerform(url);
+    const data = await res.json();
+    return { ok: true, status: 200, json: async () => ({ ...data, title: `${data.title} v${version}` }) };
+  };
+
+  const repo = new MovieRepository(new MovieBackend(api), storage);
+
+  // 1. Cold fetch in IT and EN creates two independent records
+  const movieIt = await repo.getMovieDetails({ movieId: 550, language: 'it-IT' });
+  const movieEn = await repo.getMovieDetails({ movieId: 550, language: 'en-US' });
+  assert.equal(movieIt.title, 'Fight Club IT v1');
+  assert.equal(movieEn.title, 'Fight Club EN v1');
+  assert.deepEqual(calls, ['it-IT', 'en-US']);
+
+  // 2. Both copies hit local cache within TTL (0 network calls)
+  const cachedIt = await repo.getMovieDetails({ movieId: 550, language: 'it-IT' });
+  const cachedEn = await repo.getMovieDetails({ movieId: 550, language: 'en-US' });
+  assert.equal(cachedIt.title, 'Fight Club IT v1');
+  assert.equal(cachedEn.title, 'Fight Club EN v1');
+  assert.equal(calls.length, 2);
+
+  // 3. Expire ONLY the en-US TTL: en-US refetches & overwrites, while it-IT remains fresh and untouched
+  const rawEn = await storage.get(STORES.MOVIES, 'movie:550:en-US');
+  await storage.put(STORES.MOVIES, { ...rawEn, cachedAt: Date.now() - CATALOG_CACHE_TTL_MS - 1000 });
+  version = 2;
+
+  const refreshedEn = await repo.getMovieDetails({ movieId: 550, language: 'en-US' });
+  const stillCachedIt = await repo.getMovieDetails({ movieId: 550, language: 'it-IT' });
+  assert.equal(refreshedEn.title, 'Fight Club EN v2');
+  assert.equal(stillCachedIt.title, 'Fight Club IT v1');
+  assert.deepEqual(calls, ['it-IT', 'en-US', 'en-US']);
+});
+
+test('incomplete list records and query TTLs stay isolated per language without cross-language offline fallback', async () => {
+  const storage = new IndexedDBService();
+  const apiCalls = [];
+  const repo = new MovieRepository(/** @type {any} */ ({
+    async getMoviesByCategory(_category, { language, page }) {
+      apiCalls.push({ language, page });
+      return {
+        page,
+        total_pages: 2,
+        total_results: 1,
+        results: [new Movie({ id: 77, title: language === 'it-IT' ? 'Azione IT' : 'Action EN' })]
+      };
+    },
+    async getMovieDetails({ movieId, language }) {
+      apiCalls.push({ detail: movieId, language });
+      return new Movie({
+        id: movieId,
+        title: language === 'it-IT' ? 'Dettaglio IT' : 'Detail EN',
+        status: 'Released',
+        runtime: 120
+      });
+    }
+  }), storage);
+
+  // Fetch full detail in IT, then list in IT and EN
+  await repo.getMovieDetails({ movieId: 77, language: 'it-IT' });
+  await repo.getMoviesByCategory('action', { page: 1, language: 'it-IT' });
+  await repo.getMoviesByCategory('action', { page: 1, language: 'en-US' });
+
+  // IT record remains complete; EN record is stored independently as incomplete summary
+  const itStored = await storage.get(STORES.MOVIES, 'movie:77:it-IT');
+  const enStored = await storage.get(STORES.MOVIES, 'movie:77:en-US');
+  assert.equal(itStored.isComplete, true);
+  assert.equal(itStored.data.title, 'Dettaglio IT');
+  assert.equal(enStored.isComplete, false);
+  assert.equal(enStored.data.title, 'Action EN');
+
+  // Re-querying both lists within TTL hits cache (0 new remote calls)
+  const callsBeforeHit = apiCalls.length;
+  assert.equal((await repo.getMoviesByCategory('action', { page: 1, language: 'it-IT' })).results[0].title, 'Azione IT');
+  assert.equal((await repo.getMoviesByCategory('action', { page: 1, language: 'en-US' })).results[0].title, 'Action EN');
+  assert.equal(apiCalls.length, callsBeforeHit);
+
+  // Offline local title search must NOT mix IT records when searching in EN
+  repo.setOnlineOverride(false);
+  const enSearch = await repo.searchMovies({ query: 'Azione', language: 'en-US' }).catch((err) => err);
+  assert.ok(enSearch instanceof Error, 'Offline EN search must not return IT-only cached titles');
+  const itSearch = await repo.searchMovies({ query: 'Dettaglio', language: 'it-IT' });
+  assert.equal(itSearch.results.length, 1);
+  assert.equal(itSearch.results[0].title, 'Dettaglio IT');
+});
+
+test('cameo backends keep requested language titles while actor names remain intact', async () => {
   const actor = { id: 2, name: 'Actor', character: 'Self', popularity: 20, total_episode_count: 1, roles: [{ character: 'Self' }] };
   const api = mockApi({
-    'it-IT': { id: 1, name: 'Titolo IT', credits: { cast: [actor] }, aggregate_credits: { cast: [actor] } },
-    'en-US': { id: 1, name: 'EN title', credits: { cast: [actor] }, aggregate_credits: { cast: [actor] } }
+    'it-IT': { id: 1, title: 'Titolo IT', name: 'Titolo IT', credits: { cast: [actor] }, aggregate_credits: { cast: [actor] } },
+    'en-US': { id: 1, title: 'EN title', name: 'EN title', credits: { cast: [actor] }, aggregate_credits: { cast: [actor] } }
   });
   const backend = new CameoBackend(api);
   const { cameos } = await backend.getMovieCameos({ movieId: 1, language: 'en' });
   assert.equal(cameos[0].mediaTitle, 'EN title');
-  assert.equal(cameos[0].getMediaTitle('it'), 'Titolo IT');
-  assert.equal(cameos[0].getMediaTitle('en'), 'EN title');
   assert.equal(cameos[0].name, 'Actor');
   const seriesCameos = await backend.getSeriesCameos({ seriesId: 1, language: 'it' });
   assert.equal(seriesCameos[0].mediaTitle, 'Titolo IT');
-  assert.equal(seriesCameos[0].getMediaTitle('en'), 'EN title');
   assert.equal(seriesCameos[0].name, 'Actor');
-});
-
-test('adding a third language to configuration extends fetching, merging, images and text resolution', async () => {
-  // Load isolated modules with a different configuration, without changing project files.
-  const moduleUrl = (source) => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
-  const config = await readFile(new URL('../src/utils/language/languages.js', import.meta.url), 'utf8');
-  const configUrl = moduleUrl(config.replace("['it-IT', 'en-US']", "['it-IT', 'en-US', 'fr-FR']"));
-  const utils = await readFile(new URL('../src/models/utils/modelUtils.js', import.meta.url), 'utf8');
-  const mediaLabelsUrl = new URL('../src/models/utils/mediaLabels.js', import.meta.url).href;
-  const utilsUrl = moduleUrl(utils
-    .replace('../../utils/language/languages.js', configUrl)
-    .replace('./mediaLabels.js', mediaLabelsUrl));
-  const helpers = await readFile(new URL('../src/service/ApiServiceHelpers.js', import.meta.url), 'utf8');
-  const localized = await import(moduleUrl(helpers
-    .replace('../utils/language/languages.js', configUrl)
-    .replace('../models/utils/modelUtils.js', utilsUrl)
-    .replace('../models/utils/index.js', utilsUrl)));
-  const { normalizeLanguagesText, resolveLocalizedText, resolveLocalizedImage, normalizeLanguage } = await import(utilsUrl);
-  const responses = Object.fromEntries(['it-IT', 'en-US', 'fr-FR'].map((locale) => [locale, {
-    id: 1, title: locale, overview: locale, results: [{ id: 1, title: locale }],
-    episodes: [{ episode_number: 1, name: locale }],
-    images: { posters: [{ iso_639_1: locale.slice(0, 2), file_path: `/${locale}.jpg` }] }
-  }]));
-  const api = mockApi(responses, localized.enrichWithImageUrls);
-  const list = await localized.fetchLanguagesList(api, '/list', { language: 'fr-FR' });
-  assert.deepEqual(list.results[0].titles, { it: 'it-IT', en: 'en-US', fr: 'fr-FR' });
-  const detail = await localized.fetchLanguagesDetail(api, '/detail', 'credits', { language: 'fr-FR' });
-  assert.deepEqual(detail.episodes[0].names, { it: 'it-IT', en: 'en-US', fr: 'fr-FR' });
-  assert.match(detail.posterUrl.fr, /\/fr-FR.jpg$/);
-  assert.ok(api.calls.filter(({ endpoint }) => endpoint === '/detail').every(({ params }) => params.include_image_language === 'it,en,fr,null'));
-  const episode = await localized.fetchLanguagesEpisode(api, '/episode', { language: 'fr-FR' });
-  assert.equal(episode.names.fr, 'fr-FR');
-  assert.equal(resolveLocalizedText(normalizeLanguagesText(detail.titles), 'fr-FR'), 'fr-FR');
-  assert.match(resolveLocalizedImage(detail.posterUrl, 'fr'), /\/fr-FR.jpg$/);
-  assert.equal(normalizeLanguage('fr'), 'fr-FR');
-  assert.equal(api.calls.length, 9);
+  assert.equal(api.calls.length, 2);
 });

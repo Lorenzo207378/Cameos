@@ -248,3 +248,86 @@ test('UserRepository.getVisitorProfile reads directly from UserBackend and enric
     'getVisitorProfile must fail cleanly when offline'
   );
 });
+
+test('UserViewModel.togglePreference: optimistic update, per-target isolation, surgical rollback, rapid double-click and syncFromUser recency guard', async () => {
+  const deferred = () => {
+    let resolve;
+    let reject;
+    const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+    return { promise, resolve, reject };
+  };
+
+  const gates = new Map();
+  let storedWatchlist = [];
+  const vm = new UserViewModel(/** @type {any} */ ({
+    addToWatchlist: async (uid, target) => {
+      const gate = gates.get(`add:${target.targetKey}`);
+      if (gate) await gate.promise;
+      if (!storedWatchlist.some((entry) => entry.targetKey === target.targetKey)) {
+        storedWatchlist = [...storedWatchlist, target];
+      }
+      return new User({ uid, username: 'Tester', watchlist: storedWatchlist, updatedAt: '2026-12-01T15:00:00.000Z' });
+    },
+    removeFromWatchlist: async (uid, target) => {
+      const gate = gates.get(`remove:${target.targetKey}`);
+      if (gate) await gate.promise;
+      storedWatchlist = storedWatchlist.filter((entry) => entry.targetKey !== target.targetKey);
+      return new User({ uid, username: 'Tester', watchlist: storedWatchlist, updatedAt: '2026-12-01T15:05:00.000Z' });
+    }
+  }), { language: 'it-IT' });
+
+  vm.syncFromUser(new User({ uid: 'u1', username: 'Tester', watchlist: [], updatedAt: '2026-12-01T14:00:00.000Z' }));
+  vm.setState({ loadedUid: 'u1' });
+
+  // 1. Concurrent toggles on two different episodes: ep1 fails, ep2 succeeds -> surgical rollback preserves ep2
+  const ep1 = { mediaType: 'episode', seriesId: 10, seasonNumber: 1, episodeNumber: 1 };
+  const ep2 = { mediaType: 'episode', seriesId: 10, seasonNumber: 1, episodeNumber: 2 };
+  const g1 = deferred();
+  const g2 = deferred();
+  gates.set('add:episode:10:1:1', g1);
+  gates.set('add:episode:10:1:2', g2);
+
+  const p1 = vm.togglePreference('watchlist', ep1);
+  const p2 = vm.togglePreference('watchlist', ep2);
+  assert.equal(vm.state.watchlist.length, 2, 'Both toggles must appear optimistically before remote resolves');
+
+  g2.resolve();
+  const r2 = await p2;
+  assert.equal(r2.error, null);
+  assert.ok(r2.user instanceof User);
+  assert.equal(vm.state.loadedUid, null, 'Successful preference mutation must invalidate loadedUid');
+
+  g1.reject(new Error('Firestore write failed'));
+  const r1 = await p1;
+  assert.equal(r1.user, null);
+  assert.equal(r1.error, 'Firestore write failed', 'Failed toggle must return exact fresh error message');
+  assert.deepEqual(
+    vm.state.watchlist.map((entry) => entry.targetKey),
+    ['episode:10:1:2'],
+    'Surgical rollback must remove only ep1 and keep ep2 intact'
+  );
+
+  // 2. Rapid double-click on the same target: failing superseded first op must not rollback second op
+  const gRemove = deferred();
+  const gReAdd = deferred();
+  gates.set('remove:episode:10:1:2', gRemove);
+  gates.set('add:episode:10:1:2', gReAdd);
+
+  const firstClick = vm.togglePreference('watchlist', ep2); // optimistically removes ep2
+  const secondClick = vm.togglePreference('watchlist', ep2); // optimistically re-adds ep2
+  assert.deepEqual(vm.state.watchlist.map((entry) => entry.targetKey), ['episode:10:1:2']);
+
+  gRemove.reject(new Error('Superseded error'));
+  const supersededResult = await firstClick;
+  assert.deepEqual(supersededResult, { user: null, error: null });
+  assert.deepEqual(vm.state.watchlist.map((entry) => entry.targetKey), ['episode:10:1:2']);
+
+  gReAdd.resolve();
+  const finalResult = await secondClick;
+  assert.equal(finalResult.error, null);
+  assert.ok(finalResult.user instanceof User);
+
+  // 3. syncFromUser must ignore an older stale userProfile snapshot for the same uid
+  vm.syncFromUser(new User({ uid: 'u1', username: 'Tester', watchlist: [], updatedAt: '2026-12-01T14:00:00.000Z' }));
+  assert.equal(vm.state.watchlist.length, 1, 'Stale older AuthContext snapshot must not clobber fresher sharedUserVM state');
+});

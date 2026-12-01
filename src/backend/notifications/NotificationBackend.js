@@ -94,8 +94,21 @@ export class NotificationBackend {
    */
   async markAllNotificationsAsRead(recipientUid) {
     const notifications = await this.getUserNotifications(recipientUid);
+    const readAt = new Date().toISOString();
+
     return Promise.all(
-      notifications.map(async (n) => (n.read ? n : ((await this.markNotificationAsRead(n.id)) ?? n)))
+      notifications.map(async (notification) => {
+        if (notification.read) return notification;
+
+        await this.adapter.setDocument(
+          this.db,
+          NOTIFICATIONS_COLLECTION,
+          notification.id,
+          { read: true, readAt },
+          { merge: true }
+        );
+        return new Notification({ ...notification, read: true, readAt });
+      })
     );
   }
 

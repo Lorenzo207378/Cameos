@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useDevice } from '../../contexts/DeviceContext.jsx';
@@ -11,7 +11,51 @@ import ClickSpark from '../reactbits/ClickSpark/ClickSpark.jsx';
 import '../../css/common/text.css';
 import '../../css/media/mediaPreferencesBar.css';
 
-const EMPTY_OVERRIDES = { watchlist: null, favorites: null, watched: null };
+const PREFERENCE_ITEMS = Object.freeze([
+  {
+    field: /** @type {'watchlist'} */ ('watchlist'),
+    tone: 'emerald',
+    icons: ['bi-bookmark-plus', 'bi-bookmark-check-fill'],
+    getLabel: (t, active) => t(active ? 'preferences.inWatchlist' : 'preferences.addWatchlist')
+  },
+  {
+    field: /** @type {'favorites'} */ ('favorites'),
+    tone: 'amber',
+    icons: ['bi-star', 'bi-star-fill'],
+    getLabel: (t, active) => t(active ? 'preferences.inFavorites' : 'preferences.addFavorites')
+  },
+  {
+    field: /** @type {'watched'} */ ('watched'),
+    tone: 'emerald',
+    icons: ['bi-check-circle', 'bi-check-circle-fill'],
+    getLabel: (t, active) => t(active ? 'preferences.watched' : 'preferences.markWatched')
+  }
+]);
+
+const TRIANGLE_ITEMS = Object.freeze([PREFERENCE_ITEMS[1], PREFERENCE_ITEMS[0], PREFERENCE_ITEMS[2]]);
+
+const VARIANT_CLASSES = Object.freeze({
+  default: {
+    bar: 'd-flex flex-nowrap flex-md-wrap align-items-center',
+    button: 'btn rounded-pill fw-semibold shadow-sm media-pref-pill-btn',
+    icon: ''
+  },
+  'icons-plain': {
+    bar: 'd-flex flex-nowrap flex-md-wrap align-items-center media-preferences-bar--plain-icons',
+    button: 'media-pref-icon-btn--plain',
+    icon: ''
+  },
+  stacked: {
+    bar: 'd-flex media-preferences-bar--stacked flex-column align-items-stretch w-100',
+    button: 'btn fw-semibold media-pref-glass-btn media-pref-stacked-btn rounded-pill w-100 text-nowrap',
+    icon: 'media-pref-icon-badge'
+  },
+  triangle: {
+    bar: 'media-preferences-bar--triangle',
+    button: 'btn fw-semibold media-pref-glass-btn media-pref-square-btn',
+    icon: 'media-pref-icon-badge'
+  }
+});
 
 /**
  * MediaPreferencesBar
@@ -19,25 +63,26 @@ const EMPTY_OVERRIDES = { watchlist: null, favorites: null, watched: null };
  *
  * @param {Object} props
  * @param {Object|string|number} props.target - Media target (Movie, Series, Season, Episode o targetKey)
- * @param {Object|string|number|null} [props.watchlistTarget=null] - Optional override target for watchlist (e.g. selected TV Season)
- * @param {'default'|'icons'|'icons-plain'|'stacked'|'triangle'} [props.variant='default'] - Layout mode ('icons' forces glass icon-only buttons, 'icons-plain' keeps invisible hit-area boxes, 'stacked' stacks full-width pills vertically, 'triangle' renders 3 square tiles in a triangle)
- * @param {import('react').ReactNode} [props.actionRight] - Optional action rendered aligned to the right
- * @param {import('react').ReactNode} [props.children] - Optional slot alternative for actionRight
+ * @param {'default'|'icons-plain'|'stacked'|'triangle'} [props.variant='default'] - Layout mode
+ * @param {import('react').ReactNode} [props.children] - Optional trailing action aligned to the right
  */
 export default function MediaPreferencesBar({
   target,
-  watchlistTarget = null,
   variant = 'default',
-  actionRight = null,
   children = undefined
 }) {
-  const { user, userProfile } = useAuth();
+  const { user, userProfile, refreshUserProfile } = useAuth();
   const { t } = useTranslation();
   const { isMobile } = useDevice();
   const navigate = useNavigate();
-  const userVm = useUserViewModel({ initialUser: userProfile || user });
-
-  const { loadUser, toggleWatchlist, toggleFavorite, toggleWatched } = userVm;
+  const {
+    currentUser,
+    watchlist,
+    favorites,
+    watched,
+    loadUser,
+    togglePreference
+  } = useUserViewModel({ initialUser: userProfile || user, shared: true });
 
   const targetInfo = useMemo(() => {
     try {
@@ -46,140 +91,42 @@ export default function MediaPreferencesBar({
       return null;
     }
   }, [target]);
-
-  const watchlistTargetInfo = useMemo(() => {
-    if (!watchlistTarget) return targetInfo;
-    try {
-      return normalizeMediaReference(watchlistTarget);
-    } catch {
-      return targetInfo;
-    }
-  }, [watchlistTarget, targetInfo]);
-
   const targetKey = targetInfo?.targetKey || '';
-  const watchlistTargetKey = watchlistTargetInfo?.targetKey || targetKey;
-
-  const [prevTargetKey, setPrevTargetKey] = useState(targetKey);
-  const [prevWatchlistTargetKey, setPrevWatchlistTargetKey] = useState(watchlistTargetKey);
-  const [localOverrides, setLocalOverrides] = useState(EMPTY_OVERRIDES);
-  const [guestPromptVisible, setGuestPromptVisible] = useState(false);
-  const [syncError, setSyncError] = useState('');
-
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  const [feedback, setFeedback] = useState({ targetKey: '', guest: false, error: '' });
 
   useEffect(() => {
-    if (!user?.uid) return undefined;
+    if (!user?.uid) return;
+    if (currentUser?.uid === user.uid && Array.isArray(currentUser.watchlist)) return;
     void loadUser(user.uid);
-    return undefined;
-  }, [user?.uid, loadUser]);
+  }, [user?.uid, currentUser, loadUser]);
 
-  if (targetKey !== prevTargetKey) {
-    setPrevTargetKey(targetKey);
-    setPrevWatchlistTargetKey(watchlistTargetKey);
-    setLocalOverrides(EMPTY_OVERRIDES);
-    setGuestPromptVisible(false);
-    setSyncError('');
-  } else if (watchlistTargetKey !== prevWatchlistTargetKey) {
-    setPrevWatchlistTargetKey(watchlistTargetKey);
-    setLocalOverrides((prev) => ({ ...prev, watchlist: null }));
-    setSyncError('');
-  }
+  const activeFeedback = feedback.targetKey === targetKey ? feedback : null;
+  const lists = { watchlist, favorites, watched };
 
-  const activeUser = user?.uid
-    ? (userVm.currentUser?.uid === user.uid ? userVm.currentUser : userProfile)
-    : null;
-
-  const hasTarget = (list, refInfo = targetInfo) => {
-    const matchKey = refInfo?.targetKey;
-    return Boolean(
-      activeUser && refInfo && (list || []).some((entry) => isSameMediaTarget(entry, refInfo) || entry.targetKey === matchKey)
-    );
-  };
-
-  const inWatchlist = localOverrides.watchlist ?? hasTarget(activeUser?.watchlist, watchlistTargetInfo);
-  const inFavorites = localOverrides.favorites ?? hasTarget(activeUser?.favorites, targetInfo);
-  const isWatched = localOverrides.watched ?? hasTarget(activeUser?.watched, targetInfo);
-
-  const handleTogglePreference = async (field, currentValue, toggleFn, targetRef = targetInfo) => {
-    setSyncError('');
+  /** @param {'watchlist'|'favorites'|'watched'} field */
+  const handleToggle = async (field) => {
+    setFeedback({ targetKey, guest: false, error: '' });
     if (!user?.uid) {
-      setGuestPromptVisible(true);
+      setFeedback({ targetKey, guest: true, error: '' });
       return;
     }
-    if (!targetRef) return;
+    if (!targetInfo) return;
 
-    const previousOverride = localOverrides[field];
-    setLocalOverrides((prev) => ({ ...prev, [field]: !currentValue }));
-    const updated = await toggleFn(targetRef);
-    if (!mountedRef.current) return;
-
-    if (!updated) {
-      setLocalOverrides((prev) => ({ ...prev, [field]: previousOverride }));
-      setSyncError(userVm.error || t('preferences.syncError'));
-      return;
+    const { user: updated, error } = await togglePreference(field, targetInfo);
+    if (updated) {
+      refreshUserProfile?.(updated);
+    } else if (error !== null) {
+      setFeedback({ targetKey, guest: false, error: error || t('preferences.syncError') });
     }
-
-    setLocalOverrides((prev) => ({ ...prev, [field]: null }));
   };
 
-  const isPlainIcons = variant === 'icons-plain';
-  const useIcons = isMobile || variant === 'icons' || isPlainIcons;
-  const isStacked = variant === 'stacked' && !useIcons;
-  const isTriangle = variant === 'triangle' && !useIcons;
-  const isGlassSurface = isTriangle || isStacked;
-  const preferenceButtons = [
-    {
-      field: 'watchlist',
-      tone: 'emerald',
-      active: Boolean(inWatchlist),
-      label: inWatchlist ? t('preferences.inWatchlist') : t('preferences.addWatchlist'),
-      icon: inWatchlist ? 'bi-bookmark-check-fill' : 'bi-bookmark-plus',
-      activeBtnClass: 'btn-success text-white',
-      iconClass: inWatchlist ? (useIcons ? 'text-success' : 'text-white') : (useIcons ? 'text-white' : ''),
-      toggleFn: toggleWatchlist,
-      targetRef: watchlistTargetInfo
-    },
-    {
-      field: 'favorites',
-      tone: 'amber',
-      active: Boolean(inFavorites),
-      label: inFavorites ? t('preferences.inFavorites') : t('preferences.addFavorites'),
-      icon: inFavorites ? 'bi-star-fill' : 'bi-star',
-      activeBtnClass: 'btn-warning text-dark',
-      iconClass: inFavorites ? (useIcons ? 'text-warning' : 'text-dark') : (useIcons ? 'text-white' : 'text-warning'),
-      toggleFn: toggleFavorite,
-      targetRef: targetInfo
-    },
-    {
-      field: 'watched',
-      tone: 'emerald',
-      active: Boolean(isWatched),
-      label: isWatched ? t('preferences.watched') : t('preferences.markWatched'),
-      icon: isWatched ? 'bi-check-circle-fill' : 'bi-check-circle',
-      activeBtnClass: 'btn-success text-white',
-      iconClass: isWatched ? (useIcons ? 'text-success' : 'text-white') : (useIcons ? 'text-white' : ''),
-      toggleFn: toggleWatched,
-      targetRef: targetInfo
-    }
-  ];
-  const renderedButtons = isTriangle
-    ? [preferenceButtons[1], preferenceButtons[0], preferenceButtons[2]]
-    : preferenceButtons;
-  const iconButtonClass = isPlainIcons ? 'media-pref-icon-btn media-pref-icon-btn--plain' : 'media-pref-icon-btn';
-  const barLayoutClass = isStacked
-    ? 'd-flex media-preferences-bar--stacked flex-column align-items-stretch w-100'
-    : isTriangle
-      ? 'media-preferences-bar--triangle'
-      : `d-flex flex-nowrap flex-md-wrap align-items-center${isPlainIcons ? ' media-preferences-bar--plain-icons' : ''}`;
+  /** @type {'default'|'icons-plain'|'stacked'|'triangle'} */
+  const layoutMode = isMobile || variant === 'icons-plain' ? 'icons-plain' : variant;
+  const variantStyle = VARIANT_CLASSES[layoutMode];
+  const items = layoutMode === 'triangle' ? TRIANGLE_ITEMS : PREFERENCE_ITEMS;
 
   return (
-    <div className={`media-preferences-wrapper${isStacked ? ' w-100' : ''}`}>
+    <div className={`media-preferences-wrapper${layoutMode === 'stacked' ? ' w-100' : ''}`}>
       <ClickSpark
         sparkColor="#10b981"
         sparkSize={10}
@@ -188,49 +135,44 @@ export default function MediaPreferencesBar({
         duration={420}
         className="media-preferences-spark"
       >
-        <div className={`media-preferences-bar ${barLayoutClass}`}>
-          {renderedButtons.map(
+        <div className={`media-preferences-bar ${variantStyle.bar}`}>
+          {items.map(
             /** @returns {import('react').JSX.Element} */
-            ({ field, tone, active, label, icon, activeBtnClass, iconClass, toggleFn, targetRef }) => {
-              const buttonClassName = useIcons
-                ? iconButtonClass
-                : isGlassSurface
-                  ? `btn fw-semibold media-pref-glass-btn media-pref-glass-btn--${tone}${active ? ' is-active' : ''}${
-                      isTriangle
-                        ? ` media-pref-square-btn${field === 'favorites' ? ' media-pref-square-btn--top' : ''}`
-                        : ' media-pref-stacked-btn rounded-pill w-100 text-nowrap'
-                    }`
-                  : `btn rounded-pill fw-semibold shadow-sm ${
-                      active ? activeBtnClass : 'btn-dark border-secondary border-opacity-50 text-white'
-                    }`;
-              const iconClasses = isGlassSurface ? `bi ${icon} media-pref-icon-badge` : `bi ${icon} ${iconClass}`.trim();
+            (item) => {
+              const active = Boolean(
+                user?.uid && targetInfo && lists[item.field].some((entry) => isSameMediaTarget(entry, targetInfo))
+              );
+              const label = item.getLabel(t, active);
+              const topClass = layoutMode === 'triangle' && item.field === 'favorites' ? ' media-pref-square-btn--top' : '';
+              const buttonClassName = `${variantStyle.button} media-pref-tone--${item.tone}${active ? ' is-active' : ''}${topClass}`;
+              const iconClassName = `bi ${item.icons[active ? 1 : 0]}${variantStyle.icon ? ` ${variantStyle.icon}` : ''}`;
 
               return (
                 <button
-                  key={field}
+                  key={item.field}
                   type="button"
-                  onClick={() => { void handleTogglePreference(field, active, toggleFn, targetRef); }}
+                  onClick={() => { void handleToggle(item.field); }}
                   className={buttonClassName}
                   aria-label={label}
                   aria-pressed={active}
                   title={label}
                 >
-                  <i className={iconClasses} aria-hidden="true" />
-                  {!useIcons && <span>{label}</span>}
+                  <i className={iconClassName} aria-hidden="true" />
+                  {layoutMode !== 'icons-plain' && <span>{label}</span>}
                 </button>
               );
             }
           )}
 
-          {(actionRight || children) && (
+          {children && (
             <div className="d-inline-flex align-items-center ms-auto flex-shrink-0 media-pref-action-right">
-              {actionRight || children}
+              {children}
             </div>
           )}
         </div>
       </ClickSpark>
 
-      {guestPromptVisible && !user && (
+      {activeFeedback?.guest && !user && (
         <div className="media-pref-feedback glass-card rounded-3 px-3 py-2 mt-2 d-flex flex-wrap align-items-center justify-content-between gap-2 small" role="status">
           <span className="text-white-50">{t('preferences.loginNotice')}</span>
           <div className="d-flex align-items-center gap-2 flex-shrink-0">
@@ -243,19 +185,19 @@ export default function MediaPreferencesBar({
             </button>
             <button
               type="button"
-              onClick={() => setGuestPromptVisible(false)}
+              onClick={() => setFeedback({ targetKey: '', guest: false, error: '' })}
               className="btn btn-sm btn-link text-white-50 p-0 text-decoration-none"
               aria-label={t('common.close')}
             >
-              <i className="bi bi-x-lg" />
+              <i className="bi bi-x-lg" aria-hidden="true" />
             </button>
           </div>
         </div>
       )}
 
-      {syncError && (
+      {activeFeedback?.error && (
         <p className="text-danger small mt-2 mb-0" role="alert">
-          {syncError}
+          {activeFeedback.error}
         </p>
       )}
     </div>
@@ -268,12 +210,6 @@ MediaPreferencesBar.propTypes = {
     PropTypes.string,
     PropTypes.number
   ]).isRequired,
-  watchlistTarget: PropTypes.oneOfType([
-    PropTypes.object,
-    PropTypes.string,
-    PropTypes.number
-  ]),
-  variant: PropTypes.oneOf(['default', 'icons', 'icons-plain', 'stacked', 'triangle']),
-  actionRight: PropTypes.node,
+  variant: PropTypes.oneOf(['default', 'icons-plain', 'stacked', 'triangle']),
   children: PropTypes.node
 };

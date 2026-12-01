@@ -22,7 +22,7 @@ flowchart LR
 
     SRepo --> SBack["SeriesBackend\n(extends BaseBackend + upcomingSeason)"]
 
-    SBack --> API["ApiService + ApiServiceHelpers\n(Coda max 10, Dedup, IT+EN)"]
+    SBack --> API["ApiService + ApiServiceHelpers\n(Coda max 10, Dedup, Lingua attiva)"]
 
     API --> TMDB[("TMDB API v3")]
 ```
@@ -78,7 +78,8 @@ Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositori
 | [SeriesRepository.getUpcomingSeries](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L108-L123) | `STORES.QUERIES` | `upcoming_series:language=<lang>&page=<p>` | Inserisce le singole `Series` in `STORES.SERIES` (`isComplete: false`, solo se assenti) e ri-applica `isMediaUpcoming(series, today)` contro la data odierna anche sui risultati da cache (preservando sia premiere future sia stagioni successive con `upcomingSeason.airDate >= today`) |
 | [SeriesRepository.getSeriesByCategory](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L135-L149) | `STORES.QUERIES` | `category_series_<key>:categoryKey=<key>&language=<lang>&page=<p>` | Inserisce le singole `Series` in `STORES.SERIES` (`isComplete: false`, solo se assenti) |
 
-- **Nessuna sovrascrittura in `STORES.SERIES` ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L148-L169))**: `_cacheEntitiesFromList` utilizza `putMany(STORES.SERIES, recordsToPut, { shouldReplace: (existing) => !existing })`. Una serie scaricata in formato sommario da un carosello viene inserita nello store solo se la chiave `series:<id>:<lang>` non esiste ancora, preservando intatti sia i dettagli completi (`isComplete: true`, con stagioni, crediti aggregati, trailer e provider) sia eventuali record già salvati.
+- **Nessuna sovrascrittura in `STORES.SERIES` ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L148-L169))**: `_cacheEntitiesFromList` utilizza `putMany(STORES.SERIES, recordsToPut, { shouldReplace: (existing) => !existing })`. Una serie scaricata in formato sommario da un carosello viene inserita nello store solo se la chiave `series:<id>:<lang>` non esiste ancora, preservando intatti sia i dettagli completi (`isComplete: true`, con stagioni, crediti aggregati, trailer e provider) sia le copie salvate in altre lingue.
+- **Isolamento rigoroso per lingua offline**: ogni lingua mantiene il proprio TTL indipendente; offline il Repository consulta solo i record nella lingua attiva senza fallback cross-lingua. Per il dettaglio completo di smistamento locale/remoto e TTL vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
 
 ---
 
@@ -89,24 +90,24 @@ Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositori
 - **Autenticazione CORS-simple**: invia l'API key v3 via `?api_key=...` (senza header custom → niente preflight `OPTIONS`).
 - **Coda FIFO a concorrenza limitata (`MAX_CONCURRENT_REQUESTS = 10`)**: l'ordine di `SERIES_CATEGORY_CONFIG` (`upcoming`, `crime`, `drama`, `comedy`, ..., `kids`, `warPolitics`, `western`, `soap`) rispecchia 1:1 la sequenza visiva così che i caroselli nel viewport iniziale abbiano priorità in coda.
 - **Deduplicazione HTTP in-flight + Retry automatico**: condivide fetch identiche, clona i payload e riprova automaticamente su errori di rete (200 ms, con fallback Bearer) e `429`/`5xx` (300 ms).
-- **Fetch bilingue tollerante ai guasti parziali (`it-IT` + `en-US`)**: `fetchLanguagesList` e `fetchLanguagesDetail` eseguono entrambe le lingue con `Promise.allSettled` (`allowPartial = true`) e fondono `names`, `overview` (normalizzato in `overviews` dal modello `Series`), `posterUrl`, `backdropUrl`, `taglines`, `videosByLanguage`.
+- **Fetch nella sola lingua attiva (`1 GET`)**: ogni operazione di lista o dettaglio interroga TMDB esclusivamente con `language=<normalizedLang>` (`it-IT` o `en-US`) e converte i percorsi immagine tramite `enrichWithImageUrls`. Per la costruzione degli endpoint, dei parametri `append_to_response` e degli URL immagine vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
 
 #### Endpoint TMDB e logica di trasformazione per flusso
 
-1. **Trending (`SeriesBackend.getTrendingSeries`)** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js#L146-L152), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js#L80-L98)):
-   - Endpoint: `GET /discover/tv` con `sort_by=popularity.desc`, `first_air_date.gte=<oggi - 30gg>`, `first_air_date.lte=<oggi>` (finestra mobile ultimi 30 giorni per `timeWindow: 'month'`).
+1. **Trending (`SeriesBackend.getTrendingSeries`)** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js)):
+   - Endpoint: `GET /discover/tv` nella lingua attiva con `sort_by=popularity.desc`, `first_air_date.gte=<oggi - 30gg>`, `first_air_date.lte=<oggi>` (finestra mobile ultimi 30 giorni per `timeWindow: 'month'`).
    - Post-processing: filtra `firstAirDate <= oggi` (`onlyReleased: true`), taglia ai primi `limit: 10` e mappa in `new Series(item)`.
-2. **Prossime uscite (`SeriesBackend.getUpcomingSeries`)** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js#L48-L116)):
-   - Esegue **due chiamate bilingue in parallelo**:
+2. **Prossime uscite (`SeriesBackend.getUpcomingSeries`)** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)):
+   - Esegue **due chiamate `discover` in parallelo** nella lingua attiva:
      - **Nuove serie (premiere)**: `this.apiService.getUpcomingSeries({ page, language })` → `GET /discover/tv` con `first_air_date.gte=<oggi>`, `sort_by=popularity.desc`.
-     - **Serie di ritorno con nuova stagione**: `this.apiService.discoverTv({ sort_by: 'popularity.desc', 'air_date.gte': today, 'first_air_date.lte': today, page, language })` con fallback controllato a pagina vuota se questa sola chiamata fallisce. Essendo bilingue (`discoverTv` invece di `fetch` monolingua), anche le serie di ritorno dispongono di `names` e `posterUrl` in IT+EN.
-   - **Merge e arricchimento controllato**: unisce e deduplica i candidati per `id`, quindi esegue `_enrichWithConcurrency(candidates, 4, _enrichUpcomingSeriesItem)` interrogando `GET /tv/{id}` nella lingua corrente per estrarre `status` e `upcomingSeason` tramite [findUpcomingSeason](file:///C:/GitHub_Repositories/Cameos/src/backend/series/upcomingSeason.js#L11-L40):
+     - **Serie di ritorno con nuova stagione**: `this.apiService.discoverTv({ sort_by: 'popularity.desc', 'air_date.gte': today, 'first_air_date.lte': today, page, language })` con fallback controllato a pagina vuota se questa sola chiamata fallisce.
+   - **Merge e arricchimento parallelo**: unisce e deduplica i candidati per `id`, quindi arricchisce i candidati con `Promise.all(candidates.map(...))` interrogando `GET /tv/{id}` nella lingua attiva (la concorrenza HTTP resta vincolata al tetto unico `MAX_CONCURRENT_REQUESTS = 10` della coda FIFO in `ApiService`) per estrarre `status` e `upcomingSeason` tramite [findUpcomingSeason](file:///C:/GitHub_Repositories/Cameos/src/backend/series/upcomingSeason.js#L11-L40):
      - Se `first_air_date > oggi`: restituisce `{ seasonNumber: 1, name, airDate }`.
      - Altrimenti cerca una stagione con `seasonNumber > 1` e `air_date >= oggi`, oppure `next_episode_to_air` con `episode_number === 1`, `season_number > 1` e `air_date >= oggi`.
      - **Normalizzazione del nome stagione (`normalizeSeasonName`)** ([upcomingSeason.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/upcomingSeason.js#L4-L8)): conserva i titoli personalizzati nella lingua del fetch (es. *"Il Capitolo Finale"*), ma converte etichette generiche come `"Stagione 3"` / `"Season 3"` o stringhe vuote in `null`, delegando a `MediaCard` la formattazione dinamica nella lingua attiva (`t('detail.seasonLabel')`).
    - Calcola `total_pages = Math.max(brandNewData.total_pages || 1, returningData.total_pages || 1)`, filtra con `isMediaUpcoming(item, today)` e mappa in `new Series(item)`.
-3. **12 Categorie di genere (`SeriesBackend.getSeriesByCategory`)** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js#L127-L134), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js#L55-L77)):
-   - Endpoint: `GET /discover/tv` con `page`, `sort_by=popularity.desc`, `first_air_date.lte=<oggi>` (esclude serie non ancora andate in onda), `with_genres=<genreId>`:
+3. **12 Categorie di genere (`SeriesBackend.getSeriesByCategory`)** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js)):
+   - Endpoint: `GET /discover/tv` nella lingua attiva con `page`, `sort_by=popularity.desc`, `first_air_date.lte=<oggi>` (esclude serie non ancora andate in onda), `with_genres=<genreId>`:
      - `crime` (`80`), `drama` (`18`), `comedy` (`35`), `sciFiFantasy` (`10765`), `animation` (`16`), `mystery` (`9648`), `actionAdventure` (`10759`), `family` (`10751`), `kids` (`10762`), `warPolitics` (`10768`), `western` (`37`), `soap` (`10766`).
 
 ---
@@ -115,7 +116,7 @@ Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositori
 
 | Parametro | Layer / Chiamata | Valore in `TVSeries.jsx` | Motivazione tecnica |
 | :--- | :--- | :--- | :--- |
-| `language` / `normalizedLang` | Hook → VM → Repo → Backend → API | `'it-IT'` o `'en-US'` | Chiave di fallback/localizzazione e partizionamento cache in `STORES.QUERIES`. |
+| `language` / `normalizedLang` | Hook → VM → Repo → Backend → API | `'it-IT'` o `'en-US'` | Determina la lingua della singola GET TMDB e partiziona chiavi e TTL in `STORES.QUERIES` e `STORES.SERIES`. |
 | `initialPages` | `loadSeriesFeed`, `retryByCategory` | `1` | Scarica 1 pagina iniziale per carosello riducendo le richieste TMDB al mount e il DOM iniziale; eventuali righe sparse (`upcoming`) attivano l'auto-fill automatico di `useCarouselNavigation`. |
 | `retainPages` | `loadSeriesFeed` → `loadPagination` | `!force` (`true`) | Al ritorno su `/tv-series` nella stessa lingua preserva le pagine già caricate dall'utente ed evita il flash del loader skeleton. |
 | `append` | `loadMoreByCategory` | `true` | Richiede `currentPage + 1` accodando i nuovi elementi con `loadingMore: true` senza azzerare la lista visibile. |
@@ -124,7 +125,7 @@ Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositori
 | `limit` (Trending) | `SeriesRepository.getTrendingSeries` | `10` (default) | Coerente con lo slider Hero Top 10 e riduce la dimensione dei payload in `STORES.QUERIES`. |
 | `first_air_date.lte` | `SeriesBackend.getSeriesByCategory` e ramo returning di `getUpcomingSeries` | data odierna (`YYYY-MM-DD`) | Nei generi esclude serie mai uscite; nel ramo returning di `upcoming` seleziona solo serie già esordite che stanno per trasmettere nuovi episodi (`air_date.gte = oggi`). |
 | `air_date.gte` | `SeriesBackend.getUpcomingSeries` (ramo returning) | data odierna (`YYYY-MM-DD`) | Individua le serie di ritorno con episodi/stagioni in onda da oggi in avanti, da validare poi con `findUpcomingSeason`. |
-| `concurrency` | `SeriesBackend._enrichWithConcurrency` | `4` | Limita a 4 le chiamate `GET /tv/{id}` simultanee per pagina di `upcoming`, lasciando almeno 6 dei 10 slot di `ApiService` liberi per Trending e caroselli sopra la piega. |
+| `MAX_CONCURRENT_REQUESTS` | `ApiService` (`scheduleApiRequest`) | `10` | Limita centralmente la concorrenza HTTP verso TMDB (inclusi gli arricchimenti paralleli `Promise.all` di `upcoming`) senza pool duplicati nel Backend. |
 | `with_genres` | `SERIES_CATEGORY_CONFIG` | ID genere TMDB TV (es. `10762` per `kids`, `10765` per `sciFiFantasy`) | Mappa ogni sezione visuale sul genere ufficiale TMDB TV corrispondente (`kids` distinto da `family` `10751` e `animation` `16`). |
 
 ---
@@ -196,7 +197,7 @@ flowchart TD
 | `useScrollToTop('tv-series', isPageReady)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Disabilita il ripristino automatico dello scroll del browser (con cleanup allo smontaggio) e porta la vista a `(0, 0)` quando `isPageReady` diventa `true`. |
 | `useEffect` (fetch iniziale) | Deps: `[loadSeriesFeed, normalizedLang]` | Avvia il caricamento del feed Serie TV (`initialPages: 1`) al mount e al cambio lingua. Le azioni sono metodi bound del ViewModel e restano stabili tra render. |
 | `useMemo` (`carouselSections`) | Deps: `[upcomingSeries, categorySeries, t]` | Costruisce le 13 sezioni ordinate tramite [getSeriesCarouselSections](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js#L95-L177) passando solo `{ upcomingSeries, categorySeries }`, evitando ricalcoli quando variano `trendingSeries`, `categoryPagination` o `loading`. |
-| `useMemo` (`loadMoreByCategory`) | Deps: `[loadSeriesFromCategory, loadUpcomingSeries]` | Genera una mappa referenzialmente stabile `{ [key]: () => void }` per le 13 chiavi statiche `SERIES_CATEGORY_KEYS`. Usa `useMemo` invece di `useCallback` perché produce un dizionario di callback fuori dal ciclo `.map()` nel rispetto delle Rules of Hooks. |
+| `useMemo` (`loadMoreByCategory`) | Deps: `[loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]` | Genera la mappa `{ [key]: () => void }` per le 13 chiavi statiche `SERIES_CATEGORY_KEYS` passando esplicitamente `language: normalizedLang`. Usa `useMemo` invece di `useCallback` perché produce un dizionario di callback fuori dal ciclo `.map()` nel rispetto delle Rules of Hooks. |
 | `useMemo` (`retryByCategory`) | Deps: `[loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]` | Genera la mappa di retry (`initialPages: 1`) per tutte le 13 categorie, coerente con `loadMoreByCategory`, aggiornandosi solo al cambio lingua. |
 | `useCallback` (`handleRetryTrending`) | Deps: `[loadTrendingSeries, normalizedLang]` | Callback stabile passata come `onRetry` allo slider Hero. |
 

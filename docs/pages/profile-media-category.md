@@ -20,32 +20,32 @@ flowchart LR
     URepo --> UBack["UserBackend\n(Firestore users)"]
     URepo --> MRepo["MovieRepository / SeriesRepository"]
     MRepo <--> IDB2[("IndexedDBService\nMOVIES / SERIES / SEASONS / EPISODES")]
-    MRepo --> TMDB[("TMDB API v3 IT+EN")]
+    MRepo --> TMDB[("TMDB API v3 (Lingua attiva)")]
 ```
 
 La pagina gestisce **quattro scenari operativi**:
-1. **Ingresso da `Profile.jsx` (profilo proprio)**: `sharedUserVM` ha già `loadedUid === targetUid` e le collezioni `resolvedWatchlist`, `resolvedFavorites` e `resolvedWatched` in memoria. `ProfileMediaCategory.jsx` renderizza istantaneamente la griglia con **0 chiamate Firestore/TMDB** e **0 flash di `<LoadingScreen />`**, ereditando l'eventuale filtro attivo via query string `?type=movie|tv|season|episode`.
-2. **Ingresso diretto via URL su collezione valida** (`watchlist`, `favorites`, `watched`) **o visita profilo amico**: `useProfileLoader` invoca `UserViewModel.loadProfile` (Network-First + fallback IndexedDB per profilo proprio; online-only diretto su `UserBackend` per visitatore) e risolve i riferimenti nelle istanze `Movie`, `Series`, `Season` ed `Episode`.
+1. **Ingresso da `Profile.jsx` (profilo proprio nella stessa lingua)**: `sharedUserVM` ha già `loadedUid === targetUid && loadedLanguage === normalizedLang` e le collezioni `resolvedWatchlist`, `resolvedFavorites` e `resolvedWatched` in memoria. `ProfileMediaCategory.jsx` renderizza istantaneamente la griglia con **0 chiamate Firestore/TMDB** e **0 flash di `<LoadingScreen />`**, ereditando l'eventuale filtro attivo via query string `?type=movie|tv|season|episode`.
+2. **Ingresso diretto via URL su collezione valida** (`watchlist`, `favorites`, `watched`) **o visita profilo amico**: `useProfileLoader` invoca `UserViewModel.loadProfile` (Network-First + fallback IndexedDB per profilo proprio; online-only diretto su `UserBackend` per visitatore) e risolve i riferimenti nelle istanze `Movie`, `Series`, `Season` ed `Episode` nella lingua attiva.
 3. **URL con `:collection` invalido** (es. `voted`, `favourites`, slug inesistenti o proprietà del prototipo come `constructor`): `PROFILE_COLLECTION_KEYS.includes(collection)` è `false`, quindi `useProfileLoader` riceve `enabled: false` (**0 chiamate di rete**) e la View renderizza subito `DetailNotFound`.
-4. **Cambio filtro locale e cambio lingua `IT <-> EN`**: entrambi operano al 100% in memoria con **0 chiamate di rete** — il filtro agisce tramite `filterByMediaType` su `item.mediaType`, la lingua traduce live titolo pagina, badge conteggio, etichette filtro e `MediaCard`.
+4. **Cambio filtro locale e cambio lingua `IT <-> EN`**: il filtro opera al 100% in memoria tramite `filterByMediaType` su `item.mediaType`; al cambio lingua `useProfileLoader` riutilizza `currentUser` (**0 letture Firestore**) e ri-idrata le liste media nella nuova lingua tramite i Repository (TTL hit immediato se in cache, altrimenti 1 GET per media).
 
 ---
 
 ### 1.2 Layer ViewModel (`UserViewModel`, `useProfileLoader`)
 
 - **Validazione canonica (`PROFILE_COLLECTION_KEYS`)** ([UserViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/user/UserViewModel.js#L5)): elenco congelato `['watchlist', 'favorites', 'watched']` condiviso tra View e test.
-- **Condivisione stato (`sharedUserVM`)**: sul profilo proprio `useProfileLoader` riusa il singleton `sharedUserVM` ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L81-L263)); su profilo visitatore crea un'istanza isolata.
-- **Zero re-fetch al cambio lingua**: `useProfileLoader` incapsula il caricamento iniziale in `useEffectEvent`, escludendo `normalizedLang` dalle dipendenze di `useEffect`.
+- **Condivisione stato (`sharedUserVM`)**: sul profilo proprio `useProfileLoader` riusa il singleton `sharedUserVM` ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L189-L256)); su profilo visitatore crea un'istanza isolata.
+- **Cambio lingua guidato dal Repository**: `useProfileLoader` confronta `loadedUid === targetUid && loadedLanguage === normalizedLang`. Al cambio lingua mantiene `loadedUid` (nessun `<LoadingScreen />`, `0` chiamate `getUser`) e delega la ri-idratazione dei media ai Repository nella nuova lingua.
 - **Retry esplicito (`force: true`)**: la callback `retry` invoca `loadProfile(targetUid, { isVisitor, language: normalizedLang, force: true })` per forzare l'aggiornamento online e la ri-risoluzione dei media in caso di errore temporaneo o ritorno online.
 
 ---
 
 ### 1.3 Snodo Centrale: Layer Repository & Sorgente Remota (`UserRepository`, `UserBackend`, `MovieRepository`, `SeriesRepository`)
 
-Identico al layer dati documentato in [profile.md](file:///C:/GitHub_Repositories/Cameos/docs/pages/profile.md#L46-L62):
+Identico al layer dati documentato in [profile.md](file:///C:/GitHub_Repositories/Cameos/docs/pages/profile.md), [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md) e [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md):
 - **Profilo proprio**: `UserRepository.getUser` (`STORES.USERS`, sync modifiche pendenti, Network-First + fallback IndexedDB).
 - **Profilo visitatore**: `UserRepository.getVisitorProfile` → `UserBackend.getUserById` (solo online, senza cache locale di terzi).
-- **Risoluzione media**: `UserRepository.resolveUserMediaList` (max `5` worker concorrenti) → `MovieRepository` / `SeriesRepository` (TTL `300_000 ms`, dedup in-flight, fallback IndexedDB, arricchimento non distruttivo di `Season`/`Episode` con dati della serie padre).
+- **Risoluzione media**: `UserRepository.resolveUserMediaList` (max `5` worker concorrenti) → `MovieRepository` / `SeriesRepository` (1 GET nella lingua attiva, TTL `300_000 ms` indipendente per lingua, dedup in-flight, fallback IndexedDB isolato per lingua, arricchimento non distruttivo di `Season`/`Episode` con dati della serie padre).
 
 ---
 
@@ -57,7 +57,7 @@ Identico al layer dati documentato in [profile.md](file:///C:/GitHub_Repositorie
 | `uid` (`routeUid`) | `useParams().uid` → `useProfileLoader` | `undefined` (proprio) o UID visitatore | Determina `isVisitor`, l'isolamento del ViewModel e il fallback di `useGoBack`. |
 | `type` (query string) | `useSearchParams().get('type')` | `'movie' \| 'tv' \| 'season' \| 'episode'` (opzionale) | Passato da `Profile.jsx` tramite `APP_ROUTES.profileCollectionOf` per inizializzare lo stato locale `mediaTypeFilter`. Le variazioni successive nella pagina restano confinate allo stato React locale e non alterano URL o stato condiviso. |
 | `enabled` | `useProfileLoader` | `isValidCollection` | Garantisce `0` chiamate Firestore/TMDB quando lo slug `:collection` non è valido. |
-| `normalizedLang` | `useTranslation()` → `useProfileLoader` | `'it-IT'` o `'en-US'` | Usato solo su fetch iniziale / `retry` via `useEffectEvent`; il cambio lingua è live in memoria. |
+| `normalizedLang` | `useTranslation()` → `useProfileLoader` | `'it-IT'` o `'en-US'` | Confrontato con `loadedLanguage`: nessuna lettura `getUser` su cambio lingua, ri-idratazione delle liste media nella lingua attiva tramite Repository. |
 | `force` | `retry()` → `loadProfile` | `true` (solo su Retry) | Forza il ricaricamento completo bypassando `loadedUid` e TTL cache quando online. |
 
 ---
@@ -101,7 +101,7 @@ flowchart TD
 | `useSearchParams()` | `[searchParams]` | Legge una sola volta `?type=` nell'inizializzatore lazy di `useState` per ereditare l'eventuale filtro attivo in `Profile.jsx`. |
 | `useState` (`mediaTypeFilter`) | Inizializzatore validato contro `VALID_MEDIA_FILTERS` | Mantiene il filtro media localmente alla sola permanenza sulla pagina senza persisterlo all'uscita. |
 | `useAuth()` | `{ user, userProfile, loading: authLoading }` | Verifica autenticazione e fornisce `userProfile` al loader. |
-| `useTranslation()` | `{ t, normalizedLang }` | Traduzioni live di header, empty state e `DetailNotFound`; `normalizedLang` usato dal loader senza re-fetch. |
+| `useTranslation()` | `{ t, normalizedLang }` | Traduzioni live di header, empty state e `DetailNotFound`; `normalizedLang` guida la risoluzione delle liste media nella lingua attiva tramite `useProfileLoader`. |
 | `useProfileLoader(...)` | `enabled: isValidCollection` | Riusa `sharedUserVM` sul profilo proprio (zero fetch al passaggio da `Profile.jsx`), isola i visitatori e blocca il fetch su `:collection` invalido. |
 | `useGoBack(...)` | `APP_ROUTES.profileOf(isVisitor ? routeUid : undefined)` | Torna alla vista precedente nella history o ripiega sul profilo corrispondente. |
 | `useScrollToTop(...)` | `` `${targetUid \|\| 'me'}-${collection \|\| 'invalid'}` ``, `!authLoading && !isInitialLoading` | Resetta lo scroll solo a caricamento iniziale completato (parità con `MovieCategory`/`TVSeriesCategory`). |

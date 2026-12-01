@@ -94,24 +94,24 @@ test('Movie.getTrailersByPlatform returns one preferred trailer per platform whe
   ]);
 });
 
-test('MovieBackend.getMovieDetails appends videos and merges both supported languages', async () => {
+test('MovieBackend.getMovieDetails appends videos with include_video_language in a single request', async () => {
   const api = new ApiService({ apiKey: '0'.repeat(32) });
   const requestedUrls = [];
   api._performFetch = async (url) => {
     const parsed = new URL(url);
     requestedUrls.push(parsed);
-    const lang = parsed.searchParams.get('language');
     return {
       ok: true,
       status: 200,
       json: async () => ({
         id: 299534,
-        title: lang === 'it-IT' ? 'Avengers: Endgame' : 'Avengers: Endgame',
+        title: 'Avengers: Endgame',
         credits: { cast: [], crew: [] },
         videos: {
-          results: lang === 'it-IT'
-            ? [{ id: 'it1', key: 'CcoMZHqxA_U', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'it' }]
-            : [{ id: 'en1', key: 'TcMBFSGVi1c', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'en' }]
+          results: [
+            { id: 'it1', key: 'CcoMZHqxA_U', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'it' },
+            { id: 'en1', key: 'TcMBFSGVi1c', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'en' }
+          ]
         }
       })
     };
@@ -120,26 +120,26 @@ test('MovieBackend.getMovieDetails appends videos and merges both supported lang
   const backend = new MovieBackend(api);
   const movie = await backend.getMovieDetails({ movieId: 299534, language: 'it-IT' });
 
-  assert.ok(requestedUrls.every((u) => u.searchParams.get('append_to_response').includes('videos')));
+  assert.equal(requestedUrls.length, 1);
+  assert.ok(requestedUrls[0].searchParams.get('append_to_response').includes('videos'));
+  assert.equal(requestedUrls[0].searchParams.get('include_video_language'), 'it,en,null');
   assert.equal(movie.trailers.length, 2);
   assert.equal(movie.getTrailer('it')?.directUrl, 'https://www.youtube.com/watch?v=CcoMZHqxA_U');
   assert.equal(movie.getTrailer('en')?.embedUrl, 'https://www.youtube.com/embed/TcMBFSGVi1c?rel=0');
 });
 
-test('SeriesBackend appends videos for series, season, and episode across both languages', async () => {
+test('SeriesBackend appends videos for series, season, and episode in one request each', async () => {
   const api = new ApiService({ apiKey: '0'.repeat(32) });
   const requestedUrls = [];
   api._performFetch = async (url) => {
     const parsed = new URL(url);
     requestedUrls.push(parsed);
-    const lang = parsed.searchParams.get('language');
-    const isIt = lang === 'it-IT';
     return {
       ok: true,
       status: 200,
       json: async () => ({
         id: 1396,
-        name: isIt ? 'Titolo IT' : 'Title EN',
+        name: 'Titolo IT',
         status: 'Ended',
         number_of_seasons: 1,
         seasons: [{ season_number: 1, episode_count: 1 }],
@@ -147,9 +147,10 @@ test('SeriesBackend appends videos for series, season, and episode across both l
         episode_number: 1,
         episodes: [{ id: 101, episode_number: 1, name: 'Ep 1' }],
         videos: {
-          results: isIt
-            ? [{ id: 'it1', key: 'itTeaserKey', site: 'YouTube', type: 'Teaser', official: true, iso_639_1: 'it' }]
-            : [{ id: 'en1', key: 'enVimeoKey', site: 'Vimeo', type: 'Trailer', official: true, iso_639_1: 'en' }]
+          results: [
+            { id: 'it1', key: 'itTeaserKey', site: 'YouTube', type: 'Teaser', official: true, iso_639_1: 'it' },
+            { id: 'en1', key: 'enVimeoKey', site: 'Vimeo', type: 'Trailer', official: true, iso_639_1: 'en' }
+          ]
         }
       })
     };
@@ -160,8 +161,9 @@ test('SeriesBackend appends videos for series, season, and episode across both l
   const season = await backend.getSeasonDetails({ seriesId: 1396, seasonNumber: 1, language: 'it-IT' });
   const episode = await backend.getEpisodeDetails({ seriesId: 1396, seasonNumber: 1, episodeNumber: 1, language: 'it-IT' });
 
-  assert.equal(requestedUrls.length, 6);
+  assert.equal(requestedUrls.length, 3);
   assert.ok(requestedUrls.every((u) => u.searchParams.get('append_to_response').includes('videos')));
+  assert.ok(requestedUrls.every((u) => u.searchParams.get('include_video_language') === 'it,en,null'));
 
   for (const entity of [series, season, episode]) {
     assert.equal(entity.trailers.length, 2);

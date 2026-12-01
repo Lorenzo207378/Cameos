@@ -1,4 +1,5 @@
-import { getSavedLanguage, translate } from '../../utils/language/translations.js';
+import { resolveLangKey } from '../../utils/language/languages.js';
+import { translate } from '../../utils/language/translations.js';
 
 export const MEDIA_TYPES = Object.freeze(['movie', 'tv', 'season', 'episode']);
 
@@ -59,7 +60,7 @@ export const STATUS_KEY_MAP = Object.freeze({
  * @returns {Array<Object>}
  */
 export function getLocalizedGenres(genres, lang = undefined) {
-  const language = lang || getSavedLanguage();
+  const language = resolveLangKey(lang);
   return genres.map((genre) => {
     const key = GENRE_KEY_MAP[genre?.id];
     const name = key ? translate(`categories.${key}`, language) : genre?.name || '';

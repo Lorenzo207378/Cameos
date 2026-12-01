@@ -114,7 +114,7 @@ test('API deduplicates in-flight requests and returns independent enriched paylo
   const [a, b] = await Promise.all([first, second]);
   a.nested.value = 2;
   assert.equal(b.nested.value, 1);
-  assert.match(b.posterUrl.it, /\/w500\/poster.jpg$/);
+  assert.match(b.posterUrl, /\/w500\/poster.jpg$/);
   assert.equal('poster_path' in b, false);
 });
 

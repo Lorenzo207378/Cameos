@@ -1,23 +1,26 @@
 import { apiService as defaultApiService } from '../service/ApiService.js';
 import { normalizeMediaSearch, emptySearchPage } from '../utils/media/search.js';
-import { isExcludedMedia } from '../models/utils/index.js';
+import { isExcludedMedia } from '../models/utils/mediaLabels.js';
 
 const PAGE_SIZE = 20;
 
-/** Common remote search operations for media backends. */
+/**
+ * BaseBackend
+ * Operazioni remote condivise dai backend TMDB (discover, categorie, trending, ricerca).
+ */
 export class BaseBackend {
   /** @param {import('../service/ApiService.js').ApiService} [apiService] */
   constructor(apiService = defaultApiService) {
     this.apiService = apiService;
   }
 
-  /** Fetch localized genre list for movie or tv media. */
-  async _getGenres(mediaType, params = {}) {
+  /** Recupera l'elenco localizzato dei generi per film o serie TV. */
+  _getGenres(mediaType, params = {}) {
     return this.apiService.getGenres(mediaType, params);
   }
 
   /**
-   * Map a paginated API payload into domain models while keeping pagination metadata.
+   * Converte una pagina grezza TMDB in modelli di dominio preservando i metadati di paginazione.
    * @param {Record<string, any>} [data={}]
    * @param {(item: any) => any} [mapItem]
    * @returns {{ page: number, total_pages: number, total_results: number, results: Array<any> }}
@@ -32,13 +35,23 @@ export class BaseBackend {
     };
   }
 
-  /** Discover media with common filter parameters and domain model mapping. */
-  async _discoverMedia(
-    params,
-    discoverCall,
-    ModelClass
-  ) {
-    const { page = 1, sortBy = 'popularity.desc', genreId, watchProviderId, keywords, language } = params || {};
+  /**
+   * Esegue una chiamata `/discover` traducendo i filtri UI nei parametri TMDB.
+   * @template T
+   * @param {Record<string, any>|undefined} params
+   * @param {(queryParams: Record<string, any>) => Promise<Record<string, any>>} discoverCall
+   * @param {function(new:T, Object)} ModelClass
+   */
+  async _discoverMedia(params, discoverCall, ModelClass) {
+    const {
+      page = 1,
+      sortBy = 'popularity.desc',
+      genreId = undefined,
+      watchProviderId = undefined,
+      keywords = undefined,
+      language = undefined
+    } = params || {};
+
     const data = await discoverCall({
       page,
       sort_by: sortBy,
@@ -48,42 +61,71 @@ export class BaseBackend {
       with_keywords: keywords,
       language
     });
+
     return this._mapPaginatedResults(data, (item) => new ModelClass(item));
   }
 
-  /** Fetch media items for a configured category key (or delegate to upcoming feed). */
+  /**
+   * Recupera una categoria del catalogo (o delega al feed `upcoming`).
+   * @template T
+   * @param {Record<string, any>} categoryConfigMap
+   * @param {string} categoryKey
+   * @param {Record<string, any>|undefined} params
+   * @param {{
+   *   dateField: string,
+   *   getUpcoming: (opts: { page: number, language?: string }) => Promise<any>,
+   *   discoverCall: (queryParams: Record<string, any>) => Promise<Record<string, any>>,
+   *   ModelClass: function(new:T, Object)
+   * }} config
+   */
   async _getMediaByCategory(
     categoryConfigMap,
     categoryKey,
     params,
     { dateField, getUpcoming, discoverCall, ModelClass }
   ) {
-    const { page = 1, language, sortBy = 'popularity.desc' } = params || {};
+    const { page = 1, language = undefined, sortBy = 'popularity.desc' } = params || {};
     if (categoryKey === 'upcoming') {
       return getUpcoming({ page, language });
     }
 
-    const config = categoryConfigMap[categoryKey] || {};
+    const categoryConfig = categoryConfigMap[categoryKey] || {};
     const today = new Date().toISOString().slice(0, 10);
+
     const data = await discoverCall({
       page,
       sort_by: sortBy,
       [dateField]: today,
       language,
-      ...(config.genreId ? { with_genres: config.genreId } : {}),
-      ...(config.additionalParams || {})
+      ...(categoryConfig.genreId ? { with_genres: categoryConfig.genreId } : {}),
+      ...(categoryConfig.additionalParams || {})
     });
+
     return this._mapPaginatedResults(data, (item) => new ModelClass(item));
   }
 
-  /** Fetch trending media with optional released-date filtering and result cap. */
-  async _getTrendingMedia(
-    params,
-    { dateFields, trendingCall, ModelClass }
-  ) {
-    const { timeWindow = 'month', page = 1, language, onlyReleased, limit = 10 } = params || {};
+  /**
+   * Recupera i titoli di tendenza applicando eventuale filtro sugli gia' usciti e limite risultati.
+   * @template T
+   * @param {Record<string, any>|undefined} params
+   * @param {{
+   *   dateFields: [string, string],
+   *   trendingCall: (timeWindow: string, opts: { page: number, language?: string }) => Promise<Record<string, any>>,
+   *   ModelClass: function(new:T, Object)
+   * }} config
+   */
+  async _getTrendingMedia(params, { dateFields, trendingCall, ModelClass }) {
+    const {
+      timeWindow = 'month',
+      page = 1,
+      language = undefined,
+      onlyReleased = undefined,
+      limit = 10
+    } = params || {};
+
     const data = await trendingCall(timeWindow, { page, language });
     let items = data.results || [];
+
     if (onlyReleased) {
       const today = new Date().toISOString().slice(0, 10);
       items = items.filter((item) => {
@@ -91,75 +133,88 @@ export class BaseBackend {
         return !releaseDate || releaseDate <= today;
       });
     }
+
     if (typeof limit === 'number' && limit > 0) {
       items = items.slice(0, limit);
     }
+
     return this._mapPaginatedResults({ ...data, results: items }, (item) => new ModelClass(item));
   }
 
   /**
-   * Run an async enrichment worker over an array with bounded concurrency, preserving order.
-   * @param {Array<any>} [items=[]]
-   * @param {number} [concurrency=4]
-   * @param {(item: any, index: number) => Promise<any>} [workerFn]
-   * @returns {Promise<Array<any>>}
+   * Risolve l'ID della persona piu' pertinente (preferendo una corrispondenza esatta sul nome).
+   * @param {string} [query='']
+   * @param {string} [language]
+   * @returns {Promise<number|undefined>}
    */
-  async _enrichWithConcurrency(items = [], concurrency = 4, workerFn = undefined) {
-    if (!Array.isArray(items) || items.length === 0) return [];
-    if (typeof workerFn !== 'function') return [...items];
-    const results = new Array(items.length);
-    const workerCount = Math.min(Math.max(1, concurrency), items.length);
-    let nextIndex = 0;
-
-    await Promise.all(
-      Array.from({ length: workerCount }, async () => {
-        while (nextIndex < items.length) {
-          const currentIndex = nextIndex++;
-          results[currentIndex] = await workerFn(items[currentIndex], currentIndex);
-        }
-      })
-    );
-    return results;
-  }
-
-  /** Resolve the most relevant person, preferring an exact name among the API matches. */
-  async _resolvePersonId(query, language) {
+  async _resolvePersonId(query = '', language = undefined) {
+    if (!query) return undefined;
     const data = await this.apiService.searchPeople({ query, page: 1, language });
     const people = data.results || [];
-    const person = people.find((item) => item.name?.toLowerCase() === query.toLowerCase()) || people[0];
-    return person?.id;
+    const targetName = query.toLowerCase();
+    const match = people.find((item) => item.name?.toLowerCase() === targetName) || people[0];
+    return match?.id;
   }
 
   /**
-   * Search actor/director credits, deduplicate media, then paginate the complete result.
+   * Cerca i crediti di un attore o regista, deduplica per ID, ordina per popolarita' e pagina.
    * @param {'movie'|'tv'} mediaType
    * @param {import('../utils/media/search.js').MediaSearchParams} params
    */
   async _searchPersonCredits(mediaType, { searchBy, query, personId = undefined, page = 1, language = undefined }) {
     const resolvedPersonId = personId ?? (await this._resolvePersonId(query, language));
-    if (!resolvedPersonId) return emptySearchPage(page);
-    const credits = await this.apiService.getPersonMediaCredits(resolvedPersonId, mediaType, { language });
-    const items = searchBy === 'actor' ? credits.cast || [] : (credits.crew || []).filter((item) => item.job === 'Director');
-    const unique = new Map();
-    for (const item of items) {
-      const excluded = isExcludedMedia({
-        ...item, genreIds: item.genreIds || item.genre_ids,
-        title: item.title || item.name || Object.values(item.titles || {})[0] || ''
-      });
-      if (item.id !== null && item.id !== undefined && !excluded && !unique.has(Number(item.id))) unique.set(Number(item.id), item);
+    if (!resolvedPersonId) {
+      return emptySearchPage(page);
     }
-    const results = [...unique.values()].sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+
+    const credits = await this.apiService.getPersonMediaCredits(resolvedPersonId, mediaType, { language });
+    const rawItems = searchBy === 'actor'
+      ? (credits.cast || [])
+      : (credits.crew || []).filter((item) => item.job === 'Director');
+
+    const uniqueById = new Map();
+    for (const item of rawItems) {
+      if (item.id === null || item.id === undefined) continue;
+
+      const numericId = Number(item.id);
+      if (uniqueById.has(numericId)) continue;
+
+      const candidateTitle = item.title || item.name || Object.values(item.titles || {})[0] || '';
+      const excluded = isExcludedMedia({
+        ...item,
+        genreIds: item.genreIds || item.genre_ids,
+        title: candidateTitle
+      });
+      if (!excluded) {
+        uniqueById.set(numericId, item);
+      }
+    }
+
+    const sortedResults = Array.from(uniqueById.values()).sort(
+      (a, b) => (b.popularity || 0) - (a.popularity || 0)
+    );
+    const start = (page - 1) * PAGE_SIZE;
+
     return {
-      page, total_results: results.length, total_pages: Math.ceil(results.length / PAGE_SIZE),
-      results: results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+      page,
+      total_results: sortedResults.length,
+      total_pages: Math.ceil(sortedResults.length / PAGE_SIZE),
+      results: sortedResults.slice(start, start + PAGE_SIZE)
     };
   }
 
-  /** Shared remote search for MovieBackend and SeriesBackend. */
+  /**
+   * Ricerca remota condivisa tra MovieBackend e SeriesBackend (titolo, genere, attore o regista).
+   * @template T
+   * @param {'movie'|'tv'} mediaType
+   * @param {import('../utils/media/search.js').MediaSearchParams} params
+   * @param {function(new:T, Object)} ModelClass
+   */
   async _searchMedia(mediaType, params, ModelClass) {
     const search = normalizeMediaSearch(params);
     const { searchBy, query, page, language } = search;
     let data;
+
     if (searchBy === 'title') {
       if (!query) return emptySearchPage();
       data = mediaType === 'movie'
@@ -168,8 +223,9 @@ export class BaseBackend {
     } else if (searchBy === 'genre') {
       let genreId = search.genreId;
       if (!genreId) {
-        const genres = await this.apiService.getGenres(mediaType, { language });
-        genreId = genres.genres?.find((genre) => genre.name.toLowerCase() === query.toLowerCase())?.id;
+        const genresData = await this.apiService.getGenres(mediaType, { language });
+        const targetGenre = query.toLowerCase();
+        genreId = genresData.genres?.find((genre) => genre.name.toLowerCase() === targetGenre)?.id;
         if (!genreId) return emptySearchPage(page);
       }
       data = mediaType === 'movie'
@@ -178,9 +234,14 @@ export class BaseBackend {
     } else {
       data = await this._searchPersonCredits(mediaType, search);
     }
-    // Raw credits retain role/video metadata; models also resolve localized title maps.
-    const results = (data.results || []).filter((item) => !isExcludedMedia(item))
-      .map((item) => new ModelClass(item)).filter((item) => !isExcludedMedia(item));
+
+    // Il primo filtro scarta i contenuti video/ruoli presenti solo sul payload grezzo;
+    // il secondo verifica anche i titoli risolti sul modello di dominio.
+    const results = (data.results || [])
+      .filter((item) => !isExcludedMedia(item))
+      .map((item) => new ModelClass(item))
+      .filter((model) => !isExcludedMedia(model));
+
     return { ...data, results };
   }
 }
