@@ -15,7 +15,6 @@ import CrewCredits from '../components/media/CrewCredits.jsx';
 import ReviewSection from '../components/ReviewSection.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import TVSeasonsSection from '../components/tv/TVSeasonsSection.jsx';
-import { getReviewsForTarget } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { useMovieImagesReady } from '../utils/imageUtils.js';
@@ -60,7 +59,6 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
   const loading = isSeriesLoading(id);
   const activeSeriesError = String(requestedSeriesId) === String(id) ? seriesError : null;
 
-  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [isProvidersModalOpen, setIsProvidersModalOpen] = useState(false);
   const [selectedSeasonNumber, setSelectedSeasonNumber] = useState(() => parseSeasonParam(seasonParam));
   const [revealedSeriesId, setRevealedSeriesId] = useState(/** @type {string|null} */ (null));
@@ -126,10 +124,6 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
     () => getSeriesCastAndCameos(series, { language: normalizedLang }),
     [series, normalizedLang, getSeriesCastAndCameos]
   );
-
-  const reviews = useMemo(() => {
-    return series ? getReviewsForTarget(`tv:${series.id}`) : [];
-  }, [series]);
 
   const isLoadingSeason = isSeasonLoading(id, activeSeasonNumber);
 
@@ -288,10 +282,8 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
 
         {/* SEZIONE: RECENSIONI UTENTI SCROLLABILI & FORM */}
         <ReviewSection
-          initialReviews={reviews}
           targetKey={`tv:${series.id}`}
-          isModalOpen={isReviewModalOpen}
-          onCloseModal={() => setIsReviewModalOpen(false)}
+          collapsible
           title={isMobile ? t('reviews.sectionTitle') : `${t('reviews.sectionTitle')} - ${seriesTitle}`}
         />
       </div>

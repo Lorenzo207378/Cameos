@@ -587,39 +587,43 @@ async function main() {
   assert.equal(searchedByUid[0].username, 'StanLeeFan');
   console.log('Flusso richieste amicizia (invio, blocco duplicati, accettazione, rifiuto, eliminazione pending) e ricerca online-only verificati.');
 
-  // Reviews, Ratings & Likes on Movie, Series, Season, Episode
+  // Ratings and optional reviews are supported for movies and TV series.
   const { review: movieReview } = await userRepo.saveReview('uid_test_1', {
     mediaType: 'movie',
     mediaId: 299534,
-    rating: 9,
+    rating: 4.5,
     text: 'Finale epico!',
     liked: true
   });
   assert.ok(movieReview instanceof Review, 'saveReview must return Review domain model');
   assert.equal(movieReview.targetKey, 'movie:299534');
 
-  const { review: episodeReview } = await userRepo.saveReview('uid_test_1', {
+  const { review: seriesReview } = await userRepo.saveReview('uid_test_1', {
+    mediaType: 'tv',
+    mediaId: 1418,
+    rating: 5,
+    liked: true
+  });
+  assert.equal(seriesReview.targetKey, 'tv:1418');
+  assert.equal(seriesReview.text, '', 'A rating must be saved without requiring a comment');
+  await assert.rejects(userRepo.saveReview('uid_test_1', {
     mediaType: 'episode',
     mediaId: 1418,
     seasonNumber: 3,
     episodeNumber: 16,
-    rating: 10,
-    text: 'Cameo di Stan Lee leggendario!',
-    liked: true
-  });
-  assert.equal(episodeReview.targetKey, 'episode:1418:3:16');
+    rating: 5
+  }), /only for movies and TV series/);
 
   // Friend likes user's review -> triggers notification to author
-  const likedReview = await userRepo.toggleReviewLike(episodeReview.id, 'uid_friend_2');
+  const likedReview = await userRepo.toggleReviewLike(seriesReview.id, 'uid_friend_2');
   assert.equal(likedReview.likesCount, 1);
   assert.ok(likedReview.likes.includes('uid_friend_2'));
 
-  const mediaStats = await userRepo.getMediaStats({ mediaType: 'episode', mediaId: 1418, seasonNumber: 3, episodeNumber: 16 });
+  const mediaStats = await userRepo.getMediaStats({ mediaType: 'tv', mediaId: 1418 });
   assert.ok(mediaStats instanceof MediaStats, 'getMediaStats must return MediaStats domain model');
-  assert.equal(mediaStats.averageRating, 10);
+  assert.equal(mediaStats.averageRating, 5);
   assert.equal(mediaStats.likesCount, 1);
-  assert.equal(mediaStats.watchedCount, 1);
-  console.log(`Recensioni e MediaStats verificate (Episode stats: avg=${mediaStats.averageRating}, likes=${mediaStats.likesCount}, watched=${mediaStats.watchedCount}).`);
+  console.log(`Recensioni e MediaStats verificate (TV stats: avg=${mediaStats.averageRating}, likes=${mediaStats.likesCount}).`);
 
   // Notifications verification (friend request accepted + review liked)
   const lorenzoNotifications = await userRepo.getUserNotifications('uid_test_1');

@@ -137,6 +137,23 @@
   color: #34d399;
 }
 
+.profile-reviews-media-filter {
+  width: auto;
+  min-width: 6rem;
+  max-width: 8rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  color: var(--app-text-primary, #F8FAFC);
+  background-color: rgba(16, 23, 32, 0.9);
+  border-color: rgba(255, 255, 255, 0.18);
+  font-size: 0.75rem;
+}
+
+.profile-reviews-media-filter:focus {
+  color: var(--app-text-primary, #F8FAFC);
+  background-color: rgba(16, 23, 32, 0.9);
+}
+
 .profile-reviews-scroll-list {
   flex: 1 1 auto;
   min-height: 0;

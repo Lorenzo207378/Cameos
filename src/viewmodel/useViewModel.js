@@ -205,6 +205,14 @@ export function useProfileLoader({
     initialUser: isVisitor ? null : (userProfile || user),
     shared: !isVisitor
   });
+  const reviewVm = useReviewViewModel({ language: normalizedLang });
+  const {
+    userReviews: storedUserReviews,
+    userReviewsUid,
+    loading: reviewsLoading,
+    error: reviewsError,
+    loadUserReviews
+  } = reviewVm;
   const {
     currentUser,
     loadedUid,
@@ -225,6 +233,7 @@ export function useProfileLoader({
 
   const runInitialLoad = useEffectEvent((uidToLoad, visitorMode) => {
     void loadProfile(uidToLoad, { isVisitor: visitorMode, language: normalizedLang });
+    void loadUserReviews(uidToLoad);
   });
 
   useEffect(() => {
@@ -232,12 +241,24 @@ export function useProfileLoader({
     runInitialLoad(targetUid, isVisitor);
   }, [enabled, user?.uid, targetUid, isVisitor, loadedUid]);
 
+  useEffect(() => {
+    if (!enabled || !user?.uid || !targetUid || userReviewsUid === targetUid) return;
+    void loadUserReviews(targetUid);
+  }, [enabled, user?.uid, targetUid, userReviewsUid, loadUserReviews]);
+
   const retry = useCallback(() => {
     if (!enabled || !user?.uid || !targetUid) return;
     void loadProfile(targetUid, { isVisitor, language: normalizedLang, force: true });
-  }, [enabled, user?.uid, targetUid, isVisitor, loadProfile, normalizedLang]);
+    void loadUserReviews(targetUid);
+  }, [enabled, user?.uid, targetUid, isVisitor, loadProfile, loadUserReviews, normalizedLang]);
 
   const isInitialLoading = Boolean(enabled && user?.uid && targetUid && loadedUid !== targetUid && !error);
+  const userReviews = userReviewsUid === targetUid ? storedUserReviews : [];
+  const userReviewsById = new Map(userReviews.map((review) => [review.id, review]));
+  const resolvedReviewItems = resolvedReviews.map(({ media, review }) => ({
+    media,
+    review: userReviewsById.get(review.id) || review
+  }));
 
   return {
     isVisitor,
@@ -251,7 +272,10 @@ export function useProfileLoader({
     resolvedWatchlist,
     resolvedFavorites,
     resolvedWatched,
-    resolvedReviews,
+    resolvedReviews: resolvedReviewItems,
+    reviewsLoading,
+    reviewsError,
+    userReviews,
     loading,
     isInitialLoading,
     error,

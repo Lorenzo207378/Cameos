@@ -2026,7 +2026,7 @@ try {
   assert.equal(await evaluate('window.episodeDetailEdgeStats.episodeCalls.length'), episodeCallsBeforeSwitch, 'Language switch must not refetch episode details');
   assert.ok((await evaluate('document.querySelector(".media-overview-card")?.textContent || ""')).includes('Season 3 • Episode 16'), 'MediaOverview episode badge must translate live to EN');
   assert.ok((await evaluate('document.querySelector(".media-overview-card .media-overview-rating-badge.is-tmdb")?.textContent || ""')).includes('42 votes'), 'MediaOverview TMDb episode rating pill must display and translate votes live to EN');
-  assert.equal(await evaluate('Boolean(document.querySelector(".media-overview-card .media-overview-rating-badge.is-cameos"))'), true, 'MediaOverview episode must display Cameos rating pill');
+  assert.equal(await evaluate('Boolean(document.querySelector(".media-overview-card .media-overview-rating-badge.is-cameos"))'), false, 'MediaOverview episode must not display community ratings');
   assert.equal((await evaluate('document.querySelector(".media-detail-card")?.textContent || ""')).includes('42 votes'), false, 'MediaDetail episode sheet must no longer duplicate rating row');
   await evaluate('window.switchEpisodeDetailLanguage("it")');
   await until('document.querySelector(".episode-detail-page h1")?.textContent === "Episodio Dettaglio IT"', 'Restoring Italian language updates TVSeriesEpisodeDetail immediately');

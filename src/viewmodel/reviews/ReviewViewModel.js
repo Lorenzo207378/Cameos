@@ -1,12 +1,14 @@
 import { BaseViewModel } from '../BaseViewModel.js';
 import { reviewRepository as defaultReviewRepository } from '../../repository/reviews/ReviewRepository.js';
 import { normalizeMediaReference } from '../../models/utils/index.js';
+import { Review } from '../../models/Review.js';
 
 /**
  * @typedef {Object} ReviewViewModelState
  * @property {string|null} mediaTargetKey
  * @property {Array<import('../../models/Review.js').Review>} mediaReviews
  * @property {Array<import('../../models/Review.js').Review>} userReviews
+ * @property {string|null} userReviewsUid
  * @property {import('../../models/MediaStats.js').MediaStats|null} currentMediaStats
  * @property {boolean} loading
  * @property {string|null} error
@@ -32,6 +34,7 @@ export class ReviewViewModel extends BaseViewModel {
         mediaTargetKey: null,
         mediaReviews: [],
         userReviews: [],
+        userReviewsUid: null,
         currentMediaStats: null
       },
       options
@@ -51,7 +54,7 @@ export class ReviewViewModel extends BaseViewModel {
   }
 
   /**
-   * Carica recensioni e statistiche di un'opera multimediale (film, serie, stagione, episodio)
+   * Carica recensioni e statistiche di un film o una serie TV
    * @param {Object|string|number} targetInput
    * @returns {Promise<Object|null>}
    */
@@ -71,6 +74,24 @@ export class ReviewViewModel extends BaseViewModel {
         return { mediaReviews, currentMediaStats, mediaTargetKey: targetKey };
       },
       (data) => data
+    );
+  };
+
+  /**
+   * Carica le recensioni di un film o una serie TV senza richiedere nuovamente le statistiche.
+   * @param {Object|string|number} targetInput
+   * @returns {Promise<Array<import('../../models/Review.js').Review>|null>}
+   */
+  loadMediaReviews = (targetInput) => {
+    const { targetKey } = normalizeMediaReference(targetInput);
+    if (this.state.mediaTargetKey !== targetKey) {
+      this.setState({ mediaTargetKey: targetKey, mediaReviews: [], currentMediaStats: null });
+    }
+
+    return this.runAsync(
+      'loadMediaReviews',
+      () => this.repository.getMediaReviews(targetInput),
+      (mediaReviews) => ({ mediaTargetKey: targetKey, mediaReviews })
     );
   };
 
@@ -116,10 +137,17 @@ export class ReviewViewModel extends BaseViewModel {
    * @returns {Promise<Array<Object>|null>}
    */
   loadUserReviews = (uid) => {
+    if (!uid) {
+      this.setState({ userReviews: [], userReviewsUid: null });
+      return Promise.resolve([]);
+    }
+    if (this.state.userReviewsUid !== uid) {
+      this.setState({ userReviews: [], userReviewsUid: uid });
+    }
     return this.runAsync(
       'loadUserReviews',
       () => this.repository.getUserReviews(uid),
-      (userReviews) => ({ userReviews })
+      (userReviews) => ({ userReviews, userReviewsUid: uid })
     );
   };
 
@@ -130,6 +158,13 @@ export class ReviewViewModel extends BaseViewModel {
    * @returns {Promise<Object|null>}
    */
   saveReview = (uid, reviewInput) => {
+    const review = new Review(reviewInput);
+    if (!['movie', 'tv'].includes(review.mediaType)) {
+      throw new Error('Ratings are supported only for movies and TV series');
+    }
+    if (!Review.isValidRating(review.rating)) {
+      throw new Error('A rating from 1 to 5 in half-star increments is required');
+    }
     return this.runAsync(
       'saveReview',
       () => this.repository.saveReview(uid, reviewInput),
@@ -151,7 +186,7 @@ export class ReviewViewModel extends BaseViewModel {
    * Elimina una recensione
    * @param {string} uid
    * @param {string} reviewId
-   * @returns {Promise<boolean|null>}
+   * @returns {Promise<import('../../models/MediaStats.js').MediaStats|null>}
    */
   removeReview = (uid, reviewId) => {
     return this.runAsync(

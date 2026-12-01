@@ -6,7 +6,6 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import { usePageReady } from '../utils/use/usePageReady.js';
 import { useScrollToTop } from '../utils/domUtils.js';
 import ReviewSection from '../components/ReviewSection.jsx';
-import { INITIAL_COMMUNITY_REVIEWS } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { MOVIE_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
 import { getMovieCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
@@ -54,11 +53,6 @@ export default function Movies() {
     void loadFilmsFeed({ initialPages: 2, language: normalizedLang });
     void loadFamousCameos({ limit: 16, language: normalizedLang, onlyIfEmpty: true, force: true });
   }, [loadFilmsFeed, loadFamousCameos, normalizedLang]);
-
-  const movieReviews = useMemo(
-    () => INITIAL_COMMUNITY_REVIEWS.filter((r) => r.mediaType === 'movie'),
-    []
-  );
 
   const carouselSections = useMemo(
     () => getMovieCarouselSections({ upcomingMovies, categoryMovies }, t),
@@ -140,7 +134,6 @@ export default function Movies() {
 
         {/* SEZIONE: RECENSIONI DELLA COMMUNITY */}
         <ReviewSection
-          initialReviews={movieReviews}
           targetKey="movie:299534"
           title={t('reviews.sectionTitle')}
         />

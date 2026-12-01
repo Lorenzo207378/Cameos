@@ -1,4 +1,5 @@
 import PropTypes from 'prop-types';
+import { useMemo, useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { resolveLocalizedText } from '../../models/utils/index.js';
 import '../../css/common/mediaIconButton.css';
@@ -25,6 +26,8 @@ function resolveReviewTitle(media, review, langKey) {
  * @param {number} [props.reviewsCount=0]
  * @param {boolean} [props.loading=false]
  * @param {boolean} [props.isCollapsed=false]
+ * @param {string|null} [props.error=null]
+ * @param {() => void} [props.onRetry]
  * @param {() => void} [props.onToggleCollapse]
  * @returns {import('react').ReactElement}
  */
@@ -33,16 +36,37 @@ export default function ProfileReviewsList({
   reviewsCount = 0,
   loading = false,
   isCollapsed = false,
+  error = null,
+  onRetry = undefined,
   onToggleCollapse = undefined
 }) {
   const { t, langKey } = useTranslation();
+  const [mediaTypeFilter, setMediaTypeFilter] = useState(/** @type {'all'|'movie'|'tv'} */ ('all'));
+  const filteredReviewItems = useMemo(
+    () => mediaTypeFilter === 'all'
+      ? reviewItems
+      : reviewItems.filter(({ review, media }) => (review?.mediaType || media?.mediaType || 'movie') === mediaTypeFilter),
+    [reviewItems, mediaTypeFilter]
+  );
 
   return (
     <aside className="profile-reviews-panel d-flex flex-column w-100 h-100">
       <div className="profile-reviews-header d-flex align-items-center gap-2 flex-shrink-0 pb-2 mb-2">
         <i className="bi bi-chat-square-text-fill text-success" aria-hidden="true" />
         <h2 className="profile-reviews-title mb-0">{t('profile.reviewsHeading')}</h2>
-        <span className="profile-reviews-counter">({reviewsCount})</span>
+        <span className="profile-reviews-counter">({mediaTypeFilter === 'all' ? reviewsCount : filteredReviewItems.length})</span>
+        <label className="visually-hidden" htmlFor="profile-reviews-media-filter">{t('profile.filterLabel')}</label>
+        <select
+          id="profile-reviews-media-filter"
+          className="form-select form-select-sm profile-reviews-media-filter"
+          value={mediaTypeFilter}
+          onChange={(event) => setMediaTypeFilter(/** @type {'all'|'movie'|'tv'} */ (event.target.value))}
+          aria-label={t('profile.filterLabel')}
+        >
+          <option value="all">{t('profile.filterAll')}</option>
+          <option value="movie">{t('profile.filterMovies')}</option>
+          <option value="tv">{t('profile.filterSeries')}</option>
+        </select>
         {onToggleCollapse && (
           <button
             type="button"
@@ -58,19 +82,28 @@ export default function ProfileReviewsList({
       </div>
 
       <div className="profile-reviews-scroll-list scrollbar-none pe-1">
-        {loading && reviewItems.length === 0 ? (
+        {error && filteredReviewItems.length === 0 && !loading ? (
+          <div className="profile-reviews-state py-4 px-3 text-center text-danger" role="alert">
+            <p className="mb-2 profile-state-text">{error}</p>
+            {onRetry && (
+              <button type="button" className="btn btn-outline-success btn-sm rounded-pill" onClick={onRetry}>
+                {t('common.retry')}
+              </button>
+            )}
+          </div>
+        ) : loading && filteredReviewItems.length === 0 ? (
           <div className="profile-reviews-state py-4 px-3 text-center text-white-50" role="status">
             <span className="spinner-border spinner-border-sm text-success me-2" aria-hidden="true" />
             <span className="profile-state-text">{t('common.loading')}</span>
           </div>
-        ) : reviewItems.length === 0 ? (
+        ) : filteredReviewItems.length === 0 ? (
           <div className="profile-reviews-state py-4 px-3 text-center text-white-50">
             <i className="bi bi-chat-square text-secondary d-block mb-2 fs-4" aria-hidden="true" />
             <p className="mb-0 profile-state-text">{t('profile.noReviewsYet')}</p>
           </div>
         ) : (
           <div className="d-flex flex-column gap-3">
-            {reviewItems.map(({ media, review }, index) => (
+            {filteredReviewItems.map(({ media, review }, index) => (
               <article
                 key={review?.id || review?.targetKey || index}
                 className="profile-review-placeholder-card p-2"
@@ -103,5 +136,7 @@ ProfileReviewsList.propTypes = {
   reviewsCount: PropTypes.number,
   loading: PropTypes.bool,
   isCollapsed: PropTypes.bool,
+  error: PropTypes.string,
+  onRetry: PropTypes.func,
   onToggleCollapse: PropTypes.func
 };

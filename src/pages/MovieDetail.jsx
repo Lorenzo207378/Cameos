@@ -13,7 +13,6 @@ import { DetailBackdrop, DetailNotFound } from '../components/media/MediaDetailL
 import CrewCredits from '../components/media/CrewCredits.jsx';
 import ReviewSection from '../components/ReviewSection.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
-import { getReviewsForTarget } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { useMovieImagesReady } from '../utils/imageUtils.js';
@@ -34,7 +33,6 @@ export default function MovieDetail() {
   const loading = isMovieLoading(id);
   const activeMovieError = String(requestedMovieId) === String(id) ? movieError : null;
 
-  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [isProvidersModalOpen, setIsProvidersModalOpen] = useState(false);
   const [revealedMovieId, setRevealedMovieId] = useState(/** @type {string|null} */ (null));
 
@@ -59,10 +57,6 @@ export default function MovieDetail() {
     () => getMovieCastAndCameos(movie, { language: normalizedLang }),
     [movie, normalizedLang, getMovieCastAndCameos]
   );
-
-  const reviews = useMemo(() => {
-    return movie ? getReviewsForTarget(`movie:${movie.id}`) : [];
-  }, [movie]);
 
   const movieId = movie ? String(movie.id) : null;
   const backdropSrc = movie?.getBackdropUrl(langKey, 'w1280');
@@ -189,10 +183,8 @@ export default function MovieDetail() {
 
         {/* SEZIONE: RECENSIONI UTENTI SCROLLABILI & FORM */}
         <ReviewSection
-          initialReviews={reviews}
           targetKey={`movie:${movie.id}`}
-          isModalOpen={isReviewModalOpen}
-          onCloseModal={() => setIsReviewModalOpen(false)}
+          collapsible
           title={isMobile ? t('reviews.sectionTitle') : `${t('reviews.sectionTitle')} - ${movieTitle}`}
         />
       </div>

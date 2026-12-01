@@ -265,16 +265,13 @@ async function main() {
 
   // Review + MediaStats via ViewModel
   const savedReview = await userVm.saveReview({
-    mediaType: 'episode',
-    mediaId: 1418,
-    seasonNumber: 3,
-    episodeNumber: 16,
-    rating: 9.5,
-    text: 'Super episodio!',
+    mediaType: 'movie',
+    mediaId: 299534,
+    rating: 4.5,
     liked: true
   });
   assert.equal(userVm.state.mediaReviews.length, 1, 'mediaReviews must contain submitted review');
-  assert.equal(userVm.state.currentMediaStats.averageRating, 9.5, 'currentMediaStats must reflect rating');
+  assert.equal(userVm.state.currentMediaStats.averageRating, 4.5, 'currentMediaStats must reflect half-star rating');
   console.log(`UserViewModel: utente "${userVm.state.currentUser.username}" | amici: ${userVm.state.friends.length} | recensioni: ${userVm.state.mediaReviews.length}`);
 
   await userVm.removeReview(savedReview.id);
@@ -377,23 +374,34 @@ async function main() {
 
   // ReviewViewModel
   const reviewVm = new ReviewViewModel(reviewRepo);
+  assert.throws(() => reviewVm.saveReview('uid_vm_1', {
+    mediaType: 'movie',
+    mediaId: 299535
+  }), /rating from 1 to 5/);
+  assert.throws(() => reviewVm.saveReview('uid_vm_1', {
+    mediaType: 'episode',
+    mediaId: 1418,
+    seasonNumber: 3,
+    episodeNumber: 16,
+    rating: 4
+  }), /only for movies and TV series/);
   await reviewVm.saveReview('uid_vm_1', {
     mediaType: 'movie',
-    mediaId: 299534,
-    rating: 10,
-    text: 'Capolavoro!',
+    mediaId: 299535,
+    rating: 4.5,
     liked: true
   });
-  await reviewVm.loadMediaFeedback({ mediaType: 'movie', mediaId: 299534 });
+  await reviewVm.loadMediaReviews({ mediaType: 'movie', mediaId: 299535 });
   assert.equal(reviewVm.state.mediaReviews.length, 1);
-  assert.equal(reviewVm.state.currentMediaStats.averageRating, 10);
+  assert.equal(reviewVm.state.mediaReviews[0].text, '');
   const [loadedStats1, loadedStats2] = await Promise.all([
-    reviewVm.loadMediaStats({ mediaType: 'movie', mediaId: 299534 }),
-    reviewVm.loadMediaStats({ mediaType: 'movie', mediaId: 299534 })
+    reviewVm.loadMediaStats({ mediaType: 'movie', mediaId: 299535 }),
+    reviewVm.loadMediaStats({ mediaType: 'movie', mediaId: 299535 })
   ]);
-  assert.equal(loadedStats1?.averageRating, 10);
+  assert.equal(loadedStats1?.averageRating, 4.5);
   assert.equal(loadedStats2?.likesCount, 1);
-  await reviewVm.toggleMediaLike('uid_vm_3', { mediaType: 'movie', mediaId: 299534 });
+  assert.equal(reviewVm.state.currentMediaStats?.averageRating, 4.5);
+  await reviewVm.toggleMediaLike('uid_vm_3', { mediaType: 'movie', mediaId: 299535 });
   assert.equal(reviewVm.state.currentMediaStats?.likesCount, 2);
   console.log('ReviewViewModel verificato (recensioni, like diretti e statistiche MediaStats nello stato).');
 

@@ -223,7 +223,7 @@ export class ReviewRepository extends BaseRepository {
    * @param {Object|string|number} targetInput
    * @param {string} listName
    * @param {boolean} isAdded
-   * @returns {Promise<MediaStats>}
+   * @returns {Promise<MediaStats|null>}
    */
   async syncMediaPreference(uid, targetInput, listName, isAdded) {
     if (!this.isOnline()) return null;

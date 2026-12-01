@@ -6,7 +6,6 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import { usePageReady } from '../utils/use/usePageReady.js';
 import { useScrollToTop } from '../utils/domUtils.js';
 import ReviewSection from '../components/ReviewSection.jsx';
-import { INITIAL_COMMUNITY_REVIEWS } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { SERIES_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
 import { getSeriesCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
@@ -54,11 +53,6 @@ export default function TVSeries() {
     void loadSeriesFeed({ initialPages: 2, language: normalizedLang });
     void loadFamousCameos({ limit: 16, language: normalizedLang, onlyIfEmpty: true, force: true });
   }, [loadSeriesFeed, loadFamousCameos, normalizedLang]);
-
-  const tvReviews = useMemo(
-    () => INITIAL_COMMUNITY_REVIEWS.filter((r) => r.mediaType === 'tv' || r.mediaType === 'episode'),
-    []
-  );
 
   const carouselSections = useMemo(
     () => getSeriesCarouselSections({ upcomingSeries, categorySeries }, t),
@@ -140,7 +134,6 @@ export default function TVSeries() {
 
         {/* SEZIONE: RECENSIONI DELLA COMMUNITY */}
         <ReviewSection
-          initialReviews={tvReviews}
           targetKey="tv:1418"
           title={t('reviews.sectionTitle')}
         />

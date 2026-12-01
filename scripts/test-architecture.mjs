@@ -485,16 +485,26 @@ test('review persistence retains lightweight user references, ratings, likes and
   const repository = new ReviewRepository(reviews, userBackend, storage);
   repository.setOnlineOverride(true);
   await storage.put(STORES.USERS, { cacheKey: 'user:alice', data: { uid: 'alice', reviews: [] } });
-  const { review, stats, userReviews } = await repository.saveReview('alice', { mediaType: 'movie', mediaId: 42, rating: 8, liked: true, text: 'Review' });
+  const { review, stats, userReviews } = await repository.saveReview('alice', { mediaType: 'movie', mediaId: 42, rating: 4.5, liked: true });
   assert.deepEqual(documents.get(`media_reviews/${review.id}`), review.toPlainObject());
   assert.deepEqual(userReviews, [review.toUserReference()]);
   assert.equal('text' in userReviews[0], false);
-  assert.equal(stats.averageRating, 8);
+  assert.equal(review.text, '', 'Review comments must be optional');
+  assert.equal(stats.averageRating, 4.5);
   assert.deepEqual(stats.likedBy, ['alice']);
   assert.equal('averageRating' in documents.get('media_stats/movie:42'), false);
   const updated = await repository.saveReview('alice', { mediaType: 'movie', mediaId: 42, rating: 4 });
   assert.equal(updated.stats.ratingCount, 1);
   assert.equal(updated.stats.averageRating, 4);
+  await assert.rejects(repository.saveReview('alice', { mediaType: 'movie', mediaId: 43 }), /rating from 1 to 5/);
+  await assert.rejects(repository.saveReview('alice', { mediaType: 'movie', mediaId: 43, rating: 5.5 }), /rating from 1 to 5/);
+  await assert.rejects(repository.saveReview('alice', {
+    mediaType: 'episode',
+    mediaId: 42,
+    seasonNumber: 1,
+    episodeNumber: 2,
+    rating: 4
+  }), /only for movies and TV series/);
   const removed = await repository.removeReview('alice', review.id);
   assert.equal(removed.stats.ratingCount, 0);
 });

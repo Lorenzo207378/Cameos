@@ -391,7 +391,7 @@ async function main() {
   const reviewResult = await reviewRepo.saveReview('sync_user', {
     mediaType: 'movie',
     mediaId: 299534,
-    rating: 9.5,
+    rating: 4.5,
     text: 'Recensione test per verifica contratto UI',
     liked: true
   });

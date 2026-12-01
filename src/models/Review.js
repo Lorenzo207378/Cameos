@@ -2,11 +2,21 @@ import { normalizeMediaReference, normalizeTimestamp, uniqueStrings } from './ut
 
 /**
  * Review
- * Domain model representing a user review, rating, and like for a Movie, TV Series, Season, or Episode.
+ * Domain model representing a user's rating and optional review for a media target.
  * Stores only the media target identifiers (`targetKey`, `mediaType`, `mediaId`, `seasonNumber`, `episodeNumber`)
  * rather than the full media object.
  */
 export class Review {
+  /**
+   * Check whether a rating uses the supported one-to-five half-star scale.
+   * @param {*} value
+   * @returns {boolean}
+   */
+  static isValidRating(value) {
+    const rating = Number(value);
+    return Number.isFinite(rating) && rating >= 1 && rating <= 5 && Number.isInteger(rating * 2);
+  }
+
   /**
    * Build deterministic review ID: one review per user and media target
    * @param {string} uid
@@ -35,7 +45,7 @@ export class Review {
 
     this.id = data.id && !String(data.id).includes(':') ? data.id : Review.buildId(this.uid, this.targetKey);
     this.rating = data.rating !== undefined && data.rating !== null ? Number(data.rating) : null;
-    this.text = data.text || '';
+    this.text = typeof data.text === 'string' ? data.text : '';
     this.liked = Boolean(data.liked);
     this.likes = uniqueStrings(data.likes);
 

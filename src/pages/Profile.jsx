@@ -47,6 +47,8 @@ export default function Profile() {
     resolvedFavorites,
     resolvedWatched,
     resolvedReviews,
+    reviewsLoading,
+    reviewsError,
     isInitialLoading,
     error: vmError,
     isOffline,
@@ -303,7 +305,9 @@ export default function Profile() {
             <ProfileReviewsList
               reviewItems={resolvedReviews}
               reviewsCount={reviewsCount}
-              loading={isInitialLoading}
+              loading={isInitialLoading || reviewsLoading}
+              error={reviewsError}
+              onRetry={retry}
               isCollapsed={isReviewsCollapsed}
               onToggleCollapse={() => setIsReviewsCollapsed(true)}
             />
