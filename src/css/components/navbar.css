@@ -216,6 +216,7 @@
     height: 2.125rem;
     border-radius: 9999px;
     max-width: 22rem;
+    margin-inline: auto;
     padding: 0.1rem 0.25rem;
 }
 
@@ -417,6 +418,17 @@
                 text-shadow 0.25s ease,
                 color 0.25s ease;
     will-change: transform, text-shadow;
+}
+
+.navbar-brand-name-mobile {
+    font-size: 1.2rem;
+}
+
+/* Nasconde la scritta brand sotto 520px cosi la searchbar mobile mantiene almeno ~315px utili */
+@media (max-width: 519.98px) {
+    .navbar-brand-name-mobile--with-search {
+        display: none;
+    }
 }
 
 .navbar-top-bar {

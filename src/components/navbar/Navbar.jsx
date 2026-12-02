@@ -164,13 +164,16 @@ export default function Navbar() {
                 className={`navbar-top-bar shadow-sm w-100 flex-nowrap sticky-top navbar-safe-top ${isScrolled ? 'navbar-scrolled' : ''}`}
             >
                 <Container fluid className="d-flex align-items-center justify-content-between flex-nowrap px-2 gap-2">
-                    <Link to={APP_ROUTES.home} className="navbar-brand navbar-brand-link fw-bold flex-shrink-0 me-0 p-0">
+                    <Link to={APP_ROUTES.home} className="navbar-brand navbar-brand-link fw-bold flex-shrink-0 d-flex align-items-center gap-2 me-0 p-0">
                         <img alt="Logo" src={logoUrl} width="32" height="32" className="d-inline-block align-top navbar-brand-logo" />
+                        <span className={`navbar-brand-name navbar-brand-name-mobile${isAuthPage ? '' : ' navbar-brand-name-mobile--with-search'}`}>
+                            {t('nav.brand')}
+                        </span>
                     </Link>
 
                     {!isAuthPage && <SearchBar />}
 
-                    <div className="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
+                    <div className="d-flex align-items-center gap-2 flex-shrink-0">
                         {authControls}
                     </div>
                 </Container>

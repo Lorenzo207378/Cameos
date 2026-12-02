@@ -1,0 +1,26 @@
+- generic [ref=e3]:
+  - navigation [ref=e4]:
+    - generic [ref=e5]:
+      - link [ref=e6] [cursor=pointer]:
+        - /url: /Cameos/
+        - img "Logo" [ref=e7]
+      - search [ref=e8]:
+        - button "Cerca film o serie TV" [ref=e9] [cursor=pointer]:
+          - generic [aria-hidden] [ref=e10]: 
+        - searchbox "Cerca film o serie TV" [ref=e11]
+        - 'button "Tipo di ricerca: Tutti" [ref=e13] [cursor=pointer]':
+          - generic [aria-hidden] [ref=e14]: 
+  - main [ref=e15]:
+    - status [ref=e17]:
+      - generic [ref=e18]:
+        - img "Cameos" [ref=e20]
+        - status [ref=e21]:
+          - generic [ref=e22]: Caricamento in corso...
+        - generic [ref=e23]: Caricamento in corso...
+  - navigation "Media" [ref=e24]:
+    - link "Film" [ref=e26] [cursor=pointer]:
+      - /url: /Cameos/
+      - generic [aria-hidden] [ref=e27]: 
+    - link "Serie TV" [ref=e30] [cursor=pointer]:
+      - /url: /Cameos/series
+      - generic [aria-hidden] [ref=e31]: 
