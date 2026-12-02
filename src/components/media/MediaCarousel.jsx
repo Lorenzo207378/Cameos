@@ -9,6 +9,8 @@ import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 
 const SKELETON_INDICES = [0, 1, 2, 3, 4, 5, 6, 7];
+/** @type {Array<any>} */
+const EMPTY_ITEMS = [];
 
 /**
  * MediaCarousel
@@ -35,7 +37,7 @@ export default function MediaCarousel({
   subtitle = undefined,
   categoryKey = undefined,
   titleLink = undefined,
-  items = [],
+  items = EMPTY_ITEMS,
   type = 'movie',
   rows = 1,
   upcoming = false,

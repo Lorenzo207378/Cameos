@@ -46,6 +46,8 @@ const movieCategoryKeys = allMovieCategoryKeys.filter((key) => key !== 'upcoming
  * Holds observable state for movie discovery, trending, search, and full movie details.
  */
 export class MovieViewModel extends MediaCatalogViewModel {
+    static stateSelectors = ['isMovieLoading'];
+
     /** @type {import('../../repository/movies/MovieRepository.js').MovieRepository} */
     repository;
 

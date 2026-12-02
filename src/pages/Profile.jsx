@@ -17,6 +17,7 @@ import ProfileTabs from '../components/profile/ProfileTabs.jsx';
 import ProfileMediaFilter from '../components/profile/ProfileMediaFilter.jsx';
 import ProfileReviewsList from '../components/profile/ProfileReviewsList.jsx';
 import ProfileMediaGrid from '../components/profile/ProfileMediaGrid.jsx';
+import PageNotFound from './PageNotFound.jsx';
 import '../css/common/text.css';
 import '../css/common/elements.css';
 import '../css/common/carouselControls.css';
@@ -135,29 +136,7 @@ export default function Profile() {
   );
 
   if (isVisitor && !isInitialLoading && !profileData) {
-    const visitorErrorIcon = vmError
-      ? (isOffline ? 'bi-wifi-off' : 'bi-exclamation-triangle')
-      : 'bi-person-x';
-    return (
-      <div className="profile-page w-100">
-        <div className="profile-container w-100 mx-auto">
-          <div className="profile-top-bar d-flex align-items-center justify-content-between gap-3 mb-3">
-            {backButton}
-          </div>
-          <div className={`glass-panel profile-state-box ${vmError ? 'is-error' : ''}`} role={vmError ? 'alert' : 'status'}>
-            <i className={`bi ${visitorErrorIcon} text-secondary d-block profile-state-icon mb-2`} aria-hidden="true" />
-            <p className="mb-0 profile-state-text">
-              {vmError ? t('common.error') : t('profile.userNotFound')}
-            </p>
-            {vmError && (
-              <button type="button" className="btn btn-outline-success btn-sm rounded-pill mt-3" onClick={retry}>
-                {t('common.retry')}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    );
+    return <PageNotFound onRetry={vmError ? retry : undefined} />;
   }
 
   const avatarUrl = isVisitor

@@ -48,3 +48,15 @@
     gap: 1.25rem !important;
   }
 }
+
+@media (min-width: 768px) and (max-width: 1199.98px),
+       (min-width: 768px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
+  .actor-filmography-track {
+    column-gap: 0.95rem !important;
+    row-gap: 1.15rem !important;
+  }
+
+  .actor-filmography-track-single-row {
+    gap: 0.95rem !important;
+  }
+}

@@ -225,3 +225,17 @@
   border-radius: 0.875rem;
   display: block;
 }
+
+@media (min-width: 768px) and (max-width: 1199.98px),
+       (min-width: 768px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
+  .media-trailer-trigger {
+    width: clamp(10.5rem, 15.5vw, 14rem);
+    border-radius: 0.75rem;
+  }
+
+  .media-trailer-play-circle {
+    width: 2.55rem;
+    height: 2.55rem;
+    font-size: 1.4rem;
+  }
+}

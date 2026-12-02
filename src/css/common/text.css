@@ -172,3 +172,38 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+
+/* ==========================================================================
+   6. TABLET PROPORTIONAL TYPOGRAPHY TUNING
+   Preserves 11px minimum legibility floor at 13.5px root while reigning in
+   vw-driven headings that would otherwise hit full desktop caps on tablet.
+   ========================================================================== */
+@media (min-width: 768px) and (max-width: 1199.98px),
+       (min-width: 768px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
+  :root {
+    --text-min-size: 0.8148rem; /* 11px floor at 13.5px root */
+  }
+
+  .media-carousel-title,
+  .main-page .review-section h3,
+  .crew-credits-title,
+  .search-page-title {
+    font-size: clamp(1.1rem, 2.2vw, 1.5rem);
+  }
+
+  .carousel-heading > p {
+    font-size: clamp(var(--text-min-size), 1.15vw, 0.85rem) !important;
+  }
+
+  .media-card-title {
+    font-size: clamp(var(--text-min-size), 1.25vw, 0.9rem);
+  }
+
+  .trending-side-title {
+    font-size: clamp(var(--text-min-size), 1.15vw, 1.05rem) !important;
+  }
+
+  .trending-side-snippet {
+    font-size: clamp(var(--text-min-size), 0.9vw, 0.82rem) !important;
+  }
+}

@@ -19,6 +19,8 @@ import { selectPersonCredits } from '../../utils/formatters.js';
  * Holds observable state for actor profile details and sorted filmography.
  */
 export class PersonViewModel extends BaseViewModel {
+  static stateSelectors = ['getPersonPageData'];
+
   /** @type {import('../../repository/person/PersonRepository.js').PersonRepository} */
   repository;
 

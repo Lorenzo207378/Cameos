@@ -13,7 +13,7 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import ProfileGuestCard from '../components/profile/ProfileGuestCard.jsx';
 import ProfileMediaFilter from '../components/profile/ProfileMediaFilter.jsx';
 import MediaCategoryLayout from '../components/media/MediaCategoryLayout.jsx';
-import { DetailNotFound } from '../components/media/MediaDetailLayout.jsx';
+import PageNotFound from './PageNotFound.jsx';
 import '../css/media/mediaCategory.css';
 import '../css/common/elements.css';
 
@@ -80,14 +80,7 @@ export default function ProfileMediaCategory() {
   );
 
   if (!collectionKey) {
-    return (
-      <DetailNotFound
-        icon="bi-collection"
-        title={t('common.noResults')}
-        subtitle={null}
-        onBack={goBack}
-      />
-    );
+    return <PageNotFound />;
   }
 
   if (authLoading) {
@@ -104,14 +97,7 @@ export default function ProfileMediaCategory() {
 
   const profileData = currentUser || (isVisitor ? null : userProfile);
   if (isVisitor && !profileData && !vmError) {
-    return (
-      <DetailNotFound
-        icon="bi-person-x"
-        title={t('profile.userNotFound')}
-        subtitle={null}
-        onBack={goBack}
-      />
-    );
+    return <PageNotFound />;
   }
 
   const pageTitle = collectionKey === 'favorites'

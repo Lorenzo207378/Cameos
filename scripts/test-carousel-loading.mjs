@@ -1314,7 +1314,29 @@ const server = await createServer({
   root: projectPath,
   logLevel: 'error',
   server: { host: '127.0.0.1', port: 0 },
-  plugins: [/** @type {import('vite').Plugin} */ ({ name: 'carousel-test-harness', enforce: 'pre',
+  plugins: [/** @type {import('vite').Plugin} */ ({ name: 'carousel-test-harness', enforce: 'post',
+  transform(code, id) {
+    const normalizedId = id.replaceAll('\\', '/');
+    if (normalizedId.endsWith('/src/components/Carousel.jsx')) {
+      return code.replace(
+        /export default function Carousel\(([^)]+)\)\s*\{/,
+        (match, param) => `${match} globalThis.__onCarouselRender?.(${param}?.header?.props?.titleLink);`
+      );
+    }
+    if (normalizedId.endsWith('/src/components/media/MediaCard.jsx')) {
+      return code.replace(
+        /export default function MediaCard\(([^)]+)\)\s*\{/,
+        (match, param) => `${match} globalThis.__onMediaCardRender?.(${param}?.item?.titles?.it || ${param}?.item?.names?.it || '');`
+      );
+    }
+    if (normalizedId.endsWith('/src/components/media/TrendingMediaCardSlider.jsx')) {
+      return code.replace(
+        /export default function TrendingMediaCardSlider\(([^)]+)\)\s*\{/,
+        (match) => `${match} globalThis.__onTrendingSliderRender?.();`
+      );
+    }
+    return null;
+  },
   configureServer(vite) {
     vite.middlewares.use(async (req, res, next) => {
       if (req.url !== harnessPath) {
@@ -1818,6 +1840,47 @@ try {
   await until('!document.querySelector(".cameos-loading-screen") && document.querySelectorAll(".main-page [role=alert] button").length === 1', 'Failed war category must offer local retry button');
   await evaluate('window.recoverMoviesSections(); document.querySelector(".main-page [role=alert] button").click()');
   await until('document.querySelectorAll(".main-page [role=alert]").length === 0 && [...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "war IT 100")', 'Retry button must recover failed war category');
+  // Verify loadMore on one movie carousel does not re-render any other Carousel, sibling MediaCard, or TrendingMediaCardSlider
+  await evaluate(`(() => {
+    window.__carouselRenders = {};
+    window.__cardPrefixes = {};
+    window.__trendingRenders = 0;
+    window.__onCarouselRender = (link) => {
+      const key = String(link || '').split('/').pop() || 'unknown';
+      window.__carouselRenders[key] = (window.__carouselRenders[key] || 0) + 1;
+    };
+    window.__onMediaCardRender = (title) => {
+      const prefix = String(title || '').split(' ')[0] || 'unknown';
+      window.__cardPrefixes[prefix] = (window.__cardPrefixes[prefix] || 0) + 1;
+    };
+    window.__onTrendingSliderRender = () => { window.__trendingRenders++; };
+    const actionCarousel = document.querySelector('.media-carousel .media-carousel-title-link[href$="/action"]').closest('.media-carousel');
+    actionCarousel.querySelector('.carousel-navigation button:last-child').click();
+  })()`);
+  await until('document.querySelector(".media-carousel .media-carousel-title-link[href$=\\"/action\\"]").closest(".media-carousel").querySelectorAll(".media-carousel-item").length === 24', 'Clicking next on action carousel must append page 2');
+  const movieLoadMoreRenders = await evaluate(`(() => {
+    const result = {
+      carousels: { ...window.__carouselRenders },
+      cards: { ...window.__cardPrefixes },
+      trending: window.__trendingRenders
+    };
+    delete window.__onCarouselRender;
+    delete window.__onMediaCardRender;
+    delete window.__onTrendingSliderRender;
+    return result;
+  })()`);
+  assert.ok((movieLoadMoreRenders.carousels.action || 0) >= 1, 'Active action carousel must re-render on loadMore');
+  assert.deepEqual(
+    Object.keys(movieLoadMoreRenders.carousels).filter((key) => key !== 'action'),
+    [],
+    `loadMore on action must not re-render any other movie carousel (got ${JSON.stringify(movieLoadMoreRenders.carousels)})`
+  );
+  assert.deepEqual(
+    Object.keys(movieLoadMoreRenders.cards).filter((key) => key !== 'action'),
+    [],
+    `loadMore on action must not re-render cards from any other movie carousel (got ${JSON.stringify(movieLoadMoreRenders.cards)})`
+  );
+  assert.equal(movieLoadMoreRenders.trending, 0, 'loadMore on action must not re-render TrendingMediaCardSlider');
   await evaluate('window.switchMoviesLanguage("en")');
   await until('[...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "war EN 100")', 'Language switch must translate movie titles');
   await evaluate('window.toggleMoviesMount(false)');
@@ -1833,6 +1896,47 @@ try {
   await until('!document.querySelector(".cameos-loading-screen") && document.querySelectorAll(".main-page [role=alert] button").length === 1', 'Failed soap category on TVSeries must offer local retry button');
   await evaluate('window.recoverSeriesSections(); document.querySelector(".main-page [role=alert] button").click()');
   await until('document.querySelectorAll(".main-page [role=alert]").length === 0 && [...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "soap IT 100")', 'Retry button on TVSeries must recover failed soap category');
+  // Verify loadMore on one TV series carousel does not re-render any other Carousel, sibling MediaCard, or TrendingMediaCardSlider
+  await evaluate(`(() => {
+    window.__carouselRenders = {};
+    window.__cardPrefixes = {};
+    window.__trendingRenders = 0;
+    window.__onCarouselRender = (link) => {
+      const key = String(link || '').split('/').pop() || 'unknown';
+      window.__carouselRenders[key] = (window.__carouselRenders[key] || 0) + 1;
+    };
+    window.__onMediaCardRender = (title) => {
+      const prefix = String(title || '').split(' ')[0] || 'unknown';
+      window.__cardPrefixes[prefix] = (window.__cardPrefixes[prefix] || 0) + 1;
+    };
+    window.__onTrendingSliderRender = () => { window.__trendingRenders++; };
+    const crimeCarousel = document.querySelector('.media-carousel .media-carousel-title-link[href$="/crime"]').closest('.media-carousel');
+    crimeCarousel.querySelector('.carousel-navigation button:last-child').click();
+  })()`);
+  await until('document.querySelector(".media-carousel .media-carousel-title-link[href$=\\"/crime\\"]").closest(".media-carousel").querySelectorAll(".media-carousel-item").length === 24', 'Clicking next on crime carousel must append page 2');
+  const seriesLoadMoreRenders = await evaluate(`(() => {
+    const result = {
+      carousels: { ...window.__carouselRenders },
+      cards: { ...window.__cardPrefixes },
+      trending: window.__trendingRenders
+    };
+    delete window.__onCarouselRender;
+    delete window.__onMediaCardRender;
+    delete window.__onTrendingSliderRender;
+    return result;
+  })()`);
+  assert.ok((seriesLoadMoreRenders.carousels.crime || 0) >= 1, 'Active crime carousel must re-render on loadMore');
+  assert.deepEqual(
+    Object.keys(seriesLoadMoreRenders.carousels).filter((key) => key !== 'crime'),
+    [],
+    `loadMore on crime must not re-render any other series carousel (got ${JSON.stringify(seriesLoadMoreRenders.carousels)})`
+  );
+  assert.deepEqual(
+    Object.keys(seriesLoadMoreRenders.cards).filter((key) => key !== 'crime'),
+    [],
+    `loadMore on crime must not re-render cards from any other series carousel (got ${JSON.stringify(seriesLoadMoreRenders.cards)})`
+  );
+  assert.equal(seriesLoadMoreRenders.trending, 0, 'loadMore on crime must not re-render TrendingMediaCardSlider');
   assert.deepEqual(
     await evaluate('Array.from(document.querySelectorAll(".media-carousel .media-carousel-title-link"), el => el.getAttribute("href").split("/").pop())'),
     ['upcoming','crime','drama','comedy','sciFiFantasy','animation','mystery','actionAdventure','family','kids','warPolitics','western','soap'],
@@ -1851,8 +1955,8 @@ try {
 
   await viewport(1280);
   await evaluate('window.mountMovieDetailEdge("error")');
-  await until('Boolean(document.querySelector("[role=alert]")) && document.querySelectorAll("button").length >= 2', 'MovieDetail network error must render DetailNotFound alert with Retry button');
-  assert.ok(!(await evaluate('document.body.textContent')).includes('Film non trovato'), 'Network error must not masquerade as Movie not found');
+  await until('Boolean(document.querySelector(".page-not-found [role=alert]")) && document.querySelectorAll("button").length >= 2', 'MovieDetail network error must render PageNotFound alert with Retry button');
+  assert.ok(!(await evaluate('document.body.textContent')).includes('Pagina non trovata'), 'Network error must not masquerade as 404 Page not found');
   await evaluate('window.setMovieDetailMode("ok"); [...document.querySelectorAll("button")].find(btn => btn.textContent.trim() === "Riprova").click()');
   await until('document.querySelector(".film-detail-title")?.textContent === "Film Dettaglio IT" && !document.querySelector(".cameos-loading-screen")', 'Clicking Retry on MovieDetail must recover full page');
   assert.equal(await evaluate('window.movieDetailEdgeStats.detailCalls.at(-1)?.force'), true, 'Retry must pass force:true to loadMovieDetails');
@@ -1887,11 +1991,11 @@ try {
   await until('document.querySelector(".film-detail-title")?.textContent === "Film Dettaglio IT"', 'Restoring Italian language updates MovieDetail immediately');
   await evaluate('window.restoreMovieDetailEdge()');
   await evaluate('window.mountMovieDetailEdge("not-found")');
-  await until('document.body.textContent.includes("Film non trovato")', 'True missing movie must display Film non trovato');
+  await until('Boolean(document.querySelector(".page-not-found")) && document.body.textContent.includes("Pagina non trovata")', 'True missing movie must display generic PageNotFound');
   assert.equal(await evaluate('Boolean(document.querySelector("[role=alert]"))'), false, 'True not-found must not show error alert or retry button');
   await evaluate('window.restoreMovieDetailEdge()');
   await evaluate('window.mountMovieDetailEdge("ok", "/movie/abc")');
-  await until('document.body.textContent.includes("Film non trovato") && !document.querySelector(".cameos-loading-screen")', 'Malformed non-numeric movie route must render Film non trovato instead of infinite LoadingScreen');
+  await until('Boolean(document.querySelector(".page-not-found")) && document.body.textContent.includes("Pagina non trovata") && !document.querySelector(".cameos-loading-screen")', 'Malformed non-numeric movie route must render PageNotFound instead of infinite LoadingScreen');
   assert.equal(await evaluate('window.movieDetailEdgeStats.detailCalls.length'), 0, 'Malformed non-numeric movie route must make zero repository calls');
   assert.equal(await evaluate('Boolean(document.querySelector("[role=alert]"))'), false, 'Malformed movie route must not show error alert');
   await evaluate('window.restoreMovieDetailEdge()');
@@ -1923,8 +2027,8 @@ try {
 
   await viewport(1280);
   await evaluate('window.mountSeriesDetailEdge("error")');
-  await until('Boolean(document.querySelector("[role=alert]")) && document.querySelectorAll("button").length >= 2', 'TVSeriesDetail network error must render DetailNotFound alert with Retry button even if season 1 resolves in parallel');
-  assert.ok(!(await evaluate('document.body.textContent')).includes('Serie non trovata'), 'Network error must not masquerade as Series not found');
+  await until('Boolean(document.querySelector(".page-not-found [role=alert]")) && document.querySelectorAll("button").length >= 2', 'TVSeriesDetail network error must render PageNotFound alert with Retry button even if season 1 resolves in parallel');
+  assert.ok(!(await evaluate('document.body.textContent')).includes('Pagina non trovata'), 'Network error must not masquerade as 404 Page not found');
   await evaluate('window.setSeriesDetailMode("ok"); [...document.querySelectorAll("button")].find(btn => btn.textContent.trim() === "Riprova").click()');
   await until('document.querySelector(".film-detail-title")?.textContent === "Serie Dettaglio IT" && !document.querySelector(".cameos-loading-screen") && Boolean(document.querySelector(".tv-episode-card"))', 'Clicking Retry on TVSeriesDetail must recover full page and season episodes');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.detailCalls.at(-1)?.force'), true, 'Series retry must pass force:true');
@@ -1996,7 +2100,7 @@ try {
   assert.ok(Math.abs(layoutAfterS3.castOffset - layoutBeforeS3.castOffset) <= 1, `Switching from trailer season 2 to no-trailer season 3 must keep CastCarousel offset stable (${layoutBeforeS3.castOffset} -> ${layoutAfterS3.castOffset})`);
   await evaluate('window.restoreSeriesDetailEdge()');
   await evaluate('window.mountSeriesDetailEdge("not-found")');
-  await until('document.body.textContent.includes("Serie non trovata")', 'True missing series must display Serie non trovata');
+  await until('Boolean(document.querySelector(".page-not-found")) && document.body.textContent.includes("Pagina non trovata")', 'True missing series must display generic PageNotFound');
   assert.equal(await evaluate('Boolean(document.querySelector("[role=alert]"))'), false, 'True not-found series must not show error alert or retry button');
   await evaluate('window.restoreSeriesDetailEdge()');
   await evaluate('window.mountSeriesDetailEdge("ok", "/series/888?season=99")');
@@ -2004,7 +2108,7 @@ try {
   assert.equal(await evaluate('window.seriesDetailEdgeStats.seasonCalls.every(c => Number(c.seasonNumber) === 1)'), true, 'Out-of-bounds ?season=99 must never request season 99 from repository');
   await evaluate('window.restoreSeriesDetailEdge()');
   await evaluate('window.mountSeriesDetailEdge("ok", "/series/abc")');
-  await until('document.body.textContent.includes("Serie non trovata") && !document.querySelector(".cameos-loading-screen")', 'Malformed non-numeric series route must render Serie non trovata instead of infinite LoadingScreen');
+  await until('Boolean(document.querySelector(".page-not-found")) && document.body.textContent.includes("Pagina non trovata") && !document.querySelector(".cameos-loading-screen")', 'Malformed non-numeric series route must render PageNotFound instead of infinite LoadingScreen');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.detailCalls.length'), 0, 'Malformed non-numeric series route must make zero series repository calls');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.seasonCalls.length'), 0, 'Malformed non-numeric series route must make zero season repository calls');
   assert.equal(await evaluate('Boolean(document.querySelector("[role=alert]"))'), false, 'Malformed series route must not show error alert');
@@ -2013,8 +2117,8 @@ try {
 
   await viewport(1280);
   await evaluate('window.mountEpisodeDetailEdge("error")');
-  await until('Boolean(document.querySelector("[role=alert]")) && document.querySelectorAll("button").length >= 2', 'TVSeriesEpisodeDetail network error must render DetailNotFound alert with Retry button');
-  assert.ok(!(await evaluate('document.body.textContent')).includes('Episodio non trovato'), 'Network error must not masquerade as Episode not found');
+  await until('Boolean(document.querySelector(".page-not-found [role=alert]")) && document.querySelectorAll("button").length >= 2', 'TVSeriesEpisodeDetail network error must render PageNotFound alert with Retry button');
+  assert.ok(!(await evaluate('document.body.textContent')).includes('Pagina non trovata'), 'Network error must not masquerade as 404 Page not found');
   await evaluate('window.setEpisodeDetailMode("ok"); [...document.querySelectorAll("button")].find(btn => btn.textContent.trim() === "Riprova").click()');
   await until('document.querySelector(".episode-detail-page h1")?.textContent === "Episodio Dettaglio IT" && !document.querySelector(".cameos-loading-screen")', 'Clicking Retry on TVSeriesEpisodeDetail must recover episode page');
   assert.equal(await evaluate('window.episodeDetailEdgeStats.episodeCalls.at(-1)?.force'), true, 'Episode retry must pass force:true');
@@ -2070,11 +2174,11 @@ try {
   await until('document.querySelector(".episode-detail-page h1")?.textContent === "Episodio Dettaglio IT"', 'Restoring Italian language updates TVSeriesEpisodeDetail immediately');
   await evaluate('window.restoreEpisodeDetailEdge()');
   await evaluate('window.mountEpisodeDetailEdge("not-found")');
-  await until('document.body.textContent.includes("Episodio non trovato")', 'True missing episode must display Episodio non trovato');
+  await until('Boolean(document.querySelector(".page-not-found")) && document.body.textContent.includes("Pagina non trovata")', 'True missing episode must display generic PageNotFound');
   assert.equal(await evaluate('Boolean(document.querySelector("[role=alert]"))'), false, 'True not-found episode must not show error alert or retry button');
   await evaluate('window.restoreEpisodeDetailEdge()');
   await evaluate('window.mountEpisodeDetailEdge("ok", "/series/888/season/abc/episode/1")');
-  await until('document.body.textContent.includes("Episodio non trovato") && !document.querySelector(".cameos-loading-screen")', 'Malformed non-numeric episode route must show Episodio non trovato instead of infinite LoadingScreen');
+  await until('Boolean(document.querySelector(".page-not-found")) && document.body.textContent.includes("Pagina non trovata") && !document.querySelector(".cameos-loading-screen")', 'Malformed non-numeric episode route must show PageNotFound instead of infinite LoadingScreen');
   assert.equal(await evaluate('window.episodeDetailEdgeStats.episodeCalls.length'), 0, 'Malformed non-numeric episode route must make zero repository calls');
   await evaluate('window.restoreEpisodeDetailEdge()');
   console.log('PASS TVSeriesEpisodeDetail.jsx error/retry recovery, CrewCredits, per-language live switch, not-found and malformed route guard');
@@ -2118,7 +2222,7 @@ try {
   await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 1 && document.querySelector(".media-category-grid .media-card-title")?.textContent === "Film 2 IT"', 'Load More from empty filtered page 1 must load page 2');
   await evaluate('window.restoreMovieCategoryEdge()');
   await evaluate('window.mountMovieCategoryEdge("ok", "/movies/category/not-a-category")');
-  await until('Boolean(document.querySelector(".film-detail-empty")) && !document.querySelector(".cameos-loading-screen")', 'Unknown movie category slug must immediately render DetailNotFound');
+  await until('Boolean(document.querySelector(".page-not-found")) && !document.querySelector(".cameos-loading-screen")', 'Unknown movie category slug must immediately render PageNotFound');
   assert.equal(await evaluate('window.movieCategoryEdgeStats.calls.length'), 0, 'Unknown movie category slug must trigger zero repository requests');
   assert.equal(await evaluate('Boolean(document.querySelector("[role=alert]"))'), false, 'Unknown movie category slug must not render an error alert');
   await evaluate('window.restoreMovieCategoryEdge()');
@@ -2153,7 +2257,7 @@ try {
   await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 1 && document.querySelector(".media-category-grid .media-card-title")?.textContent === "Serie 2 IT"', 'Load More from empty filtered TVSeriesCategory page 1 must load page 2');
   await evaluate('window.restoreSeriesCategoryEdge()');
   await evaluate('window.mountSeriesCategoryEdge("ok", "/series/category/action")');
-  await until('Boolean(document.querySelector(".film-detail-empty")) && !document.querySelector(".cameos-loading-screen")', 'Unknown or movie-only series category slug must immediately render DetailNotFound');
+  await until('Boolean(document.querySelector(".page-not-found")) && !document.querySelector(".cameos-loading-screen")', 'Unknown or movie-only series category slug must immediately render PageNotFound');
   assert.equal(await evaluate('window.seriesCategoryEdgeStats.calls.length'), 0, 'Unknown series category slug must trigger zero repository requests');
   assert.equal(await evaluate('Boolean(document.querySelector("[role=alert]"))'), false, 'Unknown series category slug must not render an error alert');
   await evaluate('window.restoreSeriesCategoryEdge()');
@@ -2513,7 +2617,7 @@ try {
         buttons
       };
     })()`);
-    assert.ok(sideMetrics.gapAboveSel >= 14 && sideMetrics.gapAboveSel <= 26, `TVSeasonSelection must detach cleanly below section title at ${width}px (gap ${sideMetrics.gapAboveSel})`);
+    assert.ok(sideMetrics.gapAboveSel >= 12 && sideMetrics.gapAboveSel <= 26, `TVSeasonSelection must detach cleanly below section title at ${width}px (gap ${sideMetrics.gapAboveSel})`);
     assert.ok(Math.abs(sideMetrics.gapAboveSel - sideMetrics.gapBelowSel) <= 2, `TVSeasonSelection must stay equidistant from section title and season heading at ${width}px (${sideMetrics.gapAboveSel} vs ${sideMetrics.gapBelowSel})`);
     assert.ok(sideMetrics.selCenteredDiff <= 2, `TVSeasonSelection must center relative to episode list at ${width}px (diff ${sideMetrics.selCenteredDiff})`);
     assert.ok(sideMetrics.selLeftMargin >= 16 && sideMetrics.selRightMargin >= 16, `TVSeasonSelection must keep left/right margins at ${width}px (${sideMetrics.selLeftMargin}/${sideMetrics.selRightMargin})`);
@@ -2782,9 +2886,9 @@ try {
     await evaluate('document.querySelector(".media-category-page .back-btn").click()');
     await until('Boolean(document.querySelector(".profile-identity-banner")) && document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Tutti" && document.querySelectorAll(".media-card").length === 8', 'Leaving ProfileMediaCategory must not persist its local filter change');
 
-    // Invalid :collection slug in ProfileMediaCategory must show DetailNotFound with 0 fetches
+    // Invalid :collection slug in ProfileMediaCategory must show PageNotFound with 0 fetches
     await evaluate('window.mountProfileLayoutFixture({ initialEntry: "/Cameos/profile/collection/voted" })');
-    await until('Boolean(document.querySelector(".film-detail-empty")) && !document.querySelector(".cameos-loading-screen")', 'Invalid profile collection slug must render DetailNotFound');
+    await until('Boolean(document.querySelector(".page-not-found")) && !document.querySelector(".cameos-loading-screen")', 'Invalid profile collection slug must render PageNotFound');
     const invalidCollectionCounts = await evaluate('({ ...window.__profileCounters })');
     assert.equal(invalidCollectionCounts.getUser, 0, 'Invalid collection must trigger zero getUser calls');
     assert.equal(invalidCollectionCounts.resolveUserMediaList, 0, 'Invalid collection must trigger zero media resolutions');
@@ -2923,6 +3027,37 @@ try {
     await evaluate('window.restoreFriendsLayoutFixture()');
   }
   console.log('PASS Friends.jsx fixed two-section split layout matching Profile.jsx with independent scroll and user-search placeholder');
+
+  // Verify tablet proportional downscale (768px-1199.98px) shrinks root, cards, headings and landscape hero without touching mobile or desktop
+  await viewport(1440, 900);
+  await evaluate('window.mountMoviesRetryAndRevisit()');
+  await until('!document.querySelector(".cameos-loading-screen") && Boolean(document.querySelector(".trending-card-active")) && Boolean(document.querySelector(".media-carousel-item"))', 'Movies must render for desktop vs tablet scaling check');
+  try {
+    const readScaleMetrics = `(() => ({
+      rootFont: parseFloat(getComputedStyle(document.documentElement).fontSize),
+      cardWidth: document.querySelector('.media-carousel-item')?.getBoundingClientRect().width || 0,
+      titleFont: parseFloat(getComputedStyle(document.querySelector('.media-carousel-title')).fontSize),
+      heroHeight: document.querySelector('.trending-card-active')?.getBoundingClientRect().height || 0
+    }))()`;
+    const desktopScale = await evaluate(readScaleMetrics);
+    assert.equal(desktopScale.rootFont, 16, 'Desktop (>=1200px fine pointer) must keep 16px root font size');
+
+    await viewport(1080, 720);
+    await sleep(100);
+    const tabletLandscapeScale = await evaluate(readScaleMetrics);
+    assert.equal(tabletLandscapeScale.rootFont, 13.5, 'Tablet landscape (1080x720) must apply 84.375% (13.5px) root font size');
+    assert.ok(tabletLandscapeScale.cardWidth < desktopScale.cardWidth - 15, `Tablet media cards must scale below desktop (${tabletLandscapeScale.cardWidth} vs ${desktopScale.cardWidth})`);
+    assert.ok(tabletLandscapeScale.titleFont < desktopScale.titleFont - 3, `Tablet carousel headings must scale below desktop (${tabletLandscapeScale.titleFont} vs ${desktopScale.titleFont})`);
+    assert.ok(tabletLandscapeScale.heroHeight <= 720 * 0.44 + 2, `Tablet landscape hero card must respect 44dvh cap (got ${tabletLandscapeScale.heroHeight}px)`);
+
+    await viewport(375, 812);
+    await sleep(100);
+    const mobileScale = await evaluate(readScaleMetrics);
+    assert.equal(mobileScale.rootFont, 16, 'Mobile (<768px) must keep 16px root font size untouched');
+  } finally {
+    await evaluate('window.restoreMoviesEdge()');
+  }
+  console.log('PASS tablet proportional downscale shrinks text, cards and landscape hero while preserving mobile and desktop scales');
 
   if (process.argv.includes('--live')) {
     const moviePages = new Set();

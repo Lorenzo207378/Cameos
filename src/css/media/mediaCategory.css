@@ -109,3 +109,15 @@
 @media (min-width: 1600px) {
   .media-category-grid { --category-card-min: 13.5rem; --category-grid-gap: 1.75rem; }
 }
+
+@media (min-width: 768px) and (max-width: 1199.98px),
+       (min-width: 768px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
+  .category-title {
+    font-size: 1.3rem !important;
+  }
+
+  .media-category-grid {
+    --category-card-min: 9.25rem;
+    --category-grid-gap: 0.95rem;
+  }
+}

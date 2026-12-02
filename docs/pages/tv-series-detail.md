@@ -77,7 +77,7 @@ Tutti e tre i metodi delegano a [BaseRepository._executeEntityDetails](file:///C
 | `getEpisodeDetails` | `STORES.EPISODES` | `episode:<id>:<n>:<e>:<lang>` (`:basic` se senza crediti) | `episodeKey` `[seriesId, seasonNumber, episodeNumber]` | Re-idrata `Episode` con cast, guest star, camei e trailer |
 
 - **Deduplicazione in-flight e TTL 5 minuti per lingua**: richieste concorrenti sulla stessa chiave condividono la stessa `Promise`; con `force: false`, record completi nella lingua attiva entro 300 s vengono serviti subito da IndexedDB. Ogni lingua mantiene copia e TTL indipendenti.
-- **Network-First + Fallback offline isolato per lingua (`_getLocalEntity`)**: anche quando `force: true` (es. click su `Riprova` offline), in assenza di rete legge da IndexedDB filtrando strettamente `record.language === lang` e preferendo `isComplete: true` per quella lingua. Non esiste alcun fallback cross-lingua: se offline manca la copia nella lingua attiva lancia un errore controllato gestito dalla UI con `DetailNotFound` o alert stagione. Per il flusso completo vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
+- **Network-First + Fallback offline isolato per lingua (`_getLocalEntity`)**: anche quando `force: true` (es. click su `Riprova` offline), in assenza di rete legge da IndexedDB filtrando strettamente `record.language === lang` e preferendo `isComplete: true` per quella lingua. Non esiste alcun fallback cross-lingua: se offline manca la copia nella lingua attiva lancia un errore controllato gestito dalla UI con `PageNotFound` (con `onRetry`) o alert stagione. Per il flusso completo vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
 
 #### Derivazione camei (`CameoRepository.extractCameosFromSeries`)
 [CameoRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/cameos/CameoRepository.js) espone un delegato sincrono privo di I/O (`this.backend.extractCameosFromSeries`), coerente con `extractCameosFromMovie` ed `extractCameosFromGuestStars`.
@@ -121,8 +121,8 @@ La route `/series/:id` (e `/series/:id/season/:seasonNumber`) in [App.jsx](file:
 ```mermaid
 flowchart TD
     Route["TVSeriesDetail.jsx (/series/:id)"]
-    Route -->|"!loading && !series && seriesError"| Err["DetailNotFound (role='alert' + Riprova + Indietro)"]
-    Route -->|"!loading && !series && !seriesError"| NF["DetailNotFound ('Serie non trovata' + Indietro)"]
+    Route -->|"!loading && !series && seriesError"| Err["PageNotFound (role='alert' + Riprova + Home/Indietro)"]
+    Route -->|"!loading && !series && !seriesError"| NF["PageNotFound (404 generica + Home/Indietro)"]
     Route -->|"!isPageReady || !series"| Loader["LoadingScreen"]
     Route -->|"isPageReady && series"| Page["div.film-detail-page.tv-series-detail-page"]
 
@@ -144,7 +144,7 @@ flowchart TD
 #### Stati di visualizzazione
 - **Loading iniziale**: mostra [LoadingScreen](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx) finché `series` non corrisponde a `id`, `!loading` è vero e `useMovieImagesReady(seriesId, backdropSrc)` ha decodificato il backdrop (`1200 ms` timeout).
 - **Rivelazione sticky al cambio lingua (`revealedSeriesId`)**: una volta rivelata la pagina per `seriesId === String(id)`, cambiare lingua `IT <-> EN` mantiene montati pagina, stagione selezionata ed eventuali `TVEpisodeCard` espanse senza `<LoadingScreen />`, mentre i due `useEffect` risolvono serie e stagione nella nuova lingua tramite `SeriesRepository` (TTL hit locale o 1 GET ciascuno) e ricalibrano le pillole di `TVSeasonSelection`.
-- **Errore serie vs Serie non trovata e route malformate**: la pagina filtra `activeSeriesError = String(requestedSeriesId) === String(id) ? seriesError : null`. Con `!loading && !series`, se `activeSeriesError` è valorizzato renderizza [DetailNotFound](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx#L39-L86) con `role="alert"` e pulsante `Riprova` (`handleRetrySeries`); altrimenti (inclusi URL malformati come `/series/abc`, bloccati con 0 chiamate sia serie sia stagione) mostra `t('detail.seriesNotFound')` con `t('common.noResults')` e solo il pulsante indietro.
+- **Errore serie vs Risorsa non trovata e route malformate**: la pagina filtra `activeSeriesError = String(requestedSeriesId) === String(id) ? seriesError : null`. Con `!loading && !series`, renderizza [PageNotFound](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx): se `activeSeriesError` è valorizzato passa `onRetry={handleRetrySeries}` (`role="alert"` + pulsante `Riprova`); altrimenti (inclusi URL malformati come `/series/abc`, bloccati con 0 chiamate sia serie sia stagione) mostra la pagina 404 generica senza `role="alert"`.
 - **Stati interni a `TVSeasonsSection`**: loading episodi gestito puramente con classi Bootstrap e attributi HTML (`invisible pe-none`, `inert`, `aria-hidden` sulla lista già montata in `currentSeason` durante `isLoadingSeason`, con spinner in overlay `position-absolute top-0 start-0 w-100 h-100`, zero `useState`/`useEffect`/observer), errore stagione isolato con `role="alert"` + pulsante `Riprova` (`handleRetrySeason` con `force: true`), stagione vuota (`common.noResults`), griglia unificata a 2 colonne su desktop/tablet che posiziona nella colonna sinistra titolo `"Stagioni & Episodi"`, `TVSeasonSelection` equidistante tra titolo sezione e titolo lista episodi (centrata e distesa lungo l'ampiezza della lista episodi con margini simmetrici) e lista episodi, e nella colonna destra il riquadro trailer 16:9 (senza testo stagione sottostante) seguito — con respiro verticale `pt-4 pt-lg-5` — dai pulsanti preferenze stagione in stile Frosted Glass + Icon-Badge & Tinted Active Glow (3 pulsanti quadrati disposti a triangolo — Preferiti sopra, Watchlist e Visto sotto — su desktop; pill impilati con larghezza stabile su tablet; senza pulsante like, rimosso da `MediaPreferencesBar`). Su mobile titolo lista + icone preferenze (`variant="icons-plain"`, box invisibile con sola area cliccabile) e riquadro trailer 16:9 compatto solo play (`MediaTrailerCard` con `variant="card"`) sono racchiusi in `.tv-episodes-header-group` centrato rispetto alla pagina.
 
 ---
@@ -178,7 +178,7 @@ flowchart TD
 
 ### 2.3 Componenti e Parametri (Props)
 
-> Per i componenti condivisi con `MovieDetail.jsx` (`DetailBackdrop`, `DetailNotFound`, `MediaTrailerCard`, `MediaOverview`, `MediaDetail`, `MediaProvidersSection`, `MediaProviders`, `CastCarousel`, `CrewCredits`, `CameoCarousel`) vale integralmente la specifica in [movie-detail.md §2.3](file:///C:/GitHub_Repositories/Cameos/docs/pages/movie-detail.md#L179-L235). Di seguito i componenti specifici della vertical slice TV:
+> Per i componenti condivisi con `MovieDetail.jsx` (`DetailBackdrop`, `PageNotFound`, `MediaTrailerCard`, `MediaOverview`, `MediaDetail`, `MediaProvidersSection`, `MediaProviders`, `CastCarousel`, `CrewCredits`, `CameoCarousel`) vale integralmente la specifica in [movie-detail.md §2.3](file:///C:/GitHub_Repositories/Cameos/docs/pages/movie-detail.md). Di seguito i componenti specifici della vertical slice TV:
 
 #### 1. `TVSeasonsSection` ([TVSeasonsSection.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVSeasonsSection.jsx))
 | Prop | Tipo | Default | Ruolo |

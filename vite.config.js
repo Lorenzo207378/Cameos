@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import react, { reactCompilerPreset } from '@vitejs/plugin-react'
+import babel from '@rolldown/plugin-babel'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
   base: '/Cameos/',
   build: {
     rollupOptions: {
@@ -14,10 +15,6 @@ export default defineConfig({
             { name: 'react', test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/ },
           ],
         },
-        assetFileNames: (assetInfo) =>
-          assetInfo.names?.includes('app-icon.png') || assetInfo.name === 'app-icon.png'
-            ? 'assets/[name][extname]'
-            : 'assets/[name]-[hash][extname]',
       },
     },
   },

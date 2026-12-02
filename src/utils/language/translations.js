@@ -213,9 +213,6 @@ export const translations = {
             loadingEpisodes: 'Caricamento episodi in corso...',
             runtimeMinutes: 'Durata: {runtime} min',
             guestStarCameoLabel: 'Guest Star / Cameo:',
-            movieNotFound: 'Film non trovato',
-            seriesNotFound: 'Serie non trovata',
-            episodeNotFound: 'Episodio non trovato',
             rating: 'Valutazione',
             votes: 'voti',
             voteSingle: 'voto',
@@ -425,7 +422,6 @@ export const translations = {
             italianLang: 'Italiano (IT)',
             englishLang: 'Inglese (EN)',
             visitorBadge: 'Modalità visitatore',
-            userNotFound: 'Profilo utente non trovato.',
             friendsTopPrefix: 'Hai',
             friendsTopSuffix: 'amici',
             reviewsHeading: 'Recensioni',
@@ -504,6 +500,15 @@ export const translations = {
             unknown: 'Sconosciuto',
             notAvailable: 'Non disponibile',
             offlineNotice: 'Sei offline. Alcune informazioni potrebbero essere memorizzate localmente.'
+        },
+
+        // Pagina 404 / Route non trovata
+        notFound: {
+            badge: 'Errore 404',
+            title: 'Pagina non trovata',
+            description: 'L\'indirizzo richiesto non esiste, è stato spostato oppure non è valido.',
+            errorDescription: 'Impossibile caricare i dati richiesti. Verifica la connessione e riprova.',
+            backHome: 'Torna alla Home'
         },
 
         // Sezione TV e Catalogo
@@ -738,9 +743,6 @@ export const translations = {
             loadingEpisodes: 'Loading episodes...',
             runtimeMinutes: 'Runtime: {runtime} min',
             guestStarCameoLabel: 'Guest Star / Cameo:',
-            movieNotFound: 'Movie not found',
-            seriesNotFound: 'Series not found',
-            episodeNotFound: 'Episode not found',
             rating: 'Rating',
             votes: 'votes',
             voteSingle: 'vote',
@@ -950,7 +952,6 @@ export const translations = {
             italianLang: 'Italian (IT)',
             englishLang: 'English (EN)',
             visitorBadge: 'Visitor mode',
-            userNotFound: 'User profile not found.',
             friendsTopPrefix: 'You have',
             friendsTopSuffix: 'friends',
             reviewsHeading: 'Reviews',
@@ -1029,6 +1030,15 @@ export const translations = {
             unknown: 'Unknown',
             notAvailable: 'Not available',
             offlineNotice: 'You are offline. Some content might be served from local storage.'
+        },
+
+        // 404 / Page not found
+        notFound: {
+            badge: 'Error 404',
+            title: 'Page not found',
+            description: 'The requested address does not exist, has been moved, or is invalid.',
+            errorDescription: 'Unable to load the requested data. Check your connection and try again.',
+            backHome: 'Back to Home'
         },
 
         // TV and Catalog section

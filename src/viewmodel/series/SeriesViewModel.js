@@ -72,6 +72,8 @@ function isValidEpisodeRoute(seriesId, seasonNumber, episodeNumber) {
  * Holds observable state for series discovery, trending, search, series details, seasons, and episodes.
  */
 export class SeriesViewModel extends MediaCatalogViewModel {
+  static stateSelectors = ['isSeriesLoading', 'isSeasonLoading', 'isEpisodeLoading', 'getEpisodeForRoute'];
+
   /** @type {import('../../repository/series/SeriesRepository.js').SeriesRepository} */
   repository;
 

@@ -1,0 +1,108 @@
+/* ==========================================================================
+   pageNotFound.css - Atmospheric 404 Page aligned with Cameos dark emerald theme
+   ========================================================================== */
+
+.page-not-found {
+  position: relative;
+  overflow-x: clip;
+  background-color: var(--app-background-color, #05070a);
+  background-image:
+    radial-gradient(ellipse 68% 48% at 50% 42%, rgba(16, 185, 129, 0.13) 0%, rgba(6, 95, 70, 0.05) 45%, transparent 74%),
+    radial-gradient(circle at 50% 65%, rgba(6, 95, 70, 0.08) 0%, transparent 62%);
+  padding:
+    clamp(1.25rem, 4vw, 2.5rem)
+    clamp(1rem, 3vw, 2rem)
+    calc(clamp(4.5rem, 8vh, 6rem) + env(safe-area-inset-bottom, 0px));
+  animation: iosPageEnter 380ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.page-not-found-card {
+  width: 100%;
+  max-width: min(100%, 28rem);
+  border-radius: clamp(1rem, 2.5vw, 1.35rem);
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+}
+
+.page-not-found-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.75rem;
+  border-radius: 999px;
+  background-color: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.34);
+  color: #34d399;
+  font-size: clamp(var(--text-min-size, 0.6875rem), 1.5vw, 0.75rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.page-not-found-badge.is-error {
+  background-color: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.36);
+  color: #fbbf24;
+}
+
+.page-not-found-card.is-error {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.page-not-found-error-icon {
+  font-size: clamp(2.75rem, 8vw, 3.75rem);
+  line-height: 1;
+  color: #fbbf24;
+  filter: drop-shadow(0 6px 18px rgba(245, 158, 11, 0.25));
+}
+
+.page-not-found-code {
+  font-size: clamp(3.5rem, 11vw, 5.25rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #ffffff 18%, #34d399 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 8px 22px rgba(16, 185, 129, 0.25));
+}
+
+.page-not-found-title {
+  font-size: clamp(1.2rem, 3.2vw, 1.55rem);
+  line-height: 1.3;
+  color: var(--app-text-primary, #F8FAFC);
+}
+
+.page-not-found-description {
+  font-size: clamp(0.84rem, 1.8vw, 0.95rem);
+  line-height: 1.55;
+  color: var(--app-text-secondary, #94A3B8);
+  max-width: 34ch;
+}
+
+.page-not-found-btn {
+  min-height: 2.5rem;
+  font-size: clamp(0.8125rem, 1.8vw, 0.9rem);
+  padding: clamp(0.45rem, 1.1vw, 0.58rem) clamp(1.15rem, 3vw, 1.55rem);
+  transition: transform 200ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1)), box-shadow 200ms ease;
+}
+
+.page-not-found-btn.btn-outline-success {
+  --bs-btn-color: #34d399;
+  --bs-btn-border-color: rgba(16, 185, 129, 0.48);
+  --bs-btn-hover-bg: var(--app-primary-emphasis-color, #10b981);
+  --bs-btn-hover-border-color: var(--app-primary-emphasis-color, #10b981);
+  --bs-btn-hover-color: #05070a;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .page-not-found-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(16, 185, 129, 0.28);
+  }
+}
+
+.page-not-found-btn:active {
+  transform: scale(0.97);
+}

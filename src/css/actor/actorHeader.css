@@ -164,3 +164,14 @@
     grid-area: pills;
   }
 }
+
+@media (min-width: 768px) and (max-width: 1199.98px),
+       (min-width: 768px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
+  .actor-header-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(5rem, 15vw, 9.75rem);
+  }
+
+  .actor-header-name {
+    font-size: clamp(1.65rem, 3vw, 2.25rem) !important;
+  }
+}

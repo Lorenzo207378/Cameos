@@ -25,7 +25,7 @@ La pagina gestisce **un solo flusso paginato per categoria**, con quattro scenar
 
 1. **Ingresso dal catalogo ([TVSeries.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/TVSeries.jsx))**: `sharedSeriesVM.categorySeries[categoryKey]` e `categoryPagination[categoryKey]` contengono già la pagina pre-caricata dal feed nella lingua attiva; la griglia si apre istantaneamente senza `<LoadingScreen />` né chiamate di rete aggiuntive.
 2. **Ingresso diretto via URL su categoria valida (o cambio lingua)**: `useEffect` invoca `loadSeriesFromCategory(categoryKey, { page: 1, initialPages: pagesToLoad, language: normalizedLang })` quando la categoria non è ancora caricata (`pagesToLoad = 1`) oppure quando cambia `normalizedLang` rispetto a `pagination.language` (`pagesToLoad = Math.max(1, pagination.page || 1)`, preservando il numero di pagine già caricate tramite cache TTL o fetch nella nuova lingua).
-3. **URL con categoria non valida (`!Object.hasOwn(SERIES_CATEGORY_CONFIG, categoryKey)`)**: bloccato sia nella View sia in `SeriesViewModel.loadSeriesFromCategory` (incluse chiavi solo-film come `action` o proprietà del prototipo come `constructor`/`__proto__`) con **0 chiamate al Repository** e **0 scritture in cache/stato**; la pagina renderizza subito `DetailNotFound`.
+3. **URL con categoria non valida (`!Object.hasOwn(SERIES_CATEGORY_CONFIG, categoryKey)`)**: bloccato sia nella View sia in `SeriesViewModel.loadSeriesFromCategory` (incluse chiavi solo-film come `action` o proprietà del prototipo come `constructor`/`__proto__`) con **0 chiamate al Repository** e **0 scritture in cache/stato**; la pagina renderizza subito [PageNotFound](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx).
 4. **Paginazione incrementale ("Carica altri")**: `handleLoadMore` chiama `loadSeriesFromCategory(categoryKey, { append: true, language: normalizedLang })` richiedendo `currentPage + 1` e accodando i risultati deduplicati per `id`.
 
 ---
@@ -92,7 +92,7 @@ La route `/Cameos/series/category/:category` in [App.jsx](file:///C:/GitHub_Repo
 ```mermaid
 flowchart TD
     Route["TVSeriesCategory.jsx (/series/category/:category)"]
-    Route -->|"!isValidCategory"| NF["DetailNotFound ('Nessun risultato' + Indietro, 0 fetch)"]
+    Route -->|"!isValidCategory"| NF["PageNotFound (404 + Home/Indietro, 0 fetch)"]
     Route -->|"initialLoading"| Loader["LoadingScreen"]
     Route -->|"pronto"| Shell["MediaCategoryLayout (.media-category-page)"]
 
@@ -107,7 +107,7 @@ flowchart TD
 ```
 
 #### Stati di visualizzazione
-- **Categoria non valida**: `!isValidCategory` mostra immediatamente [DetailNotFound](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx#L39-L86) (`icon="bi-tv"`, `title={t('common.noResults')}`, `subtitle={null}`, `onBack={goBack}`) senza `<LoadingScreen />` né errori di rete.
+- **Categoria non valida**: `!isValidCategory` mostra immediatamente [PageNotFound](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx) senza `<LoadingScreen />` né errori di rete.
 - **Loading iniziale**: mostra [LoadingScreen](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx) solo quando `series.length === 0` e la paginazione non è ancora pronta (`!pagination || pagination.loading`). Arrivando da `TVSeries.jsx` con dati già in memoria, il loader viene saltato del tutto.
 - **Errore iniziale vs Errore su "Carica altri"**:
   - Se fallisce il caricamento iniziale (`items.length === 0 && error`), mostra il blocco centrato con `role="alert"` e il pulsante `Riprova` che chiama `handleRetry` (`force: true`).
@@ -122,7 +122,7 @@ flowchart TD
 | Hook | Codice / Dipendenze | Come funziona e perché viene usato |
 | :--- | :--- | :--- |
 | `useParams()` | `const { category } = useParams()` | Estrae lo slug `:category` dalla route e lo valida contro `SERIES_CATEGORY_CONFIG`. |
-| `useTranslation()` | `{ t, normalizedLang }` | Fornisce traduzioni per `getCategoryDisplayInfo`/`DetailNotFound` e tag esteso per `useSeriesViewModel` e fetch/retry. |
+| `useTranslation()` | `{ t, normalizedLang }` | Fornisce traduzioni per `getCategoryDisplayInfo` e tag esteso per `useSeriesViewModel` e fetch/retry. |
 | `useSeriesViewModel({ language })` | Destrutturati `{ categorySeries, categoryPagination, loadSeriesFromCategory }` | Sottoscrive `sharedSeriesVM` in modo tearing-safe, condividendo in memoria le pagine già caricate da `TVSeries.jsx`. |
 | `useMemo` (`categoryInfo`) | Deps: `[categoryKey, isValidCategory, t]` | Risolve `{ name, fullTitle, subtitle }` tramite `getCategoryDisplayInfo(categoryKey, t, 'series')` solo al cambio categoria o lingua (saltato se categoria invalida). |
 | `useScrollToTop(categoryKey, !initialLoading)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `scrollRestoration = 'manual'` e resetta lo scroll di `window` solo a caricamento iniziale completato. |
@@ -154,5 +154,5 @@ Shell a tutto schermo condivisa con [MovieCategory.jsx](file:///C:/GitHub_Reposi
 
 #### 2. Componenti condivisi usati dalla pagina
 - **`MediaCard`** ([MediaCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCard.jsx)): renderizzata per ogni elemento della griglia con `{ key: item.id, item, type: 'tv', upcoming }`. Risolve nome serie, poster, anno, badge voto, badge stagione in arrivo e badge cameo live tramite `langKey`.
-- **`DetailNotFound`** ([MediaDetailLayout.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx#L39-L86)): usata solo quando `!isValidCategory` con `{ icon: 'bi-tv', title: t('common.noResults'), subtitle: null, onBack: goBack }`.
+- **`PageNotFound`** ([PageNotFound.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx)): pagina generica 404 (`Torna alla Home` + `Torna indietro`) usata quando `!isValidCategory`.
 - **`LoadingScreen`** ([LoadingScreen.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx)): velo full-screen di caricamento iniziale con messaggio predefinito `t('common.loading')`.

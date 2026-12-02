@@ -59,6 +59,8 @@ import { excludeCameosFromCast } from '../../utils/formatters.js';
  * Holds observable state for episode/season/series/movie cameos and actor career cameos.
  */
 export class CameoViewModel extends MediaCatalogViewModel {
+  static stateSelectors = ['getCameosForMedia'];
+
   /** @type {import('../../repository/cameos/CameoRepository.js').CameoRepository} */
   repository;
 

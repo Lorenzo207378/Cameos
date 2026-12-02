@@ -44,7 +44,7 @@
   }
 
   .profile-page.profile-page--split .profile-split-layout {
-    --profile-reviews-width: 16.5rem;
+    --profile-reviews-width: 18rem;
     height: 100%;
     min-height: 0;
     overflow: hidden;
@@ -472,7 +472,7 @@
 
   .profile-tabs-toolbar--desktop .profile-tab-btn {
     padding: 0.32rem 0.65rem !important;
-    font-size: 0.76rem !important;
+    font-size: 0.84rem !important;
   }
 }
 

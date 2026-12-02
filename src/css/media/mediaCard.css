@@ -4,6 +4,13 @@
   --media-card-width: clamp(6rem, 23vw, 11rem);
 }
 
+@media (min-width: 768px) and (max-width: 1199.98px),
+       (min-width: 768px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
+  :root {
+    --media-card-width: clamp(6.5rem, 14vw, 10.25rem);
+  }
+}
+
 .media-card {
   width: 100%;
   max-width: 100%;

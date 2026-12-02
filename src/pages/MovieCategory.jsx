@@ -3,7 +3,7 @@ import { APP_ROUTES } from '../utils/appRoutes.js';
 import { useEffect, useMemo, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import MediaCategoryLayout from '../components/media/MediaCategoryLayout.jsx';
-import { DetailNotFound } from '../components/media/MediaDetailLayout.jsx';
+import PageNotFound from './PageNotFound.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useMovieViewModel } from '../viewmodel/index.js';
@@ -76,14 +76,7 @@ export default function MovieCategory() {
   }, [categoryKey, isValidCategory, loadMoviesFromCategory, normalizedLang]);
 
   if (!isValidCategory) {
-    return (
-      <DetailNotFound
-        icon="bi-film"
-        title={t('common.noResults')}
-        subtitle={null}
-        onBack={goBack}
-      />
-    );
+    return <PageNotFound />;
   }
 
   if (initialLoading) {

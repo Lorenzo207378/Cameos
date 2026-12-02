@@ -16,6 +16,8 @@ import { ReviewViewModel } from './reviews/ReviewViewModel.js';
  * useViewModel
  * Hook custom generico per React 18/19 che collega un'istanza BaseViewModel al ciclo di rendering
  * di React tramite `useSyncExternalStore` con listener automatici di connettività online/offline.
+ * Ri-associa i selettori elencati in `vm.constructor.stateSelectors` ad ogni snapshot `state` per
+ * compatibilità con React Compiler, mantenendo stabile l'identità referenziale delle azioni.
  *
  * @template {import('./BaseViewModel.js').BaseViewModel} T
  * @param {() => T} createViewModel
@@ -41,11 +43,28 @@ export function useViewModel(createViewModel, { language = undefined } = {}) {
 
   return useMemo(() => {
     const bound = Object.create(vm);
-    Object.defineProperties(bound, {
+    /** @type {PropertyDescriptorMap} */
+    const descriptors = {
       ...Object.getOwnPropertyDescriptors(state),
       state: { value: state, writable: true, enumerable: true, configurable: true },
       viewModel: { value: vm, writable: true, enumerable: true, configurable: true }
-    });
+    };
+    // Re-bind state-reading selectors per snapshot so React Compiler invalidates memoized
+    // render derivations when `state` changes, while keeping action methods referentially stable.
+    const stateSelectors = /** @type {{ stateSelectors?: string[] }} */ (vm.constructor)?.stateSelectors;
+    if (Array.isArray(stateSelectors)) {
+      for (const name of stateSelectors) {
+        if (typeof vm[name] === 'function') {
+          descriptors[name] = {
+            value: (...args) => vm[name](...args),
+            writable: true,
+            enumerable: true,
+            configurable: true
+          };
+        }
+      }
+    }
+    Object.defineProperties(bound, descriptors);
     return bound;
   }, [vm, state]);
 }

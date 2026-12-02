@@ -9,7 +9,8 @@ import MediaDetail from '../components/media/MediaDetail.jsx';
 import MediaProvidersSection from '../components/media/MediaProvidersSection.jsx';
 import MediaTrailerCard from '../components/media/MediaTrailerCard.jsx';
 import MediaPreferencesBar from '../components/media/MediaPreferencesBar.jsx';
-import { DetailBackdrop, DetailNotFound } from '../components/media/MediaDetailLayout.jsx';
+import { DetailBackdrop } from '../components/media/MediaDetailLayout.jsx';
+import PageNotFound from './PageNotFound.jsx';
 import CrewCredits from '../components/media/CrewCredits.jsx';
 import ReviewSection from '../components/ReviewSection.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
@@ -74,14 +75,7 @@ export default function MovieDetail() {
   const goBack = useGoBack(APP_ROUTES.movies);
 
   if (!loading && !movie) {
-    return (
-      <DetailNotFound
-        icon="bi-film"
-        title={activeMovieError ? t('common.error') : t('detail.movieNotFound')}
-        onBack={goBack}
-        onRetry={activeMovieError ? handleRetryMovie : undefined}
-      />
-    );
+    return <PageNotFound onRetry={activeMovieError ? handleRetryMovie : undefined} />;
   }
 
   if (!isPageReady || !movie) {

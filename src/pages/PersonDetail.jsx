@@ -9,6 +9,7 @@ import PersonFilmography from '../components/person/PersonFilmography.jsx';
 import '../css/common/carouselControls.css';
 import '../css/actor/actorDetail.css';
 import LoadingScreen from '../components/LoadingScreen.jsx';
+import PageNotFound from './PageNotFound.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { usePersonViewModel, useCameoViewModel } from "../viewmodel/index.js";
 import { useImagesReady } from '../utils/imageUtils.js';
@@ -63,14 +64,7 @@ function PersonProfile({ id }) {
   }
 
   if (!vmLoading && !person) {
-    return (
-      <div className="actor-detail-page w-100 p-4 text-center">
-        <p role="alert" className="text-white">{t(error ? 'common.error' : 'common.noResults')}</p>
-        <button type="button" onClick={goBack} className="btn btn-outline-success rounded-pill">
-          {t('detail.goBack')}
-        </button>
-      </div>
-    );
+    return <PageNotFound />;
   }
 
   if (person && !isImageReady) {

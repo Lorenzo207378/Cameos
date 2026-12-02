@@ -10,7 +10,8 @@ import MediaDetail from '../components/media/MediaDetail.jsx';
 import MediaProvidersSection from '../components/media/MediaProvidersSection.jsx';
 import MediaTrailerCard from '../components/media/MediaTrailerCard.jsx';
 import MediaPreferencesBar from '../components/media/MediaPreferencesBar.jsx';
-import { DetailBackdrop, DetailNotFound } from '../components/media/MediaDetailLayout.jsx';
+import { DetailBackdrop } from '../components/media/MediaDetailLayout.jsx';
+import PageNotFound from './PageNotFound.jsx';
 import CrewCredits from '../components/media/CrewCredits.jsx';
 import ReviewSection from '../components/ReviewSection.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
@@ -153,14 +154,7 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
   const goBack = useGoBack(APP_ROUTES.series);
 
   if (!loading && !series) {
-    return (
-      <DetailNotFound
-        icon="bi-tv"
-        title={activeSeriesError ? t('common.error') : t('detail.seriesNotFound')}
-        onBack={goBack}
-        onRetry={activeSeriesError ? handleRetrySeries : undefined}
-      />
-    );
+    return <PageNotFound onRetry={activeSeriesError ? handleRetrySeries : undefined} />;
   }
 
   if (!isPageReady || !series) {

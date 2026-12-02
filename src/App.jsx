@@ -16,6 +16,7 @@ import ProfileMediaCategory from "./pages/ProfileMediaCategory.jsx";
 import Friends from "./pages/Friends.jsx";
 import MovieCategory from "./pages/MovieCategory.jsx";
 import TVSeriesCategory from "./pages/TVSeriesCategory.jsx";
+import PageNotFound from "./pages/PageNotFound.jsx";
 import { APP_ROUTES } from "./utils/appRoutes.js";
 import { usePreventPinchZoom } from "./utils/domUtils.js";
 
@@ -64,7 +65,7 @@ function App() {
                         }
                     />
                     {/* FALLBACK ALLA PAGINA DEFAULT (FILMS) */}
-                    <Route path="*" element={<Movies />} />
+                    <Route path="*" element={<PageNotFound />} />
                 </Routes>
             </main>
             <BottomNavbar />

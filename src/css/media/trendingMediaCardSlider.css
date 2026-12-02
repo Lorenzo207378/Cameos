@@ -471,3 +471,43 @@
     width: 60%;
   }
 }
+
+/* Tablet proportional sizing (portrait >= 768px and landscape tablets): keeps hero balanced without changing layout */
+@media (min-width: 768px) and (max-width: 1199.98px),
+       (min-width: 768px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
+  .trending-card-active {
+    max-width: 44rem;
+    height: clamp(12.5rem, 29vw, 22rem);
+  }
+
+  .trending-carousel-controls {
+    max-width: 44rem;
+    margin-top: 0.45rem;
+  }
+
+  .trending-card-content {
+    padding: clamp(1.1rem, 2vw, 1.85rem);
+  }
+
+  .trending-card-badges .badge {
+    padding: 0.34rem 0.68rem !important;
+    font-size: 0.8148rem !important;
+  }
+
+  .trending-card-title {
+    font-size: clamp(1.25rem, 2vw, 1.65rem) !important;
+  }
+
+  .trending-card-action .btn {
+    padding: 0.42rem 1.05rem !important;
+    font-size: 0.875rem !important;
+    gap: 0.4rem;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1199.98px) and (orientation: landscape),
+       (min-width: 768px) and (max-width: 1366px) and (orientation: landscape) and (hover: none) and (pointer: coarse) {
+  .trending-card-active {
+    max-height: 44dvh;
+  }
+}

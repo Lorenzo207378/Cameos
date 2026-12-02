@@ -75,12 +75,7 @@
   );
 }
 
-/* Detail heading, info section and empty state */
-.film-detail-empty {
-  background-color: var(--app-background-color, #0c0d12);
-  color: #fff;
-}
-
+/* Detail heading and info section */
 .film-detail-heading {
   padding-top: clamp(1.25rem, 5vw, 10rem);
 }
@@ -149,5 +144,25 @@
 
   .film-detail-heading {
     margin-bottom: 0.75rem !important;
+  }
+}
+
+/* Tablet proportional sizing (portrait >= 768px and landscape tablets) */
+@media (min-width: 768px) and (max-width: 1199.98px),
+       (min-width: 768px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
+  .film-detail-top-bar {
+    min-height: calc(clamp(10.5rem, 15.5vw, 14rem) * 9 / 16);
+  }
+
+  .film-detail-heading {
+    padding-top: clamp(0.85rem, 3.2vw, 4.75rem);
+  }
+
+  .film-detail-title {
+    font-size: clamp(1.75rem, 3.4vw, 2.5rem) !important;
+  }
+
+  .film-detail-tagline {
+    font-size: clamp(0.85rem, 1.4vw, 1.05rem) !important;
   }
 }

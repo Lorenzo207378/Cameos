@@ -1,8 +1,11 @@
 /** UI presentation helpers for movie and TV series category carousels and headers. */
 
+/** @type {Array<any>} */
+const EMPTY_ITEMS = [];
+
 /** Builds movie carousel sections from the current ViewModel data and translations. */
 export function getMovieCarouselSections(movieVM, t) {
-  const getCategoryItems = (key) => movieVM?.categoryMovies?.[key] ?? movieVM?.[`${key}Movies`] ?? [];
+  const getCategoryItems = (key) => movieVM?.categoryMovies?.[key] ?? movieVM?.[`${key}Movies`] ?? EMPTY_ITEMS;
   return [
     {
       key: 'upcoming',
@@ -93,7 +96,7 @@ export function getMovieCarouselSections(movieVM, t) {
 
 /** Builds series carousel sections from the current ViewModel data and translations. */
 export function getSeriesCarouselSections(seriesVM, t) {
-  const getCategoryItems = (key) => seriesVM?.categorySeries?.[key] ?? seriesVM?.[`${key}Series`] ?? [];
+  const getCategoryItems = (key) => seriesVM?.categorySeries?.[key] ?? seriesVM?.[`${key}Series`] ?? EMPTY_ITEMS;
   return [
     {
       key: 'upcoming',

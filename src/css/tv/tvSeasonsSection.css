@@ -249,6 +249,17 @@
   }
 }
 
+@media (min-width: 768px) and (max-width: 1199.98px),
+       (min-width: 768px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
+  .tv-season-trailer-box {
+    width: min(100%, clamp(10.5rem, 15.5vw, 14rem));
+  }
+
+  .tv-episode-still-container {
+    width: clamp(7rem, 16vw, 9.5rem);
+  }
+}
+
 /* ==========================================================================
    Selezione Stagioni Desktop & Tablet (TVSeasonSelection)
    ========================================================================== */

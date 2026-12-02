@@ -50,6 +50,9 @@ function extractMediaPresentation(item, type, langKey, t, formatTranslation) {
     };
 }
 
+/** @type {Array<any>} */
+const EMPTY_ITEMS = [];
+
 /**
  * TrendingMediaCardSlider
  * Slider / Carousel superiore per i top trend con rotazione automatica (7s) e supporto sliding touch.
@@ -62,7 +65,7 @@ function extractMediaPresentation(item, type, langKey, t, formatTranslation) {
  * @param {Error|string|Object|null} [props.error=null]
  * @param {() => void} [props.onRetry]
  */
-export default function TrendingMediaCardSlider({ items = [], type = 'movie', className = '', loading = false, error = null, onRetry = undefined }) {
+export default function TrendingMediaCardSlider({ items = EMPTY_ITEMS, type = 'movie', className = '', loading = false, error = null, onRetry = undefined }) {
     const { t, langKey, formatTranslation } = useTranslation();
 
     const [currentIndex, setCurrentIndex] = useState(0);

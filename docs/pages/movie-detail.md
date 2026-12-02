@@ -123,8 +123,8 @@ La route `/movie/:id` in `App.jsx` monta `<MovieDetail key={pathname} />`, garan
 ```mermaid
 flowchart TD
     Route["MovieDetail.jsx (/movie/:id)"]
-    Route -->|"!loading && !movie && movieError"| Err["DetailNotFound (role='alert' + Riprova + Indietro)"]
-    Route -->|"!loading && !movie && !movieError"| NF["DetailNotFound ('Film non trovato' + Indietro)"]
+    Route -->|"!loading && !movie && movieError"| Err["PageNotFound (role='alert' + Riprova + Home/Indietro)"]
+    Route -->|"!loading && !movie && !movieError"| NF["PageNotFound (404 generica + Home/Indietro)"]
     Route -->|"!isPageReady || !movie"| Loader["LoadingScreen"]
     Route -->|"isPageReady && movie"| Page["div.film-detail-page"]
 
@@ -145,7 +145,7 @@ flowchart TD
 #### Stati di visualizzazione
 - **Loading iniziale**: mostra [LoadingScreen](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx) finché `movie` non corrisponde a `id`, `!loading` è vero e `useMovieImagesReady(movieId, backdropSrc)` ha decodificato il backdrop (con timeout di sicurezza `1200 ms`).
 - **Rivelazione sticky al cambio lingua (`revealedMovieId`)**: una volta che `isReadyNow` diventa `true` per `movieId === String(id)`, `revealedMovieId` memorizza `movieId`. Al cambio lingua `IT <-> EN`, la pagina **resta montata senza mostrare `LoadingScreen`** mentre `loadMovieDetails` risolve la copia nella nuova lingua tramite `MovieRepository` (cache TTL o 1 GET remoto) e aggiorna titolo, tagline, trama, generi, durata, budget, incassi, stato, provider, trailer e camei.
-- **Errore di rete/offline vs Film non trovato e route malformate**: la pagina filtra `activeMovieError = String(requestedMovieId) === String(id) ? movieError : null`. Quando `!loading && !movie`, se `activeMovieError` è valorizzato renderizza [DetailNotFound](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx#L39-L86) con `role="alert"`, titolo `t('common.error')` e pulsante `common.retry` (`handleRetryMovie`); altrimenti (inclusi URL malformati non numerici come `/movie/abc`, bloccati a 0 chiamate di rete) mostra `t('detail.movieNotFound')` con sottotitolo `t('common.noResults')` e solo il pulsante indietro.
+- **Errore di rete/offline vs Risorsa non trovata e route malformate**: la pagina filtra `activeMovieError = String(requestedMovieId) === String(id) ? movieError : null`. Quando `!loading && !movie`, renderizza [PageNotFound](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx): se `activeMovieError` è valorizzato riceve `onRetry={handleRetryMovie}` (`role="alert"`, `t('common.error')`, `Riprova` + `Torna alla Home` + `Torna indietro`); altrimenti (inclusi URL malformati non numerici come `/movie/abc`, bloccati a 0 chiamate di rete) mostra la vista 404 generica senza `role="alert"`.
 
 ---
 
@@ -162,7 +162,7 @@ flowchart TD
 | `useCameoViewModel({ language })` | Destrutturato `getMovieCastAndCameos` | Espone cast filtrato e camei derivati dal ViewModel mantenendo la View puramente presentazionale. |
 | `useState` | `isReviewModalOpen`, `isProvidersModalOpen`, `revealedMovieId` | Controlla apertura modali e stato sticky di avvenuta rivelazione della pagina per il film corrente. |
 | `useEffect` (fetch iniziale / cambio lingua) | Deps: `[id, normalizedLang, loadMovieDetails]` | Avvia `loadMovieDetails({ movieId: id, appendCredits: true, language: normalizedLang })` al mount, al cambio `id` e al cambio lingua (delegando a `MovieRepository` il lookup TTL per lingua). |
-| `useCallback` (`handleRetryMovie`) | Deps: `[id, normalizedLang, loadMovieDetails]` | Callback stabile passata a `DetailNotFound.onRetry` per forzare il ricaricamento (`force: true`). |
+| `useCallback` (`handleRetryMovie`) | Deps: `[id, normalizedLang, loadMovieDetails]` | Callback stabile passata a `PageNotFound.onRetry` per forzare il ricaricamento (`force: true`). |
 | `useMemo` (`cast`, `cameos`) | Deps: `[movie, normalizedLang, getMovieCastAndCameos]` | Ricalcola in memoria `{ cast, cameos }` disgiunti solo quando cambia `movie` o la lingua attiva. |
 | `useMovieImagesReady(movieId, backdropSrc)` | [imageUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/imageUtils.js#L70-L74) | Precarica e decodifica il backdrop HTTP con timeout `1200 ms` e cleanup anti-stale prima del reveal iniziale. |
 | `useScrollToTop(id, isPageReady)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `history.scrollRestoration = 'manual'` (ripristinandolo all'unmount) e porta lo scroll a `(0, 0)` a pagina pronta. |
@@ -178,17 +178,13 @@ flowchart TD
 
 ### 2.3 Componenti e Parametri (Props)
 
-#### 1. `DetailBackdrop` e `DetailNotFound` ([MediaDetailLayout.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx))
-Componenti condivisi tra `MovieDetail.jsx`, `TVSeriesDetail.jsx` e `TVSeriesEpisodeDetail.jsx`.
+#### 1. `DetailBackdrop` ([MediaDetailLayout.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx)) e `PageNotFound` ([PageNotFound.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx))
+Componenti condivisi tra `MovieDetail.jsx`, `TVSeriesDetail.jsx` e `TVSeriesEpisodeDetail.jsx` (con `PageNotFound` usata uniformemente in tutta l'app per 404 ed errori full-page).
 
 | Componente | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- | :--- |
 | `DetailBackdrop` | `src` | `string \| null` | `null` | Immagine backdrop full-bleed con overlay gradiente o placeholder scuro |
-| `DetailNotFound` | `icon` | `string` | `'bi-film'` | Classe icona Bootstrap decorativa (`aria-hidden="true"`) |
-| `DetailNotFound` | `title` | `string` *(req)* | — | Titolo principale (errore o entità non trovata) |
-| `DetailNotFound` | `subtitle` | `string \| null` | `undefined` | Sottotitolo opzionale; omesso in modalità errore se non passato, altrimenti `common.noResults` |
-| `DetailNotFound` | `onBack` | `() => void` *(req)* | — | Azione del pulsante circolare indietro e del CTA secondario |
-| `DetailNotFound` | `onRetry` | `() => void` | `undefined` | Se fornito, attiva `role="alert"` e mostra il pulsante primario `common.retry` |
+| `PageNotFound` | `onRetry` | `() => void` | `undefined` | Senza `onRetry`: vista 404 generica (`Torna alla Home` + `Torna indietro`); con `onRetry`: stato errore `role="alert"` con `Riprova` + `Torna alla Home` + `Torna indietro` |
 
 #### 2. `MediaTrailerCard` ([MediaTrailerCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaTrailerCard.jsx))
 Anteprima compatta (desktop) o pillola (mobile) che apre un `<dialog>` nativo via `createPortal` con selettore YouTube/Vimeo e gestione stato offline. Usa `getDetailBackdropSize(isMobile)` per riutilizzare esattamente l'URL backdrop/still già caricato dalla pagina senza richieste extra.

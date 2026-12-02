@@ -86,7 +86,7 @@ flowchart TD
     Route["Profile.jsx (/profile | /profile/:uid)"]
     Route -->|"authLoading"| Loader["LoadingScreen"]
     Route -->|"!user"| Guest["ProfileGuestCard"]
-    Route -->|"isVisitor && !isInitialLoading && !profileData"| VisState["Stato visitatore (userNotFound o errore/offline + Riprova)"]
+    Route -->|"isVisitor && !isInitialLoading && !profileData"| VisState["PageNotFound (404 generica o errore + Riprova)"]
     Route -->|"autenticato"| Split["profile-split-layout"]
 
     Split --> Main["profile-main-column (scroll indipendente su desktop/tablet)"]
@@ -101,7 +101,7 @@ flowchart TD
 
 #### Stati di visualizzazione
 - **Auth loading / Ospite**: `authLoading` mostra `<LoadingScreen />`; `!user` mostra `<ProfileGuestCard onBack={goBack} />`.
-- **Visitatore non trovato vs Errore/Offline**: se `!vmError` mostra `bi-person-x` + `profile.userNotFound`; se `vmError` mostra `bi-wifi-off` (offline) o `bi-exclamation-triangle` + `common.error` localizzato + pulsante `Riprova`.
+- **Visitatore non trovato vs Errore/Offline**: delega a [PageNotFound](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx) passando `onRetry={vmError ? retry : undefined}` (vista 404 generica se utente inesistente; stato errore `role="alert"` + `Riprova` + Home/Indietro se errore rete/offline).
 - **Collezioni (`ProfileMediaGrid`)**: gestisce `loading` (spinner + `profile.loading*`), `error` (`role="alert"` + icona offline/errore + messaggio localizzato + `Riprova`), `empty` (`profile.noFilteredMedia` se filtrato o `profile.no*` multi-media) e successo (`MediaCarousel` a 2 righe `type="mixed"` con link al titolo verso `ProfileMediaCategory`).
 - **Split-view desktop/tablet**: `.profile-main-column` scorre indipendentemente dalla colonna recensioni (`height: calc(100dvh - var(--profile-navbar-offset))`); il collasso/espansione della colonna recensioni transiziona orizzontalmente `grid-template-columns` senza spostamento verticale e applica `aria-hidden` + `inert`. In modalità visitatore la colonna recensioni e tutti i controlli correlati sono omessi.
 

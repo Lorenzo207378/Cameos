@@ -26,7 +26,7 @@ flowchart LR
 La pagina gestisce **quattro scenari operativi**:
 1. **Ingresso da `Profile.jsx` (profilo proprio nella stessa lingua)**: `sharedUserVM` ha già `loadedUid === targetUid && loadedLanguage === normalizedLang` e le collezioni `resolvedWatchlist`, `resolvedFavorites` e `resolvedWatched` in memoria. `ProfileMediaCategory.jsx` renderizza istantaneamente la griglia con **0 chiamate Firestore/TMDB** e **0 flash di `<LoadingScreen />`**, ereditando l'eventuale filtro attivo via query string `?type=movie|tv|season|episode`.
 2. **Ingresso diretto via URL su collezione valida** (`watchlist`, `favorites`, `watched`) **o visita profilo amico**: `useProfileLoader` invoca `UserViewModel.loadProfile` (Network-First + fallback IndexedDB per profilo proprio; online-only diretto su `UserBackend` per visitatore) e risolve i riferimenti nelle istanze `Movie`, `Series`, `Season` ed `Episode` nella lingua attiva.
-3. **URL con `:collection` invalido** (es. `voted`, `favourites`, slug inesistenti o proprietà del prototipo come `constructor`): `PROFILE_COLLECTION_KEYS.includes(collection)` è `false`, quindi `useProfileLoader` riceve `enabled: false` (**0 chiamate di rete**) e la View renderizza subito `DetailNotFound`.
+3. **URL con `:collection` invalido** (es. `voted`, `favourites`, slug inesistenti o proprietà del prototipo come `constructor`): `PROFILE_COLLECTION_KEYS.includes(collection)` è `false`, quindi `useProfileLoader` riceve `enabled: false` (**0 chiamate di rete**) e la View renderizza subito [PageNotFound](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx).
 4. **Cambio filtro locale e cambio lingua `IT <-> EN`**: il filtro opera al 100% in memoria tramite `filterByMediaType` su `item.mediaType`; al cambio lingua `useProfileLoader` riutilizza `currentUser` (**0 letture Firestore**) e ri-idrata le liste media nella nuova lingua tramite i Repository (TTL hit immediato se in cache, altrimenti 1 GET per media).
 
 ---
@@ -71,11 +71,11 @@ Le route `/Cameos/profile/collection/:collection` e `/Cameos/profile/:uid/collec
 ```mermaid
 flowchart TD
     Route["ProfileMediaCategory.jsx"]
-    Route -->|"!collectionKey"| Invalid["DetailNotFound ('Nessun risultato', 0 fetch)"]
+    Route -->|"!collectionKey"| Invalid["PageNotFound (404 generica, 0 fetch)"]
     Route -->|"authLoading"| AuthLoad["LoadingScreen"]
     Route -->|"!user"| Guest["ProfileGuestCard"]
     Route -->|"isInitialLoading"| InitLoad["LoadingScreen"]
-    Route -->|"isVisitor && !profileData && !vmError"| Missing["DetailNotFound (bi-person-x, profile.userNotFound)"]
+    Route -->|"isVisitor && !profileData && !vmError"| Missing["PageNotFound (404 generica)"]
     Route -->|"pronto / errore caricamento"| Shell["MediaCategoryLayout (type='mixed', hasMore=false)"]
 
     Shell --> Header["header.glass-header-fixed: Indietro + 'Profilo' + h1 collezione + ProfileMediaFilter + count-pill"]
@@ -87,7 +87,7 @@ flowchart TD
 ```
 
 #### Stati di visualizzazione
-- **Ordine rigoroso dei guard**: `!collectionKey` (blocco immediato con `0` fetch) → `authLoading` → `!user` (`ProfileGuestCard`) → `isInitialLoading` (`<LoadingScreen />`, saltato arrivando da `Profile.jsx` con cache calda) → visitatore inesistente (`DetailNotFound`).
+- **Ordine rigoroso dei guard**: `!collectionKey` (blocco immediato con `0` fetch su `PageNotFound`) → `authLoading` → `!user` (`ProfileGuestCard`) → `isInitialLoading` (`<LoadingScreen />`, saltato arrivando da `Profile.jsx` con cache calda) → visitatore inesistente (`PageNotFound`).
 - **Errore / Offline**: gestito nativamente da `MediaCategoryLayout` con icona dedicata (`bi-wifi-off` offline o `bi-exclamation-triangle`), messaggio localizzato `t('common.error')` (`role="alert"`) e pulsante `Riprova` collegato a `retry`.
 - **Filtro locale effimero**: `ProfileMediaFilter` risiede nello slot `headerActions` dell'header fisso (su mobile `< 576px` nasconde l'etichetta testuale lasciando visibile il pulsante compatto per mantenere l'header su una sola riga). Alla chiusura o uscita dalla pagina la scelta locale non viene salvata.
 
@@ -101,7 +101,7 @@ flowchart TD
 | `useSearchParams()` | `[searchParams]` | Legge una sola volta `?type=` nell'inizializzatore lazy di `useState` per ereditare l'eventuale filtro attivo in `Profile.jsx`. |
 | `useState` (`mediaTypeFilter`) | Inizializzatore validato contro `VALID_MEDIA_FILTERS` | Mantiene il filtro media localmente alla sola permanenza sulla pagina senza persisterlo all'uscita. |
 | `useAuth()` | `{ user, userProfile, loading: authLoading }` | Verifica autenticazione e fornisce `userProfile` al loader. |
-| `useTranslation()` | `{ t, normalizedLang }` | Traduzioni live di header, empty state e `DetailNotFound`; `normalizedLang` guida la risoluzione delle liste media nella lingua attiva tramite `useProfileLoader`. |
+| `useTranslation()` | `{ t, normalizedLang }` | Traduzioni live di header ed empty state; `normalizedLang` guida la risoluzione delle liste media nella lingua attiva tramite `useProfileLoader`. |
 | `useProfileLoader(...)` | `enabled: isValidCollection` | Riusa `sharedUserVM` sul profilo proprio (zero fetch al passaggio da `Profile.jsx`), isola i visitatori e blocca il fetch su `:collection` invalido. |
 | `useGoBack(...)` | `APP_ROUTES.profileOf(isVisitor ? routeUid : undefined)` | Torna alla vista precedente nella history o ripiega sul profilo corrispondente. |
 | `useScrollToTop(...)` | `` `${targetUid \|\| 'me'}-${collection \|\| 'invalid'}` ``, `!authLoading && !isInitialLoading` | Resetta lo scroll solo a caricamento iniziale completato (parità con `MovieCategory`/`TVSeriesCategory`). |
@@ -129,5 +129,5 @@ Shell condivisa con [MovieCategory.jsx](file:///C:/GitHub_Repositories/Cameos/sr
 #### 2. Componenti condivisi usati dalla pagina
 - **`ProfileMediaFilter`** ([ProfileMediaFilter.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/profile/ProfileMediaFilter.jsx)): dropdown filtro locale alimentato da `useDropdownMenu` ([domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L383-L445)).
 - **`MediaCard`** ([MediaCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCard.jsx)): renderizzata da `MediaCategoryLayout` con `showType={true}` e chiave composta per `mediaType`/`id`/`seasonNumber`/`episodeNumber`.
-- **`DetailNotFound`** ([MediaDetailLayout.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx#L39-L86)): usata per `:collection` invalido (`bi-collection`) e profilo visitatore inesistente (`bi-person-x`).
+- **`PageNotFound`** ([PageNotFound.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx)): pagina 404 generica usata per `:collection` invalido e profilo visitatore inesistente.
 - **`ProfileGuestCard`** ([ProfileGuestCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/profile/ProfileGuestCard.jsx)) e **`LoadingScreen`** ([LoadingScreen.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx)): stati ospite e caricamento iniziale.
