@@ -161,7 +161,7 @@ export default function TVEpisodeCard({
           </h6>
         </div>
 
-        <div className={`d-flex align-items-center gap-2 flex-shrink-0 ms-auto ${isMobile ? 'tv-episode-header-actions' : ''}`}>
+        <div className="d-flex align-items-center gap-2 flex-shrink-0 ms-auto tv-episode-header-actions">
           {runtime ? (
             <span className="text-white-50 small fw-medium tv-episode-meta-text">
               {runtime}{t('detail.minShort')}

@@ -35,7 +35,6 @@ export default function MovieDetail() {
   const loading = isMovieLoading(id);
   const activeMovieError = String(requestedMovieId) === String(id) ? movieError : null;
 
-  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [isProvidersModalOpen, setIsProvidersModalOpen] = useState(false);
   const [revealedMovieId, setRevealedMovieId] = useState(/** @type {string|null} */ (null));
 
@@ -124,7 +123,7 @@ export default function MovieDetail() {
           <section className="row g-3 g-md-4 mb-3 mb-md-4 align-items-start film-detail-info-section">
             <div className="col-12 col-lg-8">
 
-              <div className={isMobile ? 'mb-1' : 'mb-3'}>
+              <div className="mb-1 mb-md-3">
                 <MediaOverview media={movie} type="movie" />
               </div>
 
@@ -178,8 +177,6 @@ export default function MovieDetail() {
         <ReviewSection
           initialReviews={reviews}
           targetKey={`movie:${movie.id}`}
-          isModalOpen={isReviewModalOpen}
-          onCloseModal={() => setIsReviewModalOpen(false)}
           title={isMobile ? t('reviews.sectionTitle') : `${t('reviews.sectionTitle')} - ${movieTitle}`}
         />
       </div>

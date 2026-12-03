@@ -2,7 +2,6 @@ import PropTypes from 'prop-types';
 import { motion, useReducedMotion } from 'motion/react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { Link } from 'react-router-dom';
-import { useDevice } from '../../contexts/DeviceContext.jsx';
 import '../../css/common/text.css';
 
 const FLIP_SPRING = ({ type: 'spring', duration: 0.72, bounce: 0.12 });
@@ -29,7 +28,6 @@ export default function TrendingMediaCardMain({
   onToggleFlip = undefined,
   onAnimationEnd = undefined
 }) {
-  const { isMobile } = useDevice();
   const { t, formatTranslation } = useTranslation();
   const prefersReducedMotion = useReducedMotion();
 
@@ -78,7 +76,8 @@ export default function TrendingMediaCardMain({
               <div className="d-flex flex-wrap align-items-center gap-1 gap-md-2 trending-card-badges">
                 <span className="badge rounded-pill bg-success fw-semibold d-inline-flex align-items-center gap-1">
                   <i className="bi bi-fire text-warning" aria-hidden="true" />
-                  <span>{isMobile ? `#${rank}` : formatTranslation(t('slider.topOfMonth'), { rank })}</span>
+                  <span className="d-md-none">#{rank}</span>
+                  <span className="d-none d-md-inline">{formatTranslation(t('slider.topOfMonth'), { rank })}</span>
                 </span>
                 {media.extraBadge && (
                   <span className="badge rounded-pill bg-dark bg-opacity-75 text-white-50 border border-secondary border-opacity-25">

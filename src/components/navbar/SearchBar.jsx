@@ -42,7 +42,7 @@ function SearchInput({ initialQuery, initialFilter }) {
 
   return (
     <form role="search" onSubmit={submit}
-      className={`input-group navbar-search flex-nowrap ${isMobile ? 'navbar-search-mobile' : 'navbar-search-desktop'}`}>
+      className="input-group navbar-search flex-nowrap">
       <button type="submit" className="navSearchBar-button px-2 px-md-3 d-flex align-items-center justify-content-center" aria-label={t('nav.searchAriaLabel')}>
         <i className="bi bi-search" aria-hidden="true" />
       </button>
@@ -52,7 +52,8 @@ function SearchInput({ initialQuery, initialFilter }) {
         aria-label={t('nav.searchAriaLabel')} enterKeyHint="search" autoComplete="off" />
       <Dropdown align="end" show={filterOpen} onToggle={setFilterOpen} className="navbar-search-filter">
         <Dropdown.Toggle id={id} variant="dark" className="navbar-search-filter-toggle" aria-label={`${t('search.filterLabel')}: ${selected.label}`} title={selected.label}>
-          {isMobile ? <i className="bi bi-funnel" aria-hidden="true" /> : <span>{selected.label}</span>}
+          <i className="bi bi-funnel d-md-none" aria-hidden="true" />
+          <span className="d-none d-md-inline">{selected.label}</span>
         </Dropdown.Toggle>
         <Dropdown.Menu variant="dark">
           {options.map((option) => (

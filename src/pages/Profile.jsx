@@ -182,7 +182,7 @@ export default function Profile() {
 
   return (
     <div
-      className={`profile-page w-100${!isMobile ? ' profile-page--split' : ''}`}
+      className="profile-page profile-page--split w-100"
       style={splitStyle}
     >
       <div className={`profile-split-layout w-100${!isMobile && isSplitReviewsCollapsed ? ' is-reviews-collapsed' : ''}`}>
@@ -236,7 +236,7 @@ export default function Profile() {
             onLogout={handleLogout}
           />
 
-          <div className={`profile-tabs-toolbar${!isMobile ? ' profile-tabs-toolbar--desktop' : ''}`}>
+          <div className="profile-tabs-toolbar profile-tabs-toolbar--desktop">
             <ProfileTabs
               activeSection={activeSection}
               onSelectSection={setActiveSection}

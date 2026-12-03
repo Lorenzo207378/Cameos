@@ -1,6 +1,5 @@
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
-import { Button } from 'react-bootstrap';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import FriendAvatar from '../friends/FriendAvatar.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
@@ -100,17 +99,16 @@ export default function ProfileHeader({
             </div>
           </div>
 
-          <Button
-            variant="danger"
-            size="sm"
-            className="rounded-pill fw-semibold profile-logout-btn"
+          <button
+            type="button"
+            className="btn btn-danger btn-sm rounded-pill fw-semibold profile-logout-btn"
             onClick={() => {
               void onLogout?.();
             }}
           >
             <i className="bi bi-box-arrow-right me-1" aria-hidden="true" />
             {t('nav.logout')}
-          </Button>
+          </button>
         </div>
       )}
     </section>

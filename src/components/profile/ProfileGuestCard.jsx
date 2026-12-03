@@ -1,6 +1,5 @@
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
-import { Card } from 'react-bootstrap';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useGoBack } from '../../utils/domUtils.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
@@ -40,16 +39,16 @@ export default function ProfileGuestCard({ onBack = undefined } = {}) {
             borderGlow={0.65}
             className="profile-guest-card glass-card card-border-primary text-center"
           >
-            <Card className="border-0 bg-transparent text-white">
-              <Card.Body className="p-0">
+            <div className="card border-0 bg-transparent text-white">
+              <div className="card-body p-0">
                 <i className="bi bi-person-circle text-success d-block profile-guest-icon" aria-hidden="true" />
-                <Card.Title className="fw-bold profile-guest-title mb-2">{t('profile.notLoggedInTitle')}</Card.Title>
-                <Card.Text className="text-white-50 profile-guest-text">{t('profile.notLoggedInText')}</Card.Text>
+                <h1 className="card-title h5 fw-bold profile-guest-title mb-2">{t('profile.notLoggedInTitle')}</h1>
+                <p className="card-text text-white-50 profile-guest-text">{t('profile.notLoggedInText')}</p>
                 <Link to={APP_ROUTES.login} className="btn btn-success rounded-pill fw-semibold profile-guest-btn">
                   {t('profile.loginBtn')}
                 </Link>
-              </Card.Body>
-            </Card>
+              </div>
+            </div>
           </SpotlightCard>
         </div>
       </div>

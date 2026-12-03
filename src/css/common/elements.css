@@ -80,6 +80,16 @@
     visibility 0s linear 360ms;
 }
 
+@media (min-width: 768px) {
+  .media-collapse-wrapper.media-collapse-mobile-only.collapsed {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: none;
+  }
+}
+
 .media-card-collapse-icon {
   display: inline-block;
   transition: transform 320ms cubic-bezier(0.25, 1, 0.5, 1);

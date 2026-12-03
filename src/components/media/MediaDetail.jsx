@@ -1,7 +1,6 @@
 import PropTypes from 'prop-types';
 import { useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { useDevice } from '../../contexts/DeviceContext.jsx';
 import { formatDate } from '../../utils/formatters.js';
 import { buildTmdbSrcSet } from '../../utils/imageUtils.js';
 import { IMAGE_PLACEHOLDERS } from '../../models/utils/modelUtils.js';
@@ -91,7 +90,6 @@ function buildDetailRows(media, type, title, langKey, locale, unavailable) {
  */
 export default function MediaDetail({ media, type = 'movie' }) {
   const { t, langKey, language } = useTranslation();
-  const { isMobile } = useDevice();
   const [isCollapsed, setIsCollapsed] = useState(true);
 
   if (!media) return null;
@@ -104,19 +102,17 @@ export default function MediaDetail({ media, type = 'movie' }) {
   const rows = buildDetailRows(media, type, title, langKey, language || langKey, t('common.notAvailable'));
 
   return (
-    <div className={`glass-card rounded-4 p-3 p-md-4 shadow-sm text-white h-100 position-relative media-detail-card ${isMobile && isCollapsed ? 'media-detail-collapsed' : ''}`}>
-      {isMobile && (
-        <button
-          type="button"
-          onClick={() => setIsCollapsed((prev) => !prev)}
-          className="media-icon-button media-card-collapse-btn"
-          aria-label={isCollapsed ? t('detail.expand') : t('detail.collapse')}
-          aria-expanded={!isCollapsed}
-          title={isCollapsed ? t('detail.expand') : t('detail.collapse')}
-        >
-          <i className={`bi bi-chevron-up text-white media-card-collapse-icon ${isCollapsed ? 'is-collapsed' : ''}`} aria-hidden="true" />
-        </button>
-      )}
+    <div className={`glass-card rounded-4 p-3 p-md-4 shadow-sm text-white h-100 position-relative media-detail-card ${isCollapsed ? 'media-detail-collapsed' : ''}`.trim()}>
+      <button
+        type="button"
+        onClick={() => setIsCollapsed((prev) => !prev)}
+        className="media-icon-button media-card-collapse-btn d-md-none"
+        aria-label={isCollapsed ? t('detail.expand') : t('detail.collapse')}
+        aria-expanded={!isCollapsed}
+        title={isCollapsed ? t('detail.expand') : t('detail.collapse')}
+      >
+        <i className={`bi bi-chevron-up text-white media-card-collapse-icon ${isCollapsed ? 'is-collapsed' : ''}`} aria-hidden="true" />
+      </button>
 
       <div className="d-flex gap-2 gap-md-3 align-items-center pe-5 pe-md-0 mb-2 mb-md-3">
         <div className="rounded-3 overflow-hidden bg-dark shadow-sm flex-shrink-0 media-detail-stat-poster">
@@ -153,7 +149,7 @@ export default function MediaDetail({ media, type = 'movie' }) {
         </div>
       </div>
 
-      <div className={`media-collapse-wrapper ${isMobile && isCollapsed ? 'collapsed' : ''}`}>
+      <div className={`media-collapse-wrapper media-collapse-mobile-only ${isCollapsed ? 'collapsed' : ''}`.trim()}>
         <div className="media-collapse-inner">
           <ul className="list-unstyled mb-0 d-flex flex-column gap-2 gap-md-3 small pt-1">
             {rows.map(({ key, value, className = 'text-white media-detail-stat-value' }, index) => (

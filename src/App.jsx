@@ -1,7 +1,6 @@
 import { Route, Routes, useLocation } from "react-router-dom";
 import Navbar from './components/navbar/Navbar.jsx';
 import BottomNavbar from './components/navbar/BottomNavbar.jsx';
-import { Container } from "react-bootstrap";
 import Authentication from "./pages/Authentication.jsx";
 import Movies from "./pages/Movies.jsx";
 import TVSeries from "./pages/TVSeries.jsx";
@@ -57,11 +56,11 @@ function App() {
                     <Route
                         path={APP_ROUTES.login}
                         element={
-                            <Container fluid className="justify-content-center align-items-center d-flex flex-grow-1 px-2 my-auto py-5">
+                            <div className="container-fluid justify-content-center align-items-center d-flex flex-grow-1 px-2 my-auto py-5">
                                 <div className="w-100" style={{ maxWidth: "31.25rem" }}>
                                     <Authentication />
                                 </div>
-                            </Container>
+                            </div>
                         }
                     />
                     {/* FALLBACK ALLA PAGINA DEFAULT (FILMS) */}

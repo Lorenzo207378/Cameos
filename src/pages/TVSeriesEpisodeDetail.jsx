@@ -147,7 +147,7 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
           {/* SEZIONE INFORMAZIONI PRINCIPALI (OVERVIEW E DETTAGLIO) */}
           <section className="row g-3 g-md-4 mb-4 mb-md-5 align-items-start film-detail-info-section">
             <div className="col-12 col-lg-8">
-              <div className={isMobile ? 'mb-1' : 'mb-3'}>
+              <div className="mb-1 mb-md-3">
                 <MediaOverview media={episode} type="episode" />
               </div>
               <MediaPreferencesBar

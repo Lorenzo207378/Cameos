@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { AnimatePresence, motion } from 'motion/react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
+import { useDropdownMenu } from '../../utils/domUtils.js';
 import '../../css/tv/tvSeasonsSection.css';
 
 /**
@@ -21,41 +21,10 @@ export default function SeasonSelectionDropDown({
   className = ''
 }) {
   const { t, formatTranslation } = useTranslation();
-  const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef(/** @type {HTMLDivElement|null} */ (null));
-  const triggerRef = useRef(/** @type {HTMLButtonElement|null} */ (null));
-  const listboxId = useId();
-
-  // Chiusura automatica al click esterno o pressione Escape
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    const handleOutsideClick = (e) => {
-      if (containerRef.current && e.target instanceof Node && !containerRef.current.contains(e.target)) {
-        setIsOpen(false);
-      }
-    };
-
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        setIsOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('touchstart', handleOutsideClick);
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('touchstart', handleOutsideClick);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen]);
+  const { isOpen, toggle, close, containerRef, triggerRef, optionRefs, listboxId } = useDropdownMenu();
 
   const handleSelect = (seasonNum) => {
-    setIsOpen(false);
+    close(true);
     onSelectSeason?.(seasonNum);
   };
 
@@ -72,7 +41,7 @@ export default function SeasonSelectionDropDown({
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={toggle}
         className="btn btn-success text-white rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2 text-nowrap fw-semibold small shadow-sm season-dropdown-pill"
         aria-expanded={isOpen}
         aria-haspopup="listbox"
@@ -103,9 +72,12 @@ export default function SeasonSelectionDropDown({
             role="listbox"
             aria-label={t('detail.seasonsGuideTitle')}
           >
-            {seasonNumbers.map((seasonNum) => (
+            {seasonNumbers.map((seasonNum, index) => (
               <button
                 key={seasonNum}
+                ref={(el) => {
+                  optionRefs.current[index] = el;
+                }}
                 type="button"
                 role="option"
                 aria-selected={seasonNum === selectedSeasonNumber}

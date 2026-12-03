@@ -1,15 +1,14 @@
 import PropTypes from 'prop-types';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { useDevice } from '../../contexts/DeviceContext.jsx';
 import { useReviewViewModel } from '../../viewmodel/index.js';
 import { normalizeMediaReference } from '../../models/utils/index.js';
-import tmdbIconUrl from '../../assets/tmdb_icon.png';
 import MediaRatingPill from './MediaRatingPill.jsx';
 import '../../css/media/mediaOverview.css';
 import '../../css/common/mediaIconButton.css';
 
 const cameosIconUrl = new URL('../../assets/app-icon.svg', import.meta.url).href;
+const tmdbIconUrl = new URL('../../assets/tmdb_icon.png', import.meta.url).href;
 
 /**
  * Resolve normalized stats target reference for a Movie, Series, or Episode.
@@ -42,7 +41,6 @@ function resolveMediaTarget(type, mediaId, seriesId, seasonNumber, episodeNumber
  */
 export default function MediaOverview({ media, type = 'movie' }) {
   const { t, langKey, normalizedLang, formatTranslation } = useTranslation();
-  const { isMobile } = useDevice();
   const { currentMediaStats, loadMediaStats } = useReviewViewModel({ language: normalizedLang });
   const [isCollapsed, setIsCollapsed] = useState(false);
 
@@ -73,19 +71,17 @@ export default function MediaOverview({ media, type = 'movie' }) {
   const matchedStats = targetInfo && currentMediaStats?.targetKey === targetInfo.targetKey ? currentMediaStats : null;
 
   return (
-    <div className={`glass-card rounded-4 p-3 p-md-4 shadow-sm position-relative media-overview-card ${isMobile && isCollapsed ? 'media-overview-collapsed' : ''}`}>
-      {isMobile && (
-        <button
-          type="button"
-          onClick={() => setIsCollapsed((prev) => !prev)}
-          className="media-icon-button media-card-collapse-btn"
-          aria-label={isCollapsed ? t('detail.expand') : t('detail.collapse')}
-          aria-expanded={!isCollapsed}
-          title={isCollapsed ? t('detail.expand') : t('detail.collapse')}
-        >
-          <i className={`bi bi-chevron-up text-white media-card-collapse-icon ${isCollapsed ? 'is-collapsed' : ''}`} aria-hidden="true" />
-        </button>
-      )}
+    <div className={`glass-card rounded-4 p-3 p-md-4 shadow-sm position-relative media-overview-card ${isCollapsed ? 'media-overview-collapsed' : ''}`.trim()}>
+      <button
+        type="button"
+        onClick={() => setIsCollapsed((prev) => !prev)}
+        className="media-icon-button media-card-collapse-btn d-md-none"
+        aria-label={isCollapsed ? t('detail.expand') : t('detail.collapse')}
+        aria-expanded={!isCollapsed}
+        title={isCollapsed ? t('detail.expand') : t('detail.collapse')}
+      >
+        <i className={`bi bi-chevron-up text-white media-card-collapse-icon ${isCollapsed ? 'is-collapsed' : ''}`} aria-hidden="true" />
+      </button>
 
       {genres.length > 0 && (
         <div className="d-flex flex-wrap gap-2 gap-md-3 mb-2 mb-md-3 pe-5 pe-md-0 media-overview-genres">
@@ -104,7 +100,7 @@ export default function MediaOverview({ media, type = 'movie' }) {
         <h3 className="media-overview-title">
           {t('detail.synopsisTitle')}
         </h3>
-        <div className={`media-collapse-wrapper ${isMobile && isCollapsed ? 'collapsed' : ''}`}>
+        <div className={`media-collapse-wrapper media-collapse-mobile-only ${isCollapsed ? 'collapsed' : ''}`.trim()}>
           <div className="media-collapse-inner">
             <p className="media-overview-text mb-0 pt-2">
               {overviewText}

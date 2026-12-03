@@ -30,16 +30,21 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 14px rgba(0, 0, 0, 0.32);
 }
 
-/* Wrapper desktop/tablet: occupa tutto lo spazio tra menu di navigazione e area profilo con margini uguali */
+/* Wrapper barra di ricerca: occupa tutto lo spazio disponibile tra brand/menu e area profilo */
 .navbar-search-wrapper {
     flex: 1 1 0;
     min-width: 0;
-    margin-inline: clamp(0.75rem, 2vw, 2.5rem);
 }
 
-.navbar-search-desktop {
-    width: 100%;
-    max-width: 900px;
+@media (min-width: 768px) {
+    .navbar-search-wrapper {
+        margin-inline: clamp(0.75rem, 2vw, 2.5rem);
+    }
+
+    .navbar-search {
+        width: 100%;
+        max-width: 900px;
+    }
 }
 
 .navbar-search-filter {
@@ -86,12 +91,14 @@
     opacity: 1;
 }
 
-.navbar-search-mobile .navbar-search-filter-toggle {
-    padding: 0.2rem 0.5rem !important;
-}
+@media (max-width: 767.98px) {
+    .navbar-search .navbar-search-filter-toggle {
+        padding: 0.2rem 0.5rem !important;
+    }
 
-.navbar-search-mobile .navbar-search-filter-toggle::after {
-    display: none;
+    .navbar-search .navbar-search-filter-toggle::after {
+        display: none;
+    }
 }
 
 @media (min-width: 768px) and (max-width: 1199.98px) {
@@ -212,29 +219,30 @@
 }
 
 /* Variante Mobile (compatta a 2.125rem) */
-.navbar-search-mobile {
-    height: 2.125rem;
-    border-radius: 9999px;
-    max-width: 22rem;
-    margin-inline: auto;
-    padding: 0.1rem 0.25rem;
-}
+@media (max-width: 767.98px) {
+    .navbar-search {
+        height: 2.125rem;
+        border-radius: 9999px;
+        max-width: 22rem;
+        margin-inline: auto;
+        padding: 0.1rem 0.25rem;
+    }
 
-.navbar-search-mobile .navSearchBar-button {
-    padding: 0 0.5rem;
-    font-size: 0.8125rem;
-}
+    .navbar-search .navSearchBar-button {
+        padding: 0 0.5rem;
+        font-size: 0.8125rem;
+    }
 
-.navbar-search-mobile .input-navbar {
-    height: 100%;
-    font-size: 1rem !important;
-    line-height: 1.25;
-    padding: 0 0.4rem !important;
+    .navbar-search .input-navbar {
+        height: 100%;
+        font-size: 1rem !important;
+        line-height: 1.25;
+        padding: 0 0.4rem !important;
+    }
 }
 
 @media (hover: none), (pointer: coarse), (max-width: 767.98px) {
-    .input-navbar,
-    .navbar-search-mobile .input-navbar {
+    .input-navbar {
         font-size: max(1rem, 16px) !important;
         line-height: 1.25;
     }
@@ -255,7 +263,7 @@
         height: 2.35rem;
     }
 
-    .navbar-login-btn-desktop {
+    .navbar-login-btn {
         font-size: 0.92rem;
         padding: 0.3rem 0.75rem;
     }
@@ -305,24 +313,31 @@
     z-index: 1030;
 }
 
-.navbar-avatar-mobile {
+.navbar-avatar {
     width: 2rem;
     height: 2rem;
     object-fit: cover;
 }
 
-.navbar-avatar-fallback-mobile {
+.navbar-avatar-fallback {
     font-size: 0.8125rem;
 }
 
-.navbar-avatar-desktop {
-    width: 2.25rem;
-    height: 2.25rem;
-    object-fit: cover;
+@media (max-width: 767.98px) {
+    .navbar-avatar-img {
+        border: 1px solid #ffffff;
+    }
 }
 
-.navbar-avatar-fallback-desktop {
-    font-size: 0.875rem;
+@media (min-width: 768px) {
+    .navbar-avatar {
+        width: 2.25rem;
+        height: 2.25rem;
+    }
+
+    .navbar-avatar-fallback {
+        font-size: 0.875rem;
+    }
 }
 
 .floating-bottom-nav-link{
@@ -420,13 +435,15 @@
     will-change: transform, text-shadow;
 }
 
-.navbar-brand-name-mobile {
-    font-size: 1.2rem;
+@media (max-width: 767.98px) {
+    .navbar-brand-name {
+        font-size: 1.2rem;
+    }
 }
 
 /* Nasconde la scritta brand sotto 520px cosi la searchbar mobile mantiene almeno ~315px utili */
 @media (max-width: 519.98px) {
-    .navbar-brand-name-mobile--with-search {
+    .navbar-brand-name--with-search {
         display: none;
     }
 }
@@ -451,12 +468,15 @@
     box-shadow: 0 4px 24px rgba(0, 0, 0, 0.45), inset 0 -1px 0 0 rgba(255, 255, 255, 0.06);
 }
 
-.navbar-login-btn-mobile {
-    font: 700 0.875rem system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+.navbar-login-btn {
+    font: 700 1rem system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
-.navbar-login-btn-desktop {
-    font: 700 1rem system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+@media (max-width: 767.98px) {
+    .navbar-login-btn {
+        font-size: 0.875rem;
+        padding: 0.25rem 0.5rem;
+    }
 }
 
 /* Hover: elevazione visiva e bagliore verde app senza causare reflow o spostamenti di layout */
