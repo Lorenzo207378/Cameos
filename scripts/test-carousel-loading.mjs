@@ -174,7 +174,7 @@ function Fixture(config) {
   const shared = {onLoadMore,hasMore,isLoadingMore:loading};
   const carousel = config.media
     ? h(MediaCarousel, {...shared,title:'Film',items})
-    : config.cast ? h(CastCarousel, {...shared,title:'Registi',cast:items,limit:items.length,showRoles:config.showRoles})
+    : config.cast ? h(CastCarousel, config.localPagination ? {title:'Cast',cast:items,showRoles:config.showRoles} : {...shared,title:'Registi',cast:items,limit:items.length,showRoles:config.showRoles})
     : h(Carousel, {...shared,header:h('h2',null,'Film'),itemCount:items.length},
         ...items.map(item => h('div',{key:item.id,'data-id':item.id,style:{flex:'0 0 150px',width:150,height:60,scrollSnapAlign:'start',scrollMarginInlineStart:item.id === 1 ? '12px' : undefined}},item.title)),
         loading && h('div',{className:'carousel-loading',style:{flex:'0 0 150px'}},'Loading'));
@@ -1430,6 +1430,23 @@ try {
   assert.equal(state.maxInFlight, 1);
   assert.ok(state.scrollLeft < state.available * 1.25, 'Loading more results must not advance multiple viewports');
   console.log('PASS first next click advances a full viewport with sparse director pages');
+
+  await viewport(1000);
+  await evaluate(`window.mountFixture(${JSON.stringify({ initial: 45, cast: true, localPagination: true })})`);
+  await until('window.snapshot().count === 20', 'CastCarousel without onLoadMore must render only the initial 20 actors');
+  state = await stable();
+  assert.equal(state.count, 20, 'CastCarousel without onLoadMore must keep initial count at 20 before scrolling');
+  assert.equal(state.nextEnabled, true, 'CastCarousel with > 20 actors must allow advancing to reveal more');
+  for (let step = 0; step < 12; step++) {
+    const snap = await evaluate('window.snapshot()');
+    if (snap.count === 45 && !snap.nextEnabled) break;
+    await next();
+    await sleep(160);
+  }
+  await until('window.snapshot().count === 45 && !window.snapshot().nextEnabled', 'Local pagination in CastCarousel must reveal all 45 cast members and disable Next at the end');
+  state = await stable();
+  assert.ok(state.labels.some((label) => label.startsWith('Person 28')), 'Actors beyond index 20 (e.g. anthology cast) must become reachable');
+  console.log('PASS CastCarousel local pagination reveals cast beyond initial 20 without external onLoadMore');
 
   await mount(1000, { initial: 7, batch: 10, delay: 100 });
   await stable();

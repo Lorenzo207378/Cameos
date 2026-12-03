@@ -24,36 +24,6 @@
   max-width: var(--media-card-width);
 }
 
-/* Reserve poster and text space while each catalog row loads independently. */
-.catalog-placeholder-track {
-  gap: clamp(0.45rem, 1.2vw, 0.95rem);
-  padding-block: 0.25rem 0.5rem;
-}
-
-@keyframes catalogPlaceholderShimmer {
-  0% {
-    background-position: 100% 0;
-  }
-  100% {
-    background-position: -100% 0;
-  }
-}
-
-.catalog-placeholder {
-  background: linear-gradient(
-    110deg,
-    var(--app-card-bg, #14161f) 28%,
-    rgba(255, 255, 255, 0.055) 48%,
-    var(--app-card-bg, #14161f) 68%
-  );
-  background-size: 220% 100%;
-  animation: catalogPlaceholderShimmer 1.6s ease-in-out infinite;
-}
-
-.catalog-placeholder-title {
-  min-height: 3.5rem;
-}
-
 /* Keep card spacing explicit in the owning component stylesheet. */
 .media-carousel .media-carousel-track {
   gap: clamp(0.45rem, 1.2vw, 0.95rem);
