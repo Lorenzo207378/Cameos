@@ -6,8 +6,10 @@
   text-decoration: none;
 }
 
-.credit-badge-link:hover {
-  color: #fff;
+@media (hover: hover) and (pointer: fine) {
+  .credit-badge-link:hover {
+    color: #fff;
+  }
 }
 
 .credit-badge-link:focus-visible {

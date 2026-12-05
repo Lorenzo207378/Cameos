@@ -84,6 +84,7 @@ export default function TVSeries() {
       {!isPageReady && <LoadingScreen className="catalog-loading-screen" />}
       <div ref={contentRef} className={`main-page w-100${isPageReady ? '' : ' main-page-preparing'}`}
         inert={!isPageReady} aria-hidden={!isPageReady}>
+        <h1 className="visually-hidden">{t('nav.tvSeries')}</h1>
         <TrendingMediaCardSlider
           items={trendingSeries}
           type="tv"

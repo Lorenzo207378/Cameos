@@ -24,8 +24,14 @@
   transition: color 150ms ease, transform 150ms ease;
 }
 
-/* Al click / tap / hover si colora unicamente l'icona interna senza bordo quadrato del pulsante */
-.media-icon-button:hover i,
+/* Al click / tap / hover (solo puntatore preciso) si colora unicamente l'icona interna */
+@media (hover: hover) and (pointer: fine) {
+  .media-icon-button:hover i {
+    color: var(--app-primary-emphasis-color, #10b981) !important;
+    transform: scale(1.1);
+  }
+}
+
 .media-icon-button:active i {
   color: var(--app-primary-emphasis-color, #10b981) !important;
   transform: scale(1.1);

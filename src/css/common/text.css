@@ -47,11 +47,17 @@
 
 .media-carousel-title,
 .main-page .review-section h3,
-.crew-credits-title,
-.search-page-title {
+.crew-credits-title {
   font-size: clamp(var(--text-min-size), 4vw, 1.75rem);
   line-height: 1.35;
   padding-bottom: 0.15rem;
+}
+
+.search-page-title {
+  font-size: clamp(1.35rem, 4.5vw, 2.25rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 .carousel-heading > p {
@@ -93,6 +99,7 @@
 
 .media-card-meta {
   line-height: 1.45;
+  font-variant-numeric: tabular-nums;
 }
 
 .media-card .bi {
@@ -128,6 +135,7 @@
   font-size: clamp(0.95rem, 3vw, 1.95rem) !important;
   line-height: 1.28 !important;
   padding-block: 0.08em;
+  text-wrap: balance;
 }
 
 .trending-card-badges .badge,
@@ -152,7 +160,7 @@
 
 .trending-side-snippet {
   font-size: clamp(var(--text-min-size), 0.95vw, 0.8125rem) !important;
-  color: rgba(255, 255, 255, 0.6);
+  color: rgba(226, 232, 240, 0.78);
   line-height: 1.4;
 }
 
@@ -186,9 +194,12 @@
 
   .media-carousel-title,
   .main-page .review-section h3,
-  .crew-credits-title,
-  .search-page-title {
+  .crew-credits-title {
     font-size: clamp(1.1rem, 2.2vw, 1.5rem);
+  }
+
+  .search-page-title {
+    font-size: clamp(1.45rem, 2.8vw, 1.95rem);
   }
 
   .carousel-heading > p {

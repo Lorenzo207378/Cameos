@@ -1,14 +1,24 @@
-/* Application colors and Bootstrap defaults. */
+/* Application design tokens, semantic surfaces, and Bootstrap 5 dark/emerald overrides. */
 :root,
 [data-bs-theme="dark"] {
   color-scheme: dark;
-  --app-primary-color: #065f46;
-  --app-primary-emphasis-color: #10b981;
+
+  /* Brand Emerald Scale (unified hue 160° across navbar, solid buttons/badges, and accents) */
+  --app-primary-color: #065f46;          /* Emerald 800: navbar, solid hover surface (7.68:1 w/ #fff) */
+  --app-primary-surface: #047857;        /* Emerald 700: solid CTA & badge surface (5.48:1 w/ #fff) */
+  --app-primary-surface-rgb: 4, 120, 87;
+  --app-primary-emphasis-color: #10b981; /* Emerald 500: accent icons, links, borders (7.95:1 on bg) */
+  --app-primary-emphasis-rgb: 16, 185, 129;
+  --app-primary-soft-color: #34d399;     /* Emerald 400: high-contrast outline buttons & badges (10.49:1) */
+
+  /* Neutral Obsidian Surfaces & Typography */
   --app-background-color: #05070a;
   --app-card-bg: #14161f;
   --app-surface-elevated: #1a1d27;
   --app-text-primary: #F8FAFC;
   --app-text-secondary: #94A3B8;
+  --app-text-secondary-rgb: 148, 163, 184;
+  --app-border-subtle: rgba(255, 255, 255, 0.14);
 
   /* iOS-Style Frosted Glassmorphism Tokens */
   --app-glass-bg: rgba(10, 12, 18, 0.24);
@@ -24,5 +34,64 @@
   --ios-ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ios-ease-smooth: cubic-bezier(0.25, 1, 0.5, 1);
 
+  /* Bootstrap 5 Semantic Variable Mapping */
   --bs-body-bg: var(--app-background-color);
+  --bs-body-color: var(--app-text-primary);
+  --bs-secondary-color: var(--app-text-secondary);
+  --bs-success: var(--app-primary-emphasis-color);
+  --bs-success-rgb: var(--app-primary-emphasis-rgb);
+  --bs-success-text-emphasis: var(--app-primary-soft-color);
+  --bs-success-border-subtle: rgba(var(--app-primary-emphasis-rgb), 0.45);
+  --bs-link-color: var(--app-primary-emphasis-color);
+  --bs-link-hover-color: var(--app-primary-soft-color);
+
+  caret-color: var(--app-primary-emphasis-color);
+}
+
+/* Branded text selection matching the dark emerald palette */
+::selection {
+  background-color: rgba(16, 185, 129, 0.32);
+  color: #ffffff;
+}
+
+/* Solid success surfaces use Emerald 700 (#047857) to guarantee >= 4.5:1 contrast with white text */
+.bg-success {
+  --bs-success-rgb: var(--app-primary-surface-rgb);
+}
+
+/* Muted secondary text uses slate #94a3b8 (>= 6.5:1 on dark cards/pills) without altering .bg-secondary */
+.text-secondary {
+  --bs-secondary-rgb: var(--app-text-secondary-rgb);
+}
+
+/* Unified emerald buttons replacing Bootstrap default #198754 */
+.btn-success {
+  --bs-btn-color: #ffffff;
+  --bs-btn-bg: var(--app-primary-surface);
+  --bs-btn-border-color: rgba(var(--app-primary-emphasis-rgb), 0.45);
+  --bs-btn-hover-color: #ffffff;
+  --bs-btn-hover-bg: var(--app-primary-color);
+  --bs-btn-hover-border-color: var(--app-primary-emphasis-color);
+  --bs-btn-focus-shadow-rgb: var(--app-primary-emphasis-rgb);
+  --bs-btn-active-color: #ffffff;
+  --bs-btn-active-bg: #054d39;
+  --bs-btn-active-border-color: var(--app-primary-emphasis-color);
+  --bs-btn-disabled-color: #ffffff;
+  --bs-btn-disabled-bg: var(--app-primary-surface);
+  --bs-btn-disabled-border-color: var(--app-primary-surface);
+}
+
+.btn-outline-success {
+  --bs-btn-color: var(--app-primary-soft-color);
+  --bs-btn-border-color: rgba(var(--app-primary-emphasis-rgb), 0.52);
+  --bs-btn-hover-color: #ffffff;
+  --bs-btn-hover-bg: var(--app-primary-surface);
+  --bs-btn-hover-border-color: var(--app-primary-emphasis-color);
+  --bs-btn-focus-shadow-rgb: var(--app-primary-emphasis-rgb);
+  --bs-btn-active-color: #ffffff;
+  --bs-btn-active-bg: var(--app-primary-color);
+  --bs-btn-active-border-color: var(--app-primary-emphasis-color);
+  --bs-btn-disabled-color: var(--app-primary-emphasis-color);
+  --bs-btn-disabled-bg: transparent;
+  --bs-btn-disabled-border-color: rgba(var(--app-primary-emphasis-rgb), 0.35);
 }

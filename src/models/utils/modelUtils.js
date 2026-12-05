@@ -6,27 +6,55 @@ import { MEDIA_TYPES } from './mediaLabels.js';
  */
 
 /**
- * Genera un placeholder SVG per immagini mancanti o non disponibili
+ * Genera un placeholder SVG vettoriale minimale (sagoma film/persona/fotogramma) per immagini mancanti.
  * @param {number} width
  * @param {number} height
- * @param {string} text
+ * @param {'poster'|'profile'|'frame'} kind
  * @returns {string}
  */
-const makeSvgPlaceholder = (width, height, text) =>
-  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+const makeSvgPlaceholder = (width, height, kind) => {
+  const cx = width / 2;
+  const cy = height / 2;
+  const unit = Math.round(Math.min(width, height) * 0.24);
+  const stroke = '#334155';
+  const accent = '#10b981';
+
+  let iconSvg;
+  if (kind === 'profile') {
+    const headR = Math.round(unit * 0.62);
+    const headY = Math.round(cy - unit * 0.35);
+    const shoulderW = Math.round(unit * 1.45);
+    const shoulderY = Math.round(cy + unit * 1.1);
+    iconSvg =
+      `<circle cx="${cx}" cy="${headY}" r="${headR}" fill="rgba(148,163,184,0.16)" stroke="${stroke}" stroke-width="2.5"/>` +
+      `<path d="M ${cx - shoulderW} ${shoulderY} C ${cx - shoulderW} ${cy + unit * 0.22}, ${cx + shoulderW} ${cy + unit * 0.22}, ${cx + shoulderW} ${shoulderY}" fill="rgba(148,163,184,0.12)" stroke="${stroke}" stroke-width="2.5" stroke-linecap="round"/>`;
+  } else {
+    const boxW = Math.round(unit * 1.65);
+    const boxH = Math.round(unit * 1.15);
+    const x = Math.round(cx - boxW / 2);
+    const y = Math.round(cy - boxH / 2);
+    const triX = Math.round(cx - unit * 0.14);
+    const triSize = Math.round(unit * 0.28);
+    iconSvg =
+      `<rect x="${x}" y="${y}" width="${boxW}" height="${boxH}" rx="10" fill="rgba(16,185,129,0.06)" stroke="${stroke}" stroke-width="2.5"/>` +
+      `<polygon points="${triX},${cy - triSize} ${triX},${cy + triSize} ${triX + Math.round(triSize * 1.55)},${cy}" fill="${accent}" opacity="0.45"/>`;
+  }
+
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
-    `<rect width="100%" height="100%" fill="#16181f"/>` +
-    `<rect x="2" y="2" width="${width - 4}" height="${height - 4}" rx="8" fill="none" stroke="#2d3748" stroke-width="2"/>` +
-    `<circle cx="${width / 2}" cy="${Math.round(height * 0.42)}" r="${Math.min(32, Math.max(16, Math.round(width * 0.12)))}" fill="#0a5d0a" opacity="0.4"/>` +
-    `<text x="50%" y="${Math.round(height * 0.58)}" text-anchor="middle" fill="#9ca3af" font-family="system-ui, -apple-system, sans-serif" font-size="${Math.max(11, Math.round(width * 0.045))}" font-weight="600">${text}</text>` +
+    `<defs><radialGradient id="g" cx="50%" cy="40%" r="70%"><stop offset="0%" stop-color="#1a1f2c"/><stop offset="100%" stop-color="#11131a"/></radialGradient></defs>` +
+    `<rect width="100%" height="100%" fill="url(#g)"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${Math.round(unit * 1.45)}" fill="rgba(16,185,129,0.045)"/>` +
+    iconSvg +
     `</svg>`
   )}`;
+};
 
 export const IMAGE_PLACEHOLDERS = Object.freeze({
-  POSTER: makeSvgPlaceholder(500, 750, ""),
-  BACKDROP: makeSvgPlaceholder(780, 440, ""),
-  PROFILE: makeSvgPlaceholder(185, 278, 'Photo not available'),
-  STILL: makeSvgPlaceholder(300, 169, "")
+  POSTER: makeSvgPlaceholder(500, 750, 'poster'),
+  BACKDROP: makeSvgPlaceholder(780, 440, 'frame'),
+  PROFILE: makeSvgPlaceholder(185, 278, 'profile'),
+  STILL: makeSvgPlaceholder(300, 169, 'frame')
 });
 
 /**

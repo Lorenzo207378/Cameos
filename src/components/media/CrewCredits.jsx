@@ -27,10 +27,10 @@ export default function CrewCredits({ directors = [], writers = [], creators = [
 
   return (
     <section className={`glass-card rounded-4 p-3 p-md-4 ${className}`.trim()}>
-      <h3 className="h5 text-white fw-bold mb-2 mb-md-3 d-flex align-items-center gap-2 crew-credits-title">
+      <h2 className="h5 text-white fw-bold mb-2 mb-md-3 d-flex align-items-center gap-2 crew-credits-title">
         <i className="bi bi-camera-reels text-success" aria-hidden="true" />
         {onlyCreators ? t('detail.creators') : t('detail.directorsAndWriters')}
-      </h3>
+      </h2>
 
       <div className="d-flex flex-column gap-2 gap-md-3">
         {groups.map((group, groupIdx) => (

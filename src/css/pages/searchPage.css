@@ -31,6 +31,21 @@
   }
 }
 
+.search-page-query {
+  color: var(--app-text-secondary, #94a3b8);
+  font-weight: 500;
+}
+
+.search-page-query::before {
+  content: '“';
+  color: var(--app-primary-emphasis-color, #10b981);
+}
+
+.search-page-query::after {
+  content: '”';
+  color: var(--app-primary-emphasis-color, #10b981);
+}
+
 /* Edge-to-edge carousels extending across the full viewport width */
 .search-page .media-carousel-track,
 .search-page .cast-carousel-track {

@@ -98,7 +98,11 @@ export default function TrendingMediaCardMain({
               </div>
             </div>
 
-            <div className="trending-card-action d-flex justify-content-end w-100">
+            <div className="trending-card-action d-flex align-items-center justify-content-between gap-2 w-100">
+              <span className="trending-card-flip-hint d-inline-flex align-items-center gap-1" aria-hidden="true">
+                <i className="bi bi-arrow-repeat" />
+                <span>{t('detail.synopsisTitle')}</span>
+              </span>
               <Link
                 to={media.detailPath}
                 className="btn btn-success rounded-pill fw-bold shadow-sm d-inline-flex align-items-center trending-card-detail-link pe-auto"

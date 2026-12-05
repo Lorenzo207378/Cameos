@@ -156,9 +156,9 @@ export default function TVEpisodeCard({
           <span className="badge bg-secondary bg-opacity-50 text-white-50 fw-semibold flex-shrink-0 tv-episode-pill">
             Ep. {epNum}
           </span>
-          <h6 className="fw-bold text-white mb-0 text-truncate tv-episode-title" title={epTitle}>
+          <h4 className="fw-bold text-white mb-0 text-truncate tv-episode-title" title={epTitle}>
             {epTitle}
-          </h6>
+          </h4>
         </div>
 
         <div className="d-flex align-items-center gap-2 flex-shrink-0 ms-auto tv-episode-header-actions">

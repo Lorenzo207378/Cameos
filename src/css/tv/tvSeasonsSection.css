@@ -103,11 +103,13 @@
   cursor: pointer;
 }
 
-.tv-episode-card:hover {
-  background-color: rgba(26, 31, 48, 0.65) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  .tv-episode-card:hover {
+    background-color: rgba(26, 31, 48, 0.65) !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    transform: translateY(-2px);
+  }
 }
 
 .tv-episode-card:active {
@@ -145,18 +147,22 @@
 
 .tv-episode-meta-text {
   font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .tv-episode-collapse-icon {
   font-size: 0.875rem;
 }
 
-/* Pill numero episodio compatto */
+/* Pill numero episodio compatto (rispetta il pavimento minimo 11px e contrasto AA) */
 .tv-episode-pill {
-  font-size: 0.625rem !important;
-  padding: 0.12rem 0.38rem !important;
+  font-size: var(--text-min-size, 0.6875rem) !important;
+  padding: 0.14rem 0.42rem !important;
   line-height: 1.2;
   border-radius: 4px;
+  color: rgba(248, 250, 252, 0.88) !important;
+  background-color: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 /* Pill valutazione compatto */
@@ -165,6 +171,7 @@
   padding: 0.12rem 0.4rem !important;
   line-height: 1.2;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
   gap: 0.22rem;
@@ -187,9 +194,11 @@
   cursor: pointer;
 }
 
-.tv-episode-details-btn:hover {
-  opacity: 0.85;
-  transform: translateX(2px);
+@media (hover: hover) and (pointer: fine) {
+  .tv-episode-details-btn:hover {
+    opacity: 0.85;
+    transform: translateX(2px);
+  }
 }
 
 /* Sezione mobile con immagine e metadati (estende .tv-episode-still-container) */
@@ -306,9 +315,14 @@
   transition: filter 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
 }
 
-.season-dropdown-pill:hover,
 .season-dropdown-pill:focus-visible {
   filter: brightness(1.08);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .season-dropdown-pill:hover {
+    filter: brightness(1.08);
+  }
 }
 
 .season-dropdown-chevron {
@@ -334,7 +348,12 @@
   cursor: pointer;
 }
 
-.season-dropdown-item:hover,
 .season-dropdown-item:active {
   background-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .season-dropdown-item:hover {
+    background-color: rgba(255, 255, 255, 0.08) !important;
+  }
 }

@@ -183,12 +183,19 @@
   transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
 }
 
-.profile-reviews-expand-btn:hover,
 .profile-reviews-expand-btn:focus-visible {
   background: rgba(16, 185, 129, 0.16);
   border-color: rgba(16, 185, 129, 0.55);
   color: #ffffff;
   outline: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profile-reviews-expand-btn:hover {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.55);
+    color: #ffffff;
+  }
 }
 
 .profile-friends-stat {
@@ -198,15 +205,23 @@
   transition: background-color 180ms ease;
 }
 
-.profile-friends-stat--interactive:hover,
 .profile-friends-stat--interactive:focus-visible {
   background: rgba(16, 185, 129, 0.12);
   outline: none;
 }
 
-.profile-friends-stat--interactive:hover .profile-friends-stat-label,
 .profile-friends-stat--interactive:focus-visible .profile-friends-stat-label {
   color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profile-friends-stat--interactive:hover {
+    background: rgba(16, 185, 129, 0.12);
+  }
+
+  .profile-friends-stat--interactive:hover .profile-friends-stat-label {
+    color: #ffffff;
+  }
 }
 
 .profile-friends-stat-count {
@@ -244,11 +259,18 @@
   transition: background-color 180ms ease, border-color 180ms ease;
 }
 
-.profile-mobile-reviews-btn:hover,
 .profile-mobile-reviews-btn:focus-visible {
   background: rgba(16, 185, 129, 0.18);
   border-color: rgba(16, 185, 129, 0.55);
   color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profile-mobile-reviews-btn:hover {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.55);
+    color: #ffffff;
+  }
 }
 
 .profile-mobile-reviews-badge {
@@ -419,8 +441,10 @@
   transition: background-color 180ms ease, color 180ms ease;
 }
 
-.profile-lang-option:hover {
-  color: #ffffff;
+@media (hover: hover) and (pointer: fine) {
+  .profile-lang-option:hover {
+    color: #ffffff;
+  }
 }
 
 .profile-lang-option:focus-visible {

@@ -38,6 +38,7 @@
   min-height: clamp(1.65rem, 3vw, 1.9rem);
   line-height: 1 !important;
   vertical-align: middle;
+  font-variant-numeric: tabular-nums;
   color: var(--app-text-primary, #F8FAFC) !important;
 }
 
@@ -157,7 +158,9 @@
   transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
-.genre-pill:hover {
-  background: rgba(255, 255, 255, 0.14) !important;
-  border-color: rgba(255, 255, 255, 0.24) !important;
+@media (hover: hover) and (pointer: fine) {
+  .genre-pill:hover {
+    background: rgba(255, 255, 255, 0.14) !important;
+    border-color: rgba(255, 255, 255, 0.24) !important;
+  }
 }

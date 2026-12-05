@@ -68,7 +68,7 @@ export default function TrendingMediaCardLateral({
             )}
           </div>
 
-          <h3 className="trending-side-title mb-1">{media.title}</h3>
+          <h2 className="trending-side-title mb-1">{media.title}</h2>
           <p className="trending-side-snippet">{media.overviewSnippet}</p>
         </div>
 

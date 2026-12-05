@@ -25,7 +25,16 @@
   text-decoration: none;
   color: #fff;
   min-width: 0;
+  border-radius: clamp(0.55rem, 1.2vw, 0.85rem);
   transition: transform 300ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.media-card-link:focus-visible {
+  outline: none;
+}
+
+.media-card-link:focus-visible .media-card-poster {
+  box-shadow: 0 0 0 2px var(--app-background-color, #05070a), 0 0 0 4px var(--app-primary-emphasis-color, #10b981);
 }
 
 .media-card-badge-slot {
@@ -36,6 +45,7 @@
   padding: clamp(0.18rem, 0.45vw, 0.3rem) clamp(0.35rem, 0.75vw, 0.55rem) !important;
   font-size: clamp(0.6875rem, 1.5vw, 0.75rem) !important;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   border-radius: 9999px !important;
   background: rgba(18, 22, 34, 0.55) !important;
   backdrop-filter: var(--app-glass-filter, blur(6px) saturate(185%) contrast(106%));

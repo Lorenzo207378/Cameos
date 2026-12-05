@@ -9,10 +9,12 @@
   transition: border-color 280ms ease, box-shadow 280ms ease, transform 280ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
 }
 
-.actor-biography-card:hover {
-  border-color: rgba(16, 185, 129, 0.35) !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 0 32px rgba(16, 185, 129, 0.12) !important;
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  .actor-biography-card:hover {
+    border-color: rgba(16, 185, 129, 0.35) !important;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 0 32px rgba(16, 185, 129, 0.12) !important;
+    transform: translateY(-2px);
+  }
 }
 
 .actor-biography-title {
@@ -23,9 +25,10 @@
 }
 
 .actor-biography-text {
-  font-size: clamp(0.82rem, 1.7vw, 0.92rem);
-  line-height: 1.6;
-  color: rgba(255, 255, 255, 0.78) !important;
+  font-size: clamp(0.84rem, 1.7vw, 0.94rem);
+  line-height: 1.65;
+  text-wrap: pretty;
+  color: rgba(255, 255, 255, 0.82) !important;
   white-space: pre-line;
   overflow-wrap: anywhere;
   overflow: hidden;
@@ -42,6 +45,7 @@
 
 .actor-biography-text.expanded {
   display: block;
+  max-width: 82ch;
   max-height: 75rem;
 }
 
@@ -52,8 +56,10 @@
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
-.actor-biography-toggle:hover {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .actor-biography-toggle:hover {
+    opacity: 1;
+  }
 }
 
 .actor-biography-toggle i {

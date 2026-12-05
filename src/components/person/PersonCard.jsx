@@ -64,9 +64,9 @@ export default function PersonCard({ member, variant = 'cast', className = '', s
           }}
         />
       </div>
-      <h5 className="fw-bold text-white mb-0 cast-card-name" title={actorName}>
+      <h3 className="fw-bold text-white mb-0 cast-card-name" title={actorName}>
         {actorName}
-      </h5>
+      </h3>
       {showRole && (
         <small
           ref={rolesRef}

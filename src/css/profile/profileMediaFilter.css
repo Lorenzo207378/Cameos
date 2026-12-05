@@ -30,13 +30,20 @@
   transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
 }
 
-.profile-filter-trigger:hover,
 .profile-filter-trigger:focus-visible,
 .profile-filter-trigger.is-open {
   background: rgba(24, 34, 48, 0.92);
   border-color: rgba(16, 185, 129, 0.45);
   color: #ffffff;
   outline: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profile-filter-trigger:hover {
+    background: rgba(24, 34, 48, 0.92);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #ffffff;
+  }
 }
 
 .profile-filter-trigger.is-filtered {
@@ -80,11 +87,17 @@
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-.profile-filter-item:hover,
 .profile-filter-item:focus-visible {
   background: rgba(255, 255, 255, 0.08);
   color: #ffffff;
   outline: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profile-filter-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+  }
 }
 
 .profile-filter-item.is-active {

@@ -44,10 +44,8 @@ export default function LoadingScreen({
 
         <div
           className="cameos-loading-spinner spinner-border text-success mb-3"
-          role="status"
-        >
-          <span className="visually-hidden">{message || t('common.loading')}</span>
-        </div>
+          aria-hidden="true"
+        />
 
         <span className="text-secondary fw-semibold fs-6">
           {message || t('common.loading')}

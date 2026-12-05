@@ -68,7 +68,7 @@ export default function Search() {
       {visibleSections.map((section) => (
         !section.items.length && section.hasMore ? (
           <section key={section.id} className="mb-4 text-white" aria-label={section.titleKey ? t(section.titleKey) : section.title}>
-            <h3 className="h5">{section.titleKey ? t(section.titleKey) : section.title}</h3>
+            <h2 className="h5">{section.titleKey ? t(section.titleKey) : section.title}</h2>
             <button
               type="button"
               className="btn btn-outline-success rounded-pill d-inline-flex align-items-center gap-2"

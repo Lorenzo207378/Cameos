@@ -167,9 +167,25 @@
   cursor: pointer;
 }
 
-.trending-card-back-link:hover {
-  opacity: 0.85;
-  transform: translateX(2px);
+.trending-card-flip-hint {
+  padding: clamp(0.2rem, 0.5vw, 0.36rem) clamp(0.55rem, 1vw, 0.8rem);
+  border-radius: 9999px;
+  background: rgba(10, 12, 18, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: rgba(248, 250, 252, 0.86);
+  font-size: clamp(var(--text-min-size, 0.6875rem), 1.3vw, 0.78rem);
+  font-weight: 500;
+  line-height: 1.2;
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .trending-card-back-link:hover {
+    opacity: 0.85;
+    transform: translateX(2px);
+  }
 }
 
 .trending-card-back-link:focus-visible {
@@ -266,9 +282,9 @@
   border-radius: 1rem;
   overflow: hidden;
   position: relative;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.05), 0 10px 30px rgba(0, 0, 0, 0.4);
-  opacity: 0.55;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0, 0, 0.4);
+  opacity: 0.92;
   transform: scale(0.92);
   cursor: pointer;
   transition: opacity 300ms ease, transform 300ms cubic-bezier(0.16, 1, 0.3, 1), border-color 300ms ease, box-shadow 300ms ease;
@@ -279,13 +295,13 @@
 /* Focus su card laterali */
 .trending-card-side:focus-visible {
   outline: none;
-  opacity: 0.9;
+  opacity: 1;
   transform: scale(0.94);
   border-color: var(--app-primary-emphasis-color, #10b981);
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.5), inset 0 0 20px rgba(16, 185, 129, 0.15);
 }
 
-/* Sfondo attenuato / oscurato per le card laterali */
+/* Sfondo attenuato / oscurato per le card laterali (attenua il backdrop preservando il contrasto dei testi) */
 .trending-side-backdrop {
   position: absolute;
   inset: 0;
@@ -293,13 +309,13 @@
   height: 100%;
   background-size: cover;
   background-position: center;
-  filter: brightness(0.4) saturate(0.8);
+  filter: brightness(0.45) saturate(0.85);
   transition: filter 300ms ease;
   background-image: linear-gradient(145deg, #181920 0%, #0e0f14 100%);
 }
 
 .trending-side-backdrop.has-backdrop {
-  background-image: linear-gradient(180deg, rgba(14, 15, 20, 0.75) 0%, rgba(14, 15, 20, 0.94) 100%), var(--card-backdrop-img);
+  background-image: linear-gradient(180deg, rgba(12, 14, 20, 0.62) 0%, rgba(12, 14, 20, 0.86) 100%), var(--card-backdrop-img);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -316,15 +332,21 @@
     filter: saturate(1.22) contrast(1.1) brightness(1.06);
   }
 
+  .trending-card-flippable:hover .trending-card-flip-hint {
+    background: rgba(10, 12, 18, 0.76);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #ffffff;
+  }
+
   .trending-card-side:hover {
-    opacity: 0.85;
+    opacity: 1;
     transform: scale(0.94);
     border-color: rgba(16, 185, 129, 0.6);
     box-shadow: inset 0 1px 2px rgba(16, 185, 129, 0.25), 0 16px 40px rgba(0, 0, 0, 0.7);
   }
 
   .trending-card-side:hover .trending-side-backdrop {
-    filter: brightness(0.6) saturate(0.95);
+    filter: brightness(0.62) saturate(0.98);
   }
 }
 
@@ -342,14 +364,16 @@
   transition: opacity 200ms ease, transform 200ms ease;
 }
 
-.trending-card-left:hover .trending-side-action {
-  opacity: 1;
-  transform: translateX(-3px);
-}
+@media (hover: hover) and (pointer: fine) {
+  .trending-card-left:hover .trending-side-action {
+    opacity: 1;
+    transform: translateX(-3px);
+  }
 
-.trending-card-right:hover .trending-side-action {
-  opacity: 1;
-  transform: translateX(3px);
+  .trending-card-right:hover .trending-side-action {
+    opacity: 1;
+    transform: translateX(3px);
+  }
 }
 
 /* ==========================================================================
@@ -395,22 +419,22 @@
 
 @keyframes sideCardShiftLeft {
   0% {
-    opacity: 0.75;
+    opacity: 0.98;
     transform: translateX(25px) scale(0.92);
   }
   100% {
-    opacity: 0.55;
+    opacity: 0.92;
     transform: translateX(0) scale(0.92);
   }
 }
 
 @keyframes sideCardShiftRight {
   0% {
-    opacity: 0.75;
+    opacity: 0.98;
     transform: translateX(-25px) scale(0.92);
   }
   100% {
-    opacity: 0.55;
+    opacity: 0.92;
     transform: translateX(0) scale(0.92);
   }
 }
@@ -431,7 +455,7 @@
 }
 
 .trending-dots {
-  gap: clamp(0.2rem, 0.8vw, 0.45rem);
+  gap: clamp(0.45rem, 1vw, 0.65rem);
 }
 
 /* ==========================================================================
@@ -439,19 +463,19 @@
    ========================================================================== */
 .hero-dot {
   position: relative;
-  width: clamp(0.35rem, 0.9vw, 0.6rem);
-  height: clamp(0.35rem, 0.9vw, 0.6rem);
+  width: clamp(0.4rem, 0.9vw, 0.6rem);
+  height: clamp(0.4rem, 0.9vw, 0.6rem);
   border-radius: 50%;
-  background-color: rgba(255, 255, 255, 0.35);
+  background-color: rgba(255, 255, 255, 0.38);
   border: none;
-  transition: all 250ms ease;
+  transition: width 250ms ease, border-radius 250ms ease, background-color 250ms ease, box-shadow 250ms ease;
   cursor: pointer;
 }
 
 .hero-dot::after {
   content: '';
   position: absolute;
-  inset: -10px -4px;
+  inset: -10px -3px;
 }
 
 .hero-dot:focus-visible {

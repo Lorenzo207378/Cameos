@@ -112,13 +112,21 @@ export default function Navbar() {
     const isAuthPage = currentPath === APP_ROUTES.login;
     const isNoMarginBottom = FLUSH_NAVBAR_PATHS.some((path) => matchPath(path, currentPath));
 
+    const isMoviesActive = APP_ROUTES.isMoviesHome(currentPath);
+    const isSeriesActive = APP_ROUTES.isSeriesSection(currentPath);
+
     return (
         <nav
+            aria-label={t('nav.main')}
             className={`navbar navbar-expand navbar-top-bar shadow-sm w-100 flex-nowrap sticky-top navbar-safe-top ${isScrolled ? 'navbar-scrolled' : ''} ${isNoMarginBottom ? 'mb-0' : 'mb-md-4'}`.trim()}
         >
             <div className="container-fluid d-flex align-items-center justify-content-between justify-content-md-start flex-nowrap px-2 px-md-4 gap-2 gap-md-0">
-                <Link to={APP_ROUTES.home} className="navbar-brand navbar-brand-link fw-bold flex-shrink-0 d-flex align-items-center gap-2 me-0 me-md-3 py-0 py-md-1">
-                    <img alt="Logo" src={logoUrl} width="32" height="32" className="d-inline-block align-top navbar-brand-logo" />
+                <Link
+                    to={APP_ROUTES.home}
+                    aria-label={t('nav.brand')}
+                    className="navbar-brand navbar-brand-link fw-bold flex-shrink-0 d-flex align-items-center gap-2 me-0 me-md-3 py-0 py-md-1"
+                >
+                    <img alt="" aria-hidden="true" src={logoUrl} width="32" height="32" className="d-inline-block align-top navbar-brand-logo" />
                     <span className={`navbar-brand-name${isAuthPage ? '' : ' navbar-brand-name--with-search'}`}>
                         {t('nav.brand')}
                     </span>
@@ -127,10 +135,18 @@ export default function Navbar() {
                 <div
                     className={`navbar-nav nav-underline d-none d-md-flex flex-row gap-3 ms-3 flex-shrink-0 ${isAuthPage ? 'invisible' : ''}`}
                 >
-                    <Link className={`nav-link ${APP_ROUTES.isMoviesHome(currentPath) ? 'active text-white fw-bold' : ''}`} to={APP_ROUTES.home}>
+                    <Link
+                        className={`nav-link ${isMoviesActive ? 'active text-white fw-bold' : ''}`}
+                        aria-current={isMoviesActive ? 'page' : undefined}
+                        to={APP_ROUTES.home}
+                    >
                         {t('nav.movies')}
                     </Link>
-                    <Link className={`nav-link ${APP_ROUTES.isSeriesSection(currentPath) ? 'active text-white fw-bold' : ''}`} to={APP_ROUTES.series}>
+                    <Link
+                        className={`nav-link ${isSeriesActive ? 'active text-white fw-bold' : ''}`}
+                        aria-current={isSeriesActive ? 'page' : undefined}
+                        to={APP_ROUTES.series}
+                    >
                         {t('nav.tvSeries')}
                     </Link>
                 </div>

@@ -97,9 +97,9 @@ export default function MediaOverview({ media, type = 'movie' }) {
       )}
 
       <div className="media-overview-content">
-        <h3 className="media-overview-title">
+        <h2 className="media-overview-title">
           {t('detail.synopsisTitle')}
-        </h3>
+        </h2>
         <div className={`media-collapse-wrapper media-collapse-mobile-only ${isCollapsed ? 'collapsed' : ''}`.trim()}>
           <div className="media-collapse-inner">
             <p className="media-overview-text mb-0 pt-2">

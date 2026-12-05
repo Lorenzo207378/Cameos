@@ -1,6 +1,7 @@
 import PropTypes from 'prop-types';
 import MediaCard from './MediaCard.jsx';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
+import { useElementOuterHeight } from '../../utils/domUtils.js';
 
 /**
  * Shared category grid shell with fixed glass header, optional header actions, count badge,
@@ -41,6 +42,7 @@ export default function MediaCategoryLayout({
   onRetry = undefined
 }) {
   const { t, formatTranslation } = useTranslation();
+  const navbarOffset = useElementOuterHeight('nav.navbar-top-bar');
   const countIcon = type === 'mixed' ? 'bi-collection' : (type === 'tv' ? 'bi-tv' : 'bi-film');
   const resolvedCountLabel = countLabel
     ?? formatTranslation(t('common.mediaCount'), {
@@ -53,7 +55,10 @@ export default function MediaCategoryLayout({
   const showLoadMore = Boolean(hasMore && onLoadMore && (items.length > 0 || !error));
 
   return (
-    <div className="media-category-page position-relative d-flex flex-column w-100">
+    <div
+      className="media-category-page position-relative d-flex flex-column w-100"
+      style={navbarOffset > 0 ? /** @type {import('react').CSSProperties} */ ({ '--media-category-nav-offset': `${navbarOffset}px` }) : undefined}
+    >
       <header className="glass-header-fixed">
         <div className="media-category-header-content d-flex align-items-center justify-content-between gap-2 w-100 container-fluid px-2 px-sm-4 px-md-5">
           <div className="d-flex align-items-center gap-2 gap-sm-3 min-w-0 flex-grow-1">
@@ -95,6 +100,7 @@ export default function MediaCategoryLayout({
 
       <div className="media-category-scroll-container scrollbar-none">
         <div className="container-fluid px-2 px-sm-4 px-md-5">
+          <h2 className="visually-hidden">{resolvedCountLabel}</h2>
           {items.length > 0 ? (
             <div className="media-category-grid">
               {items.map((item, idx) => (

@@ -21,19 +21,43 @@
   flex-shrink: 0;
 }
 
-/* Category Badge - compact & discreet compared to primary cards */
+/* Category Badge - translucent tinted glass pills matching Cameos dark surfaces */
 .provider-category-badge {
-  font-size: clamp(0.625rem, 1.2vw, 0.675rem) !important;
-  padding: 0.16rem 0.45rem !important;
+  font-size: clamp(var(--text-min-size, 0.6875rem), 1.2vw, 0.72rem) !important;
+  padding: 0.2rem 0.55rem !important;
   font-weight: 600 !important;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  opacity: 0.88;
+}
+
+.provider-category-badge.bg-primary {
+  background: rgba(59, 130, 246, 0.2) !important;
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  color: #bfdbfe !important;
+}
+
+.provider-category-badge.bg-success {
+  background: rgba(16, 185, 129, 0.2) !important;
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #a7f3d0 !important;
+}
+
+.provider-category-badge.bg-info {
+  background: rgba(6, 182, 212, 0.18) !important;
+  border: 1px solid rgba(34, 211, 238, 0.4);
+  color: #a5f3fc !important;
+}
+
+.provider-category-badge.bg-secondary {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #e2e8f0 !important;
 }
 
 .provider-category-count {
-  font-size: 0.6875rem;
-  color: rgba(255, 255, 255, 0.48);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text-secondary, #94a3b8);
 }
 
 .provider-pills-list {
@@ -55,21 +79,25 @@
   user-select: none;
 }
 
-.provider-pill:hover {
-  background: transparent !important;
-  border: none !important;
-  color: #FFFFFF;
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .provider-pill:hover {
+    background: transparent !important;
+    border: none !important;
+    color: #FFFFFF;
+    transform: translateY(-1px);
+  }
 }
 
 .provider-logo {
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 0.25rem;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 0.3rem;
   object-fit: cover;
   flex-shrink: 0;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-  background-color: #0f172a;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  background-color: rgba(255, 255, 255, 0.12);
+  outline: 1px solid rgba(255, 255, 255, 0.22);
+  outline-offset: -1px;
 }
 
 .provider-fallback-icon {
@@ -92,7 +120,7 @@
    3) Multiple providers stacked vertically one below the other
    4) Generous spacing preventing badge and provider list from overlapping
    ========================================================================== */
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   .provider-category-group {
     align-items: flex-start;
     flex-wrap: nowrap;

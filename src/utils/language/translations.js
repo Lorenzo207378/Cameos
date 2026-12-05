@@ -37,6 +37,8 @@ export const translations = {
         // Navigazione principale
         nav: {
             brand: 'Cameos',
+            main: 'Navigazione principale',
+            skipToContent: 'Vai al contenuto principale',
             media: 'Media',
             changeLanguage: 'Cambia lingua',
             switchToEnglish: 'Passa all\'Inglese',
@@ -567,6 +569,8 @@ export const translations = {
         // Main Navigation
         nav: {
             brand: 'Cameos',
+            main: 'Main navigation',
+            skipToContent: 'Skip to main content',
             media: 'Media',
             changeLanguage: 'Change language',
             switchToEnglish: 'Switch to English',

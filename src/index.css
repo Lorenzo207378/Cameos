@@ -89,4 +89,11 @@ label {
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
     }
+
+    /* Mantiene vivi gli spinner di caricamento con rotazione lenta e discreta */
+    .spinner-border,
+    .spinner-grow {
+        animation-duration: 1.8s !important;
+        animation-iteration-count: infinite !important;
+    }
 }

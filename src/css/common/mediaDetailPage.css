@@ -1,12 +1,11 @@
 /* ==========================================================================
    mediaDetailPage.css - Shared layout for Movie and TV Series detail pages
    Page shell, seamless backdrop continuation, responsive header and info section
+   (Cinzel display font is preconnected and loaded once from index.html.)
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&display=swap');
-
 .film-detail-page {
-  background-color: var(--app-background-color, #0c0d12);
+  background-color: var(--app-background-color, #05070a);
   overflow-x: clip;
   animation: iosPageEnter 380ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
 }
@@ -29,7 +28,7 @@
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
-  background-color: var(--app-background-color, #0c0d12);
+  background-color: var(--app-background-color, #05070a);
 }
 
 .film-detail-backdrop-image {
@@ -114,6 +113,7 @@
   letter-spacing: 0.02em;
   font-size: clamp(1.65rem, 5.5vw, 3.25rem) !important;
   line-height: 1.15;
+  text-wrap: balance;
 }
 
 .film-detail-tagline {

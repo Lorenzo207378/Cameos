@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useDropdownMenu } from '../../utils/domUtils.js';
 import '../../css/tv/tvSeasonsSection.css';
@@ -21,6 +21,7 @@ export default function SeasonSelectionDropDown({
   className = ''
 }) {
   const { t, formatTranslation } = useTranslation();
+  const prefersReducedMotion = useReducedMotion();
   const { isOpen, toggle, close, containerRef, triggerRef, optionRefs, listboxId } = useDropdownMenu();
 
   const handleSelect = (seasonNum) => {
@@ -60,14 +61,14 @@ export default function SeasonSelectionDropDown({
       </button>
 
       {/* Menu dropdown a comparsa */}
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {isOpen && (
           <motion.div
             id={listboxId}
-            initial={{ opacity: 0, y: -6, scale: 0.96 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: -6, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.96 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.96 }}
+            transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             className="season-dropdown-menu position-absolute end-0 mt-2 py-1 rounded-3 shadow-lg bg-dark border border-secondary border-opacity-25"
             role="listbox"
             aria-label={t('detail.seasonsGuideTitle')}

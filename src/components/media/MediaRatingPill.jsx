@@ -25,11 +25,14 @@ export default function MediaRatingPill({
 }) {
   const { t, langKey } = useTranslation();
   const numericRating = Number(rating) || 0;
-  const formattedRating = numericRating.toFixed(1);
   const numericVotes = Number(voteCount) || 0;
+  const hasRating = numericRating > 0 || numericVotes > 0;
+  const formattedRating = hasRating ? numericRating.toFixed(1) : t('cards.ratingNotAvailable');
   const formattedVotes = formatNumber(numericVotes, langKey);
   const voteWord = numericVotes === 1 ? t('detail.voteSingle') : t('detail.votes');
-  const accessibleText = `${label ? `${label}: ` : ''}${formattedRating} (${formattedVotes} ${voteWord})`;
+  const accessibleText = hasRating
+    ? `${label ? `${label}: ` : ''}${formattedRating} (${formattedVotes} ${voteWord})`
+    : `${label ? `${label}: ` : ''}${formattedRating}`;
 
   return (
     <span
@@ -55,9 +58,11 @@ export default function MediaRatingPill({
           formattedRating
         )}
       </span>
-      <span className="media-rating-votes">
-        ({formattedVotes} {voteWord})
-      </span>
+      {hasRating && (
+        <span className="media-rating-votes">
+          ({formattedVotes} {voteWord})
+        </span>
+      )}
     </span>
   );
 }

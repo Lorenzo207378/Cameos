@@ -41,6 +41,13 @@ export function LanguageProvider({ children = undefined, userProfile: userProfil
         setLangKeyState(profileLang);
     }
 
+    // Sincronizzazione dell'attributo lang sul documento HTML (WCAG 3.1.1)
+    useEffect(() => {
+        if (typeof document !== 'undefined') {
+            document.documentElement.lang = langKey;
+        }
+    }, [langKey]);
+
     // Sincronizzazione localStorage quando cambia la lingua nel profilo utente autenticato
     useEffect(() => {
         if (!profileLang) return;

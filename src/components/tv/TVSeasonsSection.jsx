@@ -85,16 +85,16 @@ export default function TVSeasonsSection({
   );
 
   const sectionHeading = (
-    <h3 className="h4 text-white fw-bold mb-0 d-flex align-items-center gap-2 tv-seasons-title">
+    <h2 className="h4 text-white fw-bold mb-0 d-flex align-items-center gap-2 tv-seasons-title">
       <i className="bi bi-collection-play-fill text-success" aria-hidden="true" />
       {t('detail.seasonsGuideTitle')}
-    </h3>
+    </h2>
   );
 
   const seasonCountHeading = (
-    <h5 className="h6 fw-bold text-white mb-0">
+    <h3 className="h6 fw-bold text-white mb-0 tv-seasons-subtitle">
       {seasonLabelText} ({episodesCount} {episodesCount === 1 ? t('detail.episode') : t('detail.episodes')})
-    </h5>
+    </h3>
   );
 
   return (

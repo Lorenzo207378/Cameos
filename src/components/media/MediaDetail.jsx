@@ -142,9 +142,9 @@ export default function MediaDetail({ media, type = 'movie' }) {
           </GlareHover>
         </div>
         <div className="flex-grow-1 min-w-0">
-          <h3 className="h6 fw-bold text-white mb-1 d-flex align-items-center gap-2 media-detail-stats-title">
+          <h2 className="h6 fw-bold text-white mb-1 d-flex align-items-center gap-2 media-detail-stats-title">
             {t('detail.statsAndDetails')}
-          </h3>
+          </h2>
           <small className="fw-medium media-detail-stats-subtitle">{t('detail.technicalSheet')}</small>
         </div>
       </div>

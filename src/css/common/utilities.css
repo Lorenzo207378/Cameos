@@ -26,3 +26,31 @@
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }
+
+/* Skip-link accessibile per navigazione da tastiera: visibile solo in focus */
+.skip-to-content {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 2000;
+  padding: 0.5rem 1rem;
+  border-radius: 9999px;
+  background-color: var(--app-primary-surface, #047857);
+  border: 1px solid var(--app-primary-emphasis-color, #10b981);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.875rem;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  transform: translateY(-200%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.skip-to-content:focus-visible {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}

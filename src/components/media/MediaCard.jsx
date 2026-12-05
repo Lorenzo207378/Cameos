@@ -195,12 +195,12 @@ export default function MediaCard({
         <div className="media-card-body">
           {isEpisode ? (
             <>
-              <h4
+              <h3
                 className="fw-bold text-white media-card-episode-series text-single-line mb-0"
                 title={seriesTitle}
               >
                 {seriesTitle}
-              </h4>
+              </h3>
               <p
                 className="media-card-episode-title text-single-line"
                 title={episodeTitle}
@@ -209,12 +209,12 @@ export default function MediaCard({
               </p>
             </>
           ) : (
-            <h4
+            <h3
               className="fw-bold text-white media-card-title text-lines"
               title={title}
             >
               {title}
-            </h4>
+            </h3>
           )}
           <div className="media-card-meta text-white-50" title={seasonsInfo || undefined}>
             <span>{seasonsInfo}</span>

@@ -32,11 +32,11 @@
     opacity 200ms ease;
 }
 
-/* Expanded invisible touch hit-area */
+/* Expanded invisible touch hit-area (keeps zero horizontal overlap with adjacent nav button) */
 .carousel-nav-btn::after {
   content: '';
   position: absolute;
-  inset: -6px;
+  inset: -6px -4px;
 }
 
 /* Keep keyboard navigation visible without retaining touch focus styling. */
@@ -125,12 +125,19 @@
 .media-carousel-title-link {
   display: inline-flex;
   align-items: center;
+  gap: 0.35rem;
   min-width: 0 !important;
   max-width: 100% !important;
   overflow: hidden;
   transition: opacity 0.2s ease;
   cursor: pointer;
   text-decoration: none;
+  border-radius: 0.25rem;
+}
+
+.media-carousel-title-link:focus-visible {
+  outline: 2px solid var(--app-primary-emphasis-color, #10b981);
+  outline-offset: 2px;
 }
 
 .media-carousel-title-link > .media-carousel-title {
@@ -138,25 +145,29 @@
   min-width: 0 !important;
 }
 
-.media-carousel-title-link:hover .media-carousel-title {
-  color: var(--app-primary-emphasis-color, #10b981) !important;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
 .media-carousel-title-arrow {
   flex-shrink: 0;
-  font-size: clamp(0.6875rem, 1vw, 0.9rem);
+  color: rgba(255, 255, 255, 0.65);
+  font-size: clamp(0.75rem, 1.15vw, 0.95rem);
+  transform: translateY(1px);
   transition: transform 0.25s var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1)), color 0.2s ease;
 }
 
-.media-carousel-title-link:hover .media-carousel-title-arrow {
-  transform: translateX(4px);
-  color: var(--app-primary-emphasis-color, #10b981) !important;
+@media (hover: hover) and (pointer: fine) {
+  .media-carousel-title-link:hover .media-carousel-title {
+    color: var(--app-primary-emphasis-color, #10b981) !important;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .media-carousel-title-link:hover .media-carousel-title-arrow {
+    transform: translate(4px, 1px);
+    color: var(--app-primary-emphasis-color, #10b981) !important;
+  }
 }
 
 .carousel-navigation {
-  gap: clamp(0.2rem, 0.7vw, 0.45rem);
+  gap: clamp(0.5rem, 1vw, 0.75rem);
   flex-shrink: 0;
   margin-left: auto;
   align-items: center;
