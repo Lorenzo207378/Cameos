@@ -1,6 +1,6 @@
 import { auth } from '../firebase.js';
 import { detectAuthPlatform } from './authPlatform.js';
-import { AUTH_STRATEGIES, getAuthStrategy, getPlatformAuthModule } from './authStrategyRegistry.js';
+import { AUTH_STRATEGIES, getAuthStrategy, getPlatformAuthModule } from './authStrategies.js';
 import {
   createAuthOutcome,
   deleteAuthUser,
@@ -64,7 +64,7 @@ export function subscribeAuthState(onNext, onError = undefined) {
 }
 
 /**
- * Perform Google sign-in delegating to the active platform strategy (`generic`, `ios`, or `android`).
+ * Perform Google sign-in delegating to the active platform strategy (`ios` or `web`).
  * @param {boolean} [rememberMe=true]
  * @returns {Promise<import('./authShared.js').AuthOutcome>}
  */

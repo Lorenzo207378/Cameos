@@ -2,21 +2,6 @@ import { isNetworkOnline } from '../utils/networkStatus.js';
 import { normalizeLanguage as normalizeLangTag } from '../utils/language/languages.js';
 
 /**
- * Validate that a numeric route/entity identifier is a finite integer (> 0 by default, or >= 0 with allowZero).
- * @param {number|string|null|undefined} value
- * @param {{ allowZero?: boolean }} [options={}]
- * @returns {boolean}
- */
-export function isValidNumericParam(value, { allowZero = false } = {}) {
-  if (value === null || value === undefined || value === '') return false;
-  const trimmed = typeof value === 'string' ? value.trim() : value;
-  if (trimmed === '') return false;
-  const num = Number(trimmed);
-  if (!Number.isInteger(num)) return false;
-  return allowZero ? num >= 0 : num > 0;
-}
-
-/**
  * @typedef {Object} BaseViewModelState
  * @property {boolean} loading
  * @property {string|null} error
@@ -51,14 +36,13 @@ export class BaseViewModel {
     this._state = Object.freeze({
       loading: false,
       error: null,
-      isOffline: !this.checkOnlineStatus(),
+      isOffline: !isNetworkOnline(),
       language: this._language,
       ...initialState
     });
 
     this.setState = this.setState.bind(this);
     this.runAsync = this.runAsync.bind(this);
-    this.mapPaginatedResult = this.mapPaginatedResult.bind(this);
   }
 
   /**
@@ -68,30 +52,6 @@ export class BaseViewModel {
    */
   normalizeLanguage(language = 'it-IT') {
     return normalizeLangTag(language);
-  }
-
-  /**
-   * Map a paginated repository response (`results`, `page`, `total_pages`, `total_results`) to state fields
-   * @protected
-   * @param {string} listKey
-   * @param {Object} [response={}]
-   * @returns {Object}
-   */
-  mapPaginatedResult(listKey, response = {}) {
-    return {
-      [listKey]: response.results || [],
-      page: response.page || 1,
-      totalPages: response.total_pages || 0,
-      totalResults: response.total_results || 0
-    };
-  }
-
-  /**
-   * Check current connectivity status
-   * @returns {boolean}
-   */
-  checkOnlineStatus() {
-    return isNetworkOnline();
   }
 
   /**
@@ -138,7 +98,8 @@ export class BaseViewModel {
     const partial = typeof updater === 'function' ? updater(this._state) : updater;
     if (!partial || typeof partial !== 'object') return;
 
-    const isOfflineVal = partial.isOffline !== undefined ? partial.isOffline : !this.checkOnlineStatus();
+    // Unisce il patch allo stato corrente e aggiorna il flag offline se non esplicitato dal chiamante.
+    const isOfflineVal = partial.isOffline !== undefined ? partial.isOffline : !isNetworkOnline();
     /** @type {BaseViewModelState & Record<string, any>} */
     const nextState = {
       ...this._state,
@@ -146,6 +107,7 @@ export class BaseViewModel {
       isOffline: isOfflineVal
     };
 
+    // Confronto shallow: evita nuovi snapshot e re-render superflui se nessun campo e' cambiato.
     const prev = this._state;
     const nextKeys = Object.keys(nextState);
     const changed = Object.keys(prev).length !== nextKeys.length ||
@@ -185,7 +147,7 @@ export class BaseViewModel {
    * Refresh connectivity status in state
    * @param {boolean} [isOnline]
    */
-  updateConnectivity = (isOnline = this.checkOnlineStatus()) => {
+  updateConnectivity = (isOnline = isNetworkOnline()) => {
     this.setState({ isOffline: !isOnline });
   };
 
@@ -199,6 +161,7 @@ export class BaseViewModel {
    * @returns {Promise<T|null>}
    */
   async runAsync(operationKey, task, mapResultToState) {
+    // Registra un token sequenziale per questa operazione e la marca come pendente.
     const currentSeq = (this._requestCounters.get(operationKey) || 0) + 1;
     this._requestCounters.set(operationKey, currentSeq);
     this._pendingOperations.add(operationKey);
@@ -206,13 +169,13 @@ export class BaseViewModel {
     this.setState({
       loading: true,
       error: null,
-      isOffline: !this.checkOnlineStatus()
+      isOffline: !isNetworkOnline()
     });
 
     try {
       const result = await task();
 
-      // Ignore stale responses if a newer request with the same operationKey started
+      // Scarta risposte obsolete se nel frattempo e' partita una nuova chiamata sulla stessa operationKey.
       if (this._requestCounters.get(operationKey) !== currentSeq) {
         return result;
       }
@@ -223,7 +186,7 @@ export class BaseViewModel {
         ...nextPartial,
         loading: this._pendingOperations.size > 0,
         error: null,
-        isOffline: !this.checkOnlineStatus()
+        isOffline: !isNetworkOnline()
       });
 
       return result;
@@ -233,17 +196,11 @@ export class BaseViewModel {
         this.setState({
           loading: this._pendingOperations.size > 0,
           error: err?.message || String(err),
-          isOffline: !this.checkOnlineStatus()
+          isOffline: !isNetworkOnline()
         });
       }
       return null;
     }
-  }
-
-  /** Check whether a route-bound detail entity is unrequested, switched, or currently loading. */
-  _isRouteEntityLoading(operationKey, requestedId, targetId) {
-    if (!isValidNumericParam(targetId)) return false;
-    return String(requestedId) !== String(targetId) || this._pendingOperations.has(operationKey);
   }
 }
 

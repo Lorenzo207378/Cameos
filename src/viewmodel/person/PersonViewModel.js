@@ -75,23 +75,6 @@ export class PersonViewModel extends BaseViewModel {
   };
 
   /**
-   * Load person profile details and credits
-   * @param {number|string} personId
-   * @param {boolean} [appendCredits=true]
-   * @param {string} [language]
-   * @returns {Promise<import('../../models/Person.js').Person|null>}
-   */
-  loadPersonProfile = async (personId, appendCredits = true, language = this.language) => {
-    return this.runAsync(
-      'loadPersonProfile',
-      () => this.repository.getPersonProfile({ personId, appendCredits, language }),
-      (person) => ({
-        personProfile: person
-      })
-    );
-  };
-
-  /**
    * Load person filmography filtered by mediaType and sorted by popularity or date
    * @param {number|string} personId
    * @param {Object} [options={}]
@@ -109,16 +92,6 @@ export class PersonViewModel extends BaseViewModel {
         filmography: result
       })
     );
-  };
-
-  /**
-   * Clear currently loaded person state
-   */
-  clearPerson = () => {
-    this.setState({
-      personProfile: null,
-      filmography: { profile: null, cast: [], crew: [] }
-    });
   };
 }
 

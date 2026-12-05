@@ -24,7 +24,6 @@ export default function Movies() {
   const {
     state: movieState,
     trendingMovies,
-    upcomingMovies,
     categoryMovies,
     categoryPagination,
     feedLoaded,
@@ -50,8 +49,8 @@ export default function Movies() {
   );
 
   const carouselSections = useMemo(
-    () => getMovieCarouselSections({ upcomingMovies, categoryMovies }, t),
-    [upcomingMovies, categoryMovies, t]
+    () => getMovieCarouselSections({ categoryMovies }, t),
+    [categoryMovies, t]
   );
 
   const loadMoreByCategory = useMemo(() => {

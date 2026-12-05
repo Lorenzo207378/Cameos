@@ -20,10 +20,7 @@ async function main() {
   console.log('--- AVVIO TEST CHIAMATE API TMDB & BACKEND SCOPES (TV + MOVIES) ---');
 
   // 1. Series Scope
-  divider('1. SCOPE SERIES: Discover, Trending, Search, Dettagli');
-  const discover = await seriesBackend.discoverSeries({ page: 1, sortBy: 'popularity.desc' });
-  console.log(`Discover TV: ${discover.results.length} serie. Prima: "${discover.results[0]?.name}" (ID: ${discover.results[0]?.id})`);
-
+  divider('1. SCOPE SERIES: Upcoming, Trending, Categorie, Search, Dettagli');
   const upcomingSeries = await seriesBackend.getUpcomingSeries({ page: 1 });
   console.log(`Upcoming TV: ${upcomingSeries.results.length} serie. Prima: "${upcomingSeries.results[0]?.name}"`);
 
@@ -33,17 +30,17 @@ async function main() {
   const crimeSeries = await seriesBackend.getSeriesByCategory('crime', { page: 1 });
   console.log(`Category Crime TV: ${crimeSeries.results.length} serie. Prima: "${crimeSeries.results[0]?.name}"`);
 
-  const comedyByGenre = await seriesBackend.searchSeriesByGenre({ genreId: 35, page: 1 });
+  const comedyByGenre = await seriesBackend.searchSeries({ searchBy: 'genre', genreId: 35, page: 1 });
   console.log(`Genre Comedy TV: ${comedyByGenre.results.length} serie. Prima: "${comedyByGenre.results[0]?.name}"`);
 
   const search = await seriesBackend.searchSeries({ query: 'The Big Bang Theory' });
   const tbbt = search.results[0];
   console.log(`Search TV: Trovata "${tbbt?.name}" (ID: ${tbbt?.id})`);
 
-  // 2. Movie Scope: Discover, Search, Details
-  divider('2. SCOPE MOVIES: Discover, Trending, Search, Dettagli Film');
-  const discoverMovies = await movieBackend.discoverMovies({ page: 1 });
-  console.log(`Discover Film: ${discoverMovies.results.length} film. Primo: "${discoverMovies.results[0]?.title}"`);
+  // 2. Movie Scope: Trending, Search, Details
+  divider('2. SCOPE MOVIES: Trending, Search, Dettagli Film');
+  const trendingMovies = await movieBackend.getTrendingMovies({ page: 1 });
+  console.log(`Trending Film: ${trendingMovies.results.length} film. Primo: "${trendingMovies.results[0]?.title}"`);
 
   const searchMovie = await movieBackend.searchMovies({ query: 'Avengers: Endgame' });
   const endgame = searchMovie.results[0];
@@ -52,20 +49,20 @@ async function main() {
   const movieDetails = await movieBackend.getMovieDetails({ movieId: endgame.id });
   console.log(`Dettagli Film "${movieDetails.title}": durata ${movieDetails.runtime} min, cast: ${movieDetails.credits?.cast?.length} attori.`);
 
-  // 3. Cameo Scope in Movies
+  // 3. Cameo Scope in Movies (derivazione sincrona dal modello gia' caricato)
   divider('3. SCOPE CAMEOS IN FILM: Rilevamento Camei nei Film');
-  const movieCameos = await cameoBackend.getMovieCameos({ movieId: endgame.id, minPopularity: 4 });
-  console.log(`Camei rilevati in "${endgame.title}": ${movieCameos.cameos.length}. Esempi:`, movieCameos.cameos.slice(0, 4).map(c => ({
+  const movieCameos = cameoBackend.extractCameosFromMovie(movieDetails, { minPopularity: 4, excludeMainCast: false });
+  console.log(`Camei rilevati in "${endgame.title}": ${movieCameos.length}. Esempi:`, movieCameos.slice(0, 4).map(c => ({
     nome: c.name,
     personaggio: c.character,
     badge: c.cameoBadge,
     order: c.order
   })));
 
-  // 4. Cameo Scope in TV
+  // 4. Cameo Scope in TV (derivazione guest stars in SeriesBackend.getEpisodeDetails)
   divider('4. SCOPE CAMEOS IN TV: Stan Lee in The Big Bang Theory');
-  const episodeCameos = await cameoBackend.getEpisodeCameos({ seriesId: tbbt.id, seasonNumber: 3, episodeNumber: 16 });
-  console.log(`Camei rilevati in S03E16:`, episodeCameos.cameos.map((c) => ({
+  const episodeDetails = await seriesBackend.getEpisodeDetails({ seriesId: tbbt.id, seasonNumber: 3, episodeNumber: 16 });
+  console.log(`Camei rilevati in S03E16:`, (episodeDetails.cameos || []).map((c) => ({
     nome: c.name,
     personaggio: c.character,
     badge: c.cameoBadge

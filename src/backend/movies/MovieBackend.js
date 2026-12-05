@@ -1,7 +1,7 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
 import { Movie, isMediaUpcoming } from '../../models/Movie.js';
 import { MOVIE_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
-import { BaseBackend } from '../BaseBackend.js';
+import { MediaCatalogBackend } from '../MediaCatalogBackend.js';
 
 /**
  * MovieBackend
@@ -9,7 +9,7 @@ import { BaseBackend } from '../BaseBackend.js';
  * Transforms UI parameters into TMDB Movie API calls via ApiService and returns typed domain models (Movie).
  */
 
-export class MovieBackend extends BaseBackend {
+export class MovieBackend extends MediaCatalogBackend {
   /**
    * @param {import('../../service/ApiService.js').ApiService} [apiService]
    */
@@ -19,21 +19,6 @@ export class MovieBackend extends BaseBackend {
 
   async getGenres(params = {}) {
     return this._getGenres('movie', params);
-  }
-
-  /**
-   * Discover and filter movies
-   * @param {Object} [params={}]
-   * @param {number} [params.page=1]
-   * @param {string} [params.sortBy='popularity.desc'] - 'popularity.desc' | 'vote_average.desc' | 'primary_release_date.desc'
-   * @param {string|number} [params.genreId] - Single genre ID or comma-separated genre IDs
-   * @param {string|number} [params.watchProviderId] - Watch provider ID (e.g. 8 for Netflix, 119 for Prime Video, 337 for Disney+)
-   * @param {string|number} [params.keywords] - TMDB keyword ID
-   * @param {string} [params.language] - Language code (e.g. 'it-IT', 'en-US')
-   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
-   */
-  async discoverMovies(params = {}) {
-    return this._discoverMedia(params, (queryParams) => this.apiService.discoverMovie(queryParams), Movie);
   }
 
   /**
@@ -88,28 +73,13 @@ export class MovieBackend extends BaseBackend {
   }
 
   /**
-   * Search movies by title, genre, actor or director.
+   * Search movies by title or genre.
    * @param {import('../../utils/media/search.js').MediaSearchParams} [params={}]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
   async searchMovies(params = {}) {
     // Blank spaces are removed by the shared search normalizer.
     return this._searchMedia('movie', params, Movie);
-  }
-
-  /** @param {import('../../utils/media/search.js').MediaSearchParams} [params={}] */
-  async searchMoviesByGenre(params = {}) {
-    return this.searchMovies({ ...params, searchBy: 'genre' });
-  }
-
-  /** @param {import('../../utils/media/search.js').MediaSearchParams} [params={}] */
-  async searchMoviesByActor(params = {}) {
-    return this.searchMovies({ ...params, searchBy: 'actor' });
-  }
-
-  /** @param {import('../../utils/media/search.js').MediaSearchParams} [params={}] */
-  async searchMoviesByDirector(params = {}) {
-    return this.searchMovies({ ...params, searchBy: 'director' });
   }
 
   /**

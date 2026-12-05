@@ -42,11 +42,7 @@ for (const { kind, search, prefix, Backend, Repository, Model, store } of types)
       searchMovie: async (params) => respond('title', params),
       searchTv: async (params) => respond('title', params),
       searchMoviesByGenre: async (params) => respond('genre', params),
-      searchSeriesByGenre: async (params) => respond('genre', params),
-      getPersonMediaCredits: async () => {
-        calls.push('credits');
-        return { cast: entries(), crew: entries().map((item) => ({ ...item, job: 'Director' })) };
-      }
+      searchSeriesByGenre: async (params) => respond('genre', params)
     };
     const backend = new Backend(api);
     for (const params of [{ query: 'Shared' }, { searchBy: 'genre', genreId: 18 }]) {
@@ -57,16 +53,10 @@ for (const { kind, search, prefix, Backend, Repository, Model, store } of types)
       assert.equal(response.total_pages, 8);
       assert.equal(response.total_results, 151);
     }
-    for (const searchBy of ['actor', 'director']) {
-      const response = await backend[search]({ searchBy, personId: 42 });
-      assert.deepEqual(ids(response.results), [1, 8, 9]);
-      assert.equal(response.total_results, 3);
-      assert.equal(response.total_pages, 1);
-    }
-    assert.deepEqual(calls, ['title', 'genre', 'credits', 'credits']);
+    assert.deepEqual(calls, ['title', 'genre']);
   });
 
-  test(`${kind}: old cached query pages are filtered offline for title, genre, actor and director`, async () => {
+  test(`${kind}: old cached query pages are filtered offline for title and genre`, async () => {
     const storage = new IndexedDBService();
     const repository = new Repository(new Backend(), storage);
     repository.setOnlineOverride(false);
@@ -75,9 +65,7 @@ for (const { kind, search, prefix, Backend, Repository, Model, store } of types)
     const records = entries().filter((item) => item.id !== 11 && (kind === 'movie' || item.id !== 7));
     const criteria = [
       { params: { query: 'Shared' }, suffix: '', key: { query: 'shared' } },
-      { params: { searchBy: 'genre', genreId: 18 }, suffix: '_by_genre', key: { genreId: 18 } },
-      { params: { searchBy: 'actor', personId: 42 }, suffix: '_by_actor', key: { personId: 42 } },
-      { params: { searchBy: 'director', personId: 42 }, suffix: '_by_director', key: { personId: 42 } }
+      { params: { searchBy: 'genre', genreId: 18 }, suffix: '_by_genre', key: { genreId: 18 } }
     ];
     for (const { params, suffix, key } of criteria) {
       const cacheKey = repository.buildCacheKey(prefix + suffix, { ...key, page: 2, language: 'it-IT' });

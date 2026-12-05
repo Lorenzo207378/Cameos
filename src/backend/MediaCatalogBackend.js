@@ -2,13 +2,12 @@ import { apiService as defaultApiService } from '../service/ApiService.js';
 import { normalizeMediaSearch, emptySearchPage } from '../utils/media/search.js';
 import { isExcludedMedia } from '../models/utils/mediaLabels.js';
 
-const PAGE_SIZE = 20;
-
 /**
- * BaseBackend
- * Operazioni remote condivise dai backend TMDB (discover, categorie, trending, ricerca).
+ * MediaCatalogBackend
+ * Operazioni remote condivise esclusivamente dai backend di catalogo TMDB (MovieBackend e SeriesBackend):
+ * categorie, trending, generi e ricerca per titolo o genere.
  */
-export class BaseBackend {
+export class MediaCatalogBackend {
   /** @param {import('../service/ApiService.js').ApiService} [apiService] */
   constructor(apiService = defaultApiService) {
     this.apiService = apiService;
@@ -33,36 +32,6 @@ export class BaseBackend {
       ...data,
       results: (data.results || []).map(mapItem)
     };
-  }
-
-  /**
-   * Esegue una chiamata `/discover` traducendo i filtri UI nei parametri TMDB.
-   * @template T
-   * @param {Record<string, any>|undefined} params
-   * @param {(queryParams: Record<string, any>) => Promise<Record<string, any>>} discoverCall
-   * @param {function(new:T, Object)} ModelClass
-   */
-  async _discoverMedia(params, discoverCall, ModelClass) {
-    const {
-      page = 1,
-      sortBy = 'popularity.desc',
-      genreId = undefined,
-      watchProviderId = undefined,
-      keywords = undefined,
-      language = undefined
-    } = params || {};
-
-    const data = await discoverCall({
-      page,
-      sort_by: sortBy,
-      with_genres: genreId,
-      with_watch_providers: watchProviderId,
-      watch_region: watchProviderId ? 'IT' : undefined,
-      with_keywords: keywords,
-      language
-    });
-
-    return this._mapPaginatedResults(data, (item) => new ModelClass(item));
   }
 
   /**
@@ -92,6 +61,7 @@ export class BaseBackend {
     const categoryConfig = categoryConfigMap[categoryKey] || {};
     const today = new Date().toISOString().slice(0, 10);
 
+    // Interroga `/discover` limitando ai titoli gia' usciti (<= oggi) e applicando eventuale filtro genere/parametri extra.
     const data = await discoverCall({
       page,
       sort_by: sortBy,
@@ -126,6 +96,7 @@ export class BaseBackend {
     const data = await trendingCall(timeWindow, { page, language });
     let items = data.results || [];
 
+    // Esclude i titoli non ancora usciti se richiesto dallo slider hero.
     if (onlyReleased) {
       const today = new Date().toISOString().slice(0, 10);
       items = items.filter((item) => {
@@ -142,69 +113,7 @@ export class BaseBackend {
   }
 
   /**
-   * Risolve l'ID della persona piu' pertinente (preferendo una corrispondenza esatta sul nome).
-   * @param {string} [query='']
-   * @param {string} [language]
-   * @returns {Promise<number|undefined>}
-   */
-  async _resolvePersonId(query = '', language = undefined) {
-    if (!query) return undefined;
-    const data = await this.apiService.searchPeople({ query, page: 1, language });
-    const people = data.results || [];
-    const targetName = query.toLowerCase();
-    const match = people.find((item) => item.name?.toLowerCase() === targetName) || people[0];
-    return match?.id;
-  }
-
-  /**
-   * Cerca i crediti di un attore o regista, deduplica per ID, ordina per popolarita' e pagina.
-   * @param {'movie'|'tv'} mediaType
-   * @param {import('../utils/media/search.js').MediaSearchParams} params
-   */
-  async _searchPersonCredits(mediaType, { searchBy, query, personId = undefined, page = 1, language = undefined }) {
-    const resolvedPersonId = personId ?? (await this._resolvePersonId(query, language));
-    if (!resolvedPersonId) {
-      return emptySearchPage(page);
-    }
-
-    const credits = await this.apiService.getPersonMediaCredits(resolvedPersonId, mediaType, { language });
-    const rawItems = searchBy === 'actor'
-      ? (credits.cast || [])
-      : (credits.crew || []).filter((item) => item.job === 'Director');
-
-    const uniqueById = new Map();
-    for (const item of rawItems) {
-      if (item.id === null || item.id === undefined) continue;
-
-      const numericId = Number(item.id);
-      if (uniqueById.has(numericId)) continue;
-
-      const candidateTitle = item.title || item.name || Object.values(item.titles || {})[0] || '';
-      const excluded = isExcludedMedia({
-        ...item,
-        genreIds: item.genreIds || item.genre_ids,
-        title: candidateTitle
-      });
-      if (!excluded) {
-        uniqueById.set(numericId, item);
-      }
-    }
-
-    const sortedResults = Array.from(uniqueById.values()).sort(
-      (a, b) => (b.popularity || 0) - (a.popularity || 0)
-    );
-    const start = (page - 1) * PAGE_SIZE;
-
-    return {
-      page,
-      total_results: sortedResults.length,
-      total_pages: Math.ceil(sortedResults.length / PAGE_SIZE),
-      results: sortedResults.slice(start, start + PAGE_SIZE)
-    };
-  }
-
-  /**
-   * Ricerca remota condivisa tra MovieBackend e SeriesBackend (titolo, genere, attore o regista).
+   * Ricerca remota condivisa tra MovieBackend e SeriesBackend (titolo o genere).
    * @template T
    * @param {'movie'|'tv'} mediaType
    * @param {import('../utils/media/search.js').MediaSearchParams} params
@@ -220,7 +129,8 @@ export class BaseBackend {
       data = mediaType === 'movie'
         ? await this.apiService.searchMovie({ query, page, language })
         : await this.apiService.searchTv({ query, page, language });
-    } else if (searchBy === 'genre') {
+    } else {
+      // Se manca `genreId`, risolve il nome genere localizzato interrogando il registro generi TMDB.
       let genreId = search.genreId;
       if (!genreId) {
         const genresData = await this.apiService.getGenres(mediaType, { language });
@@ -231,11 +141,9 @@ export class BaseBackend {
       data = mediaType === 'movie'
         ? await this.apiService.searchMoviesByGenre({ genreId, page, language })
         : await this.apiService.searchSeriesByGenre({ genreId, page, language });
-    } else {
-      data = await this._searchPersonCredits(mediaType, search);
     }
 
-    // Il primo filtro scarta i contenuti video/ruoli presenti solo sul payload grezzo;
+    // Il primo filtro scarta i contenuti video/esclusi presenti sul payload grezzo;
     // il secondo verifica anche i titoli risolti sul modello di dominio.
     const results = (data.results || [])
       .filter((item) => !isExcludedMedia(item))
@@ -246,4 +154,4 @@ export class BaseBackend {
   }
 }
 
-export default BaseBackend;
+export default MediaCatalogBackend;

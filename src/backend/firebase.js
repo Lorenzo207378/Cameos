@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAuth } from 'firebase/auth';
 import { getFirestore, initializeFirestore } from 'firebase/firestore';
-import { getAuthStrategy } from './auth/authStrategyRegistry.js';
+import { getAuthStrategy } from './auth/authStrategies.js';
 
 const firebaseConfig = {
   apiKey: import.meta.env?.VITE_FIREBASE_API_KEY,
@@ -13,7 +13,7 @@ const firebaseConfig = {
   measurementId: import.meta.env?.VITE_FIREBASE_MEASUREMENT_ID
 };
 
-// 1. Inizializza Firebase App e risolvi la strategia di piattaforma (generic / ios / android)
+// 1. Inizializza Firebase App e risolvi la strategia di piattaforma (ios / web)
 const app = firebaseConfig.apiKey ? initializeApp(firebaseConfig) : null;
 const authStrategy = getAuthStrategy();
 

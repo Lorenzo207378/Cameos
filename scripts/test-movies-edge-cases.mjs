@@ -5,7 +5,8 @@ import { BaseRepository } from '../src/repository/BaseRepository.js';
 import { MediaCatalogRepository } from '../src/repository/MediaCatalogRepository.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { BaseViewModel } from '../src/viewmodel/BaseViewModel.js';
-import { MediaCatalogViewModel } from '../src/viewmodel/MediaCatalogViewModel.js';
+import { MediaCatalogViewModel, isValidNumericParam } from '../src/viewmodel/MediaCatalogViewModel.js';
+import { useProfileLoader } from '../src/viewmodel/index.js';
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
 import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
 import { Movie } from '../src/models/Movie.js';
@@ -16,8 +17,10 @@ import { getMovieCarouselSections } from '../src/utils/media/mediaCategoryPresen
 test('MOVIE_CATEGORY_CONFIG fetch order matches getMovieCarouselSections visual order and supports slice input', () => {
   const t = (key) => key;
   const slice = {
-    upcomingMovies: [new Movie({ id: 1, title: 'Upcoming' })],
-    categoryMovies: { animation: [new Movie({ id: 2, title: 'Anim' })] }
+    categoryMovies: {
+      upcoming: [new Movie({ id: 1, title: 'Upcoming' })],
+      animation: [new Movie({ id: 2, title: 'Anim' })]
+    }
   };
   const sectionsFromSlice = getMovieCarouselSections(slice, t);
   assert.deepEqual(
@@ -28,10 +31,6 @@ test('MOVIE_CATEGORY_CONFIG fetch order matches getMovieCarouselSections visual 
   assert.equal(sectionsFromSlice[0].items.length, 1);
   assert.equal(sectionsFromSlice[1].items.length, 1);
   assert.deepEqual(sectionsFromSlice[2].items, []);
-
-  // Legacy full ViewModel shape remains compatible
-  const legacySections = getMovieCarouselSections({ upcomingMovies: [], animationMovies: [new Movie({ id: 3, title: 'Legacy' })] }, t);
-  assert.equal(legacySections[1].items[0].id, 3);
 });
 
 test('BaseViewModel.loadPagination: revisit with retainPages never flashes loading:true and preserves items on revalidation failure', async () => {
@@ -54,7 +53,7 @@ test('BaseViewModel.loadPagination: revisit with retainPages never flashes loadi
   unsubCold();
   assert.ok(coldStates.includes(true), 'Initial empty load must set loading:true');
   assert.equal(vm.state.categoryPagination.action.loading, false);
-  assert.equal(vm.state.actionMovies.length, 2);
+  assert.equal(vm.state.categoryMovies.action.length, 2);
 
   // Revisit in same language with existing items MUST NOT flash loading:true
   const revisitLoadingStates = [];
@@ -65,7 +64,7 @@ test('BaseViewModel.loadPagination: revisit with retainPages never flashes loadi
   await vm.loadMoviesFromCategory('action', { initialPages: 2, language: 'it-IT', retainPages: true });
   unsubRevisit();
   assert.ok(revisitLoadingStates.every((flag) => flag === false), 'Revisit with retained items must never flash loading:true');
-  assert.equal(vm.state.actionMovies[0].title, 'Film v2');
+  assert.equal(vm.state.categoryMovies.action[0].title, 'Film v2');
 
   // Revisit with stale append error clears error without flashing loading:true
   vm.setState({
@@ -86,7 +85,7 @@ test('BaseViewModel.loadPagination: revisit with retainPages never flashes loadi
   // Failed background revalidation keeps existing items visible and records the error without hanging in loading
   shouldFail = true;
   await vm.loadMoviesFromCategory('action', { initialPages: 2, language: 'it-IT', retainPages: true });
-  assert.equal(vm.state.actionMovies.length, 2, 'Displayed items must survive a failed background revalidation');
+  assert.equal(vm.state.categoryMovies.action.length, 2, 'Displayed items must survive a failed background revalidation');
   assert.equal(vm.state.categoryPagination.action.loading, false);
   assert.equal(vm.state.categoryPagination.action.error, 'Revalidation offline');
 
@@ -111,12 +110,11 @@ test('BaseViewModel.loadPagination: revisit with retainPages never flashes loadi
   assert.ok(forceStates.includes(true), 'Forced refresh must set loading:true');
 });
 
-test('CameoViewModel: uniform constructor pagination defaults and Cameo.getMediaTitle fallbacks', () => {
+test('CameoViewModel: minimal BaseViewModel state and Cameo.getMediaTitle fallbacks', () => {
   const vm = new CameoViewModel(/** @type {any} */ ({}), { language: 'it-IT' });
-  for (const key of ['actorMovieCameosPagination', 'actorTVCameosPagination', 'actorCameosPagination']) {
-    assert.equal(vm.state[key].loading, false);
-    assert.equal(vm.state[key].error, null);
-  }
+  assert.ok(vm instanceof BaseViewModel);
+  assert.equal(vm instanceof MediaCatalogViewModel, false);
+  assert.deepEqual(vm.state.actorCameos, []);
 
   // Bilingual, legacy scalar and empty Cameo title fallbacks
   const bilingualCameo = new Cameo({
@@ -141,6 +139,15 @@ test('Architecture SRP: MediaCatalog hierarchy, non-overwriting list cache and u
   // Base classes stay focused and do not expose media-catalog methods
   assert.equal('loadPagination' in BaseViewModel.prototype, false);
   assert.equal('runSearch' in BaseViewModel.prototype, false);
+  assert.equal('mapPaginatedResult' in BaseViewModel.prototype, false);
+  assert.equal('_isRouteEntityLoading' in BaseViewModel.prototype, false);
+  assert.equal('checkOnlineStatus' in BaseViewModel.prototype, false);
+  assert.equal('mapPaginatedResult' in MediaCatalogViewModel.prototype, true);
+  assert.equal('_isRouteEntityLoading' in MediaCatalogViewModel.prototype, true);
+  assert.equal(isValidNumericParam('42'), true);
+  assert.equal(isValidNumericParam('0', { allowZero: true }), true);
+  assert.equal(isValidNumericParam('0'), false);
+  assert.equal(typeof useProfileLoader, 'function');
   assert.equal('_executeMediaCatalogPage' in BaseRepository.prototype, false);
   assert.equal('_executeMediaSearch' in BaseRepository.prototype, false);
   assert.ok(new MovieViewModel() instanceof MediaCatalogViewModel);
@@ -150,25 +157,27 @@ test('Architecture SRP: MediaCatalog hierarchy, non-overwriting list cache and u
   const storage = new IndexedDBService();
   let callCount = 0;
   const movieRepo = new MovieRepository(/** @type {any} */ ({
-    async discoverMovies() {
+    async getTrendingMovies() {
       callCount += 1;
       return { page: 1, total_pages: 1, results: [new Movie({ id: 42, title: callCount === 1 ? 'First List' : 'Second List' })] };
     }
   }), storage);
   movieRepo.setOnlineOverride(true);
-  await movieRepo.discoverMovies({ page: 1, language: 'it-IT', force: true });
+  await movieRepo.getTrendingMovies({ page: 1, language: 'it-IT', force: true });
   assert.equal((await storage.get(STORES.MOVIES, 'movie:42:it-IT')).isComplete, false);
   assert.equal((await storage.get(STORES.MOVIES, 'movie:42:it-IT')).data.title, 'First List');
-  await movieRepo.discoverMovies({ page: 1, language: 'it-IT', force: true });
+  await movieRepo.getTrendingMovies({ page: 1, language: 'it-IT', force: true });
   assert.equal((await storage.get(STORES.MOVIES, 'movie:42:it-IT')).data.title, 'First List', 'List writes must not overwrite existing store entries');
 
-  // loadUpcomingMovies populates both upcomingMovies and categoryMovies.upcoming uniformly
+  // loadUpcomingMovies stores upcoming strictly in categoryMovies.upcoming without flat duplicates
   const vm = new MovieViewModel(/** @type {any} */ ({
     async getUpcomingMovies({ page }) {
       return { page, total_pages: 1, results: [new Movie({ id: 700, title: 'Upcoming Film', release_date: '2099-01-01' })] };
     }
   }));
-  await vm.loadUpcomingMovies({ language: 'it-IT' });
-  assert.equal(vm.state.upcomingMovies.length, 1);
-  assert.deepEqual(vm.state.categoryMovies.upcoming, vm.state.upcomingMovies);
+  const upcoming = await vm.loadUpcomingMovies({ language: 'it-IT' });
+  assert.equal(vm.state.categoryMovies.upcoming.length, 1);
+  assert.deepEqual(upcoming, vm.state.categoryMovies.upcoming);
+  assert.equal('upcomingMovies' in vm.state, false);
+  assert.equal('actionMovies' in vm.state, false);
 });

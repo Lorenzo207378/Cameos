@@ -14,27 +14,25 @@ function deferred() {
 }
 
 test('movie loading distinguishes an unrequested route from a failed request and unrelated operations', async () => {
-  const discovery = deferred();
+  const trending = deferred();
   const vm = new MovieViewModel({
     getMovieDetails: async ({movieId}) => {
       if (movieId === 2) throw new Error('Unavailable');
       return new Movie({id: movieId});
     },
-    discoverMovies: () => discovery.promise
+    getTrendingMovies: () => trending.promise
   });
   assert.equal(vm.isMovieLoading(1), true);
   await vm.loadMovieDetails(1);
   assert.equal(vm.isMovieLoading('1'), false);
   assert.equal(vm.isMovieLoading(2), true);
-  const pending = vm.discoverMovies();
+  const pending = vm.loadTrendingMovies();
   assert.equal(vm.state.loading, true);
   assert.equal(vm.isMovieLoading(1), false);
   await vm.loadMovieDetails(2);
   assert.equal(vm.isMovieLoading(2), false, 'Failed details must leave loading even while another request remains pending');
-  discovery.resolve({results: []});
+  trending.resolve({results: []});
   await pending;
-  vm.clearSelection();
-  assert.equal(vm.isMovieLoading(2), true);
 });
 
 test('episode loading never changes the completed series and season loading states', async () => {
@@ -58,9 +56,6 @@ test('episode loading never changes the completed series and season loading stat
   await pending;
   assert.equal(vm.isEpisodeLoading('1', '0', '1'), false);
   assert.equal(vm.isEpisodeLoading(1, 0, 2), true);
-  vm.clearSelection();
-  assert.equal(vm.isSeriesLoading(1), true);
-  assert.equal(vm.isSeasonLoading(1, 0), true);
 });
 
 test('season errors belong to their request and retry clears them', async () => {

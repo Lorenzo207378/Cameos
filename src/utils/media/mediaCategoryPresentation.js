@@ -5,7 +5,7 @@ const EMPTY_ITEMS = [];
 
 /** Builds movie carousel sections from the current ViewModel data and translations. */
 export function getMovieCarouselSections(movieVM, t) {
-  const getCategoryItems = (key) => movieVM?.categoryMovies?.[key] ?? movieVM?.[`${key}Movies`] ?? EMPTY_ITEMS;
+  const getCategoryItems = (key) => movieVM?.categoryMovies?.[key] ?? EMPTY_ITEMS;
   return [
     {
       key: 'upcoming',
@@ -96,7 +96,7 @@ export function getMovieCarouselSections(movieVM, t) {
 
 /** Builds series carousel sections from the current ViewModel data and translations. */
 export function getSeriesCarouselSections(seriesVM, t) {
-  const getCategoryItems = (key) => seriesVM?.categorySeries?.[key] ?? seriesVM?.[`${key}Series`] ?? EMPTY_ITEMS;
+  const getCategoryItems = (key) => seriesVM?.categorySeries?.[key] ?? EMPTY_ITEMS;
   return [
     {
       key: 'upcoming',

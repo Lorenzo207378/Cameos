@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   browserLocalPersistence,
@@ -12,13 +11,11 @@ import { createAuthOutcome } from '../src/backend/auth/authShared.js';
 import {
   AUTH_STRATEGIES,
   getAuthStrategy,
-  getPlatformAuthModule
-} from '../src/backend/auth/authStrategyRegistry.js';
-import { genericAuthStrategy } from '../src/backend/auth/genericAuthStrategy.js';
-import { iosAuthStrategy } from '../src/backend/auth/iosAuthStrategy.js';
-import { androidAuthStrategy } from '../src/backend/auth/androidAuthStrategy.js';
+  getPlatformAuthModule,
+  iosAuthStrategy,
+  webAuthStrategy
+} from '../src/backend/auth/authStrategies.js';
 import * as authIndex from '../src/backend/auth/index.js';
-import * as legacyAuthBarrel from '../src/backend/user/authentication.js';
 import { AuthRepository } from '../src/repository/auth/AuthRepository.js';
 
 function makeWindow(standalone = false) {
@@ -84,14 +81,15 @@ test('detectAuthPlatform classifies generic, iOS (including iPadOS), Android, an
   );
 });
 
-test('auth strategy registry resolves generic, iOS, Android, and safe fallback with distinct capabilities', () => {
+test('auth strategy resolution maps iOS WebKit vs Desktop/Android Web with platform-specific metadata', () => {
   assert.ok(Object.isFrozen(AUTH_STRATEGIES));
-  assert.equal(getAuthStrategy({ os: 'generic', standalone: false }), genericAuthStrategy);
+  assert.deepEqual(Object.keys(AUTH_STRATEGIES), ['ios', 'web']);
   assert.equal(getAuthStrategy({ os: 'ios', standalone: false }), iosAuthStrategy);
-  assert.equal(getAuthStrategy({ os: 'android', standalone: true }), androidAuthStrategy);
+  assert.equal(getAuthStrategy({ os: 'generic', standalone: false }), webAuthStrategy);
+  assert.equal(getAuthStrategy({ os: 'android', standalone: true }), webAuthStrategy);
   assert.equal(
     getAuthStrategy(/** @type {any} */ ({ os: 'unknown', standalone: false })),
-    genericAuthStrategy
+    webAuthStrategy
   );
 
   assert.deepEqual(getPlatformAuthModule({ os: 'ios', standalone: true }), {
@@ -119,7 +117,7 @@ test('auth strategy registry resolves generic, iOS, Android, and safe fallback w
   });
 });
 
-test('Firebase Auth and Firestore init options differ safely between iOS WebKit and Generic/Android', async () => {
+test('Firebase Auth and Firestore init options differ safely between iOS WebKit and Desktop/Android Web', () => {
   const iosAuthOpts = iosAuthStrategy.getAuthInitOptions();
   const iosPersistence = Array.isArray(iosAuthOpts.persistence)
     ? iosAuthOpts.persistence
@@ -129,27 +127,24 @@ test('Firebase Auth and Firestore init options differ safely between iOS WebKit 
   assert.equal('popupRedirectResolver' in iosAuthOpts, false);
 
   // Firebase's Node build aliases all browser persistence exports to InMemoryPersistence,
-  // so verify the iOS strategy source explicitly omits IndexedDB persistence and redirect iframe resolver.
-  const iosSource = await readFile(new URL('../src/backend/auth/iosAuthStrategy.js', import.meta.url), 'utf8');
-  const iosCode = iosSource.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-  assert.equal(iosCode.includes('indexedDBLocalPersistence'), false);
-  assert.equal(iosCode.includes('browserPopupRedirectResolver'), false);
+  // so verify iosAuthStrategy.getAuthInitOptions explicitly omits IndexedDB persistence and redirect iframe resolver.
+  const iosInitSource = iosAuthStrategy.getAuthInitOptions.toString();
+  assert.equal(iosInitSource.includes('indexedDBLocalPersistence'), false);
+  assert.equal(iosInitSource.includes('browserPopupRedirectResolver'), false);
 
   const iosFirestoreOpts = iosAuthStrategy.getFirestoreInitOptions();
   assert.ok(iosFirestoreOpts);
   assert.equal(iosFirestoreOpts.experimentalForceLongPolling, true);
   assert.ok(iosFirestoreOpts.localCache);
 
-  for (const strategy of [genericAuthStrategy, androidAuthStrategy]) {
-    const authOpts = strategy.getAuthInitOptions();
-    assert.deepEqual(authOpts.persistence, [
-      browserLocalPersistence,
-      indexedDBLocalPersistence,
-      browserSessionPersistence
-    ]);
-    assert.equal(authOpts.popupRedirectResolver, browserPopupRedirectResolver);
-    assert.equal(strategy.getFirestoreInitOptions(), null);
-  }
+  const webAuthOpts = webAuthStrategy.getAuthInitOptions();
+  assert.deepEqual(webAuthOpts.persistence, [
+    browserLocalPersistence,
+    indexedDBLocalPersistence,
+    browserSessionPersistence
+  ]);
+  assert.equal(webAuthOpts.popupRedirectResolver, browserPopupRedirectResolver);
+  assert.equal(webAuthStrategy.getFirestoreInitOptions(), null);
 });
 
 test('iosAuthStrategy.resolveRedirect skips Firebase redirect iframe when no direct OAuth hash is present', async () => {
@@ -165,7 +160,7 @@ test('iosAuthStrategy.resolveRedirect skips Firebase redirect iframe when no dir
   assert.deepEqual(outcome, createAuthOutcome('none'));
 });
 
-test('createAuthOutcome normalizes every status and legacy authentication.js barrel preserves full facade parity', () => {
+test('createAuthOutcome normalizes every status and auth/index.js exposes the complete public facade', () => {
   const needsUsername = createAuthOutcome('needs_username', {
     user: /** @type {any} */ ({ uid: 'u1' }),
     messageKey: 'auth.googleUsernameNeeded'
@@ -201,7 +196,66 @@ test('createAuthOutcome normalizes every status and legacy authentication.js bar
   ];
 
   for (const key of expectedExports) {
-    assert.equal(legacyAuthBarrel[key], authIndex[key], `Barrel mismatch for export "${key}"`);
+    assert.ok(key in authIndex && authIndex[key] !== undefined, `Missing auth facade export "${key}"`);
+  }
+});
+
+test('iosAuthStrategy and webAuthStrategy handle OAuth callback routing, direct errors and signIn guards cross-platform', async () => {
+  const originalWindow = globalThis.window;
+  const storage = new Map();
+  let replacedUrl = null;
+
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      location: {
+        origin: 'https://cameos.app',
+        pathname: '/Cameos/',
+        search: '',
+        hash: '#error=access_denied'
+      },
+      history: {
+        replaceState(_state, _title, url) {
+          replacedUrl = url;
+        }
+      },
+      sessionStorage: {
+        getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+        setItem: (key, value) => storage.set(key, String(value)),
+        removeItem: (key) => storage.delete(key)
+      }
+    }
+  });
+
+  try {
+    // 1. Callback route rewrite works identically on iOS and Web (Android/Desktop) when OAuth state is pending
+    storage.set('cameos_google_oauth_state', JSON.stringify({ state: 's1', nonce: 'n1', rememberMe: true, createdAt: Date.now() }));
+    iosAuthStrategy.prepareCallbackRoute();
+    assert.equal(replacedUrl, '/Cameos/login#error=access_denied');
+
+    replacedUrl = null;
+    webAuthStrategy.prepareCallbackRoute();
+    assert.equal(replacedUrl, '/Cameos/login#error=access_denied');
+
+    // 2. Direct OAuth error hash is consumed cleanly on Web (Android/Desktop) without touching Firebase authClient
+    const throwingAuthClient = /** @type {any} */ (new Proxy({}, {
+      get() { throw new Error('Should consume direct OAuth hash before Firebase getRedirectResult'); }
+    }));
+    const webOutcome = await webAuthStrategy.resolveRedirect(throwingAuthClient);
+    assert.equal(webOutcome.status, 'error');
+    assert.equal(webOutcome.messageKey, 'auth.popupNotCompleted');
+    assert.equal(storage.has('cameos_google_oauth_state'), false);
+
+    // 3. iOS direct OAuth fails cleanly when VITE_GOOGLE_CLIENT_ID is missing
+    const iosSignInOutcome = await iosAuthStrategy.signIn(throwingAuthClient, { rememberMe: true });
+    assert.equal(iosSignInOutcome.status, 'error');
+    assert.equal(iosSignInOutcome.messageKey, 'auth.googleClientNotConfigured');
+  } finally {
+    if (originalWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow });
+    }
   }
 });
 

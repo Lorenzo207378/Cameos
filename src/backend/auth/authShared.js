@@ -48,7 +48,7 @@ import {
 
 /**
  * @typedef {Object} AuthPlatformStrategy
- * @property {import('./authPlatform.js').AuthPlatformOS} os
+ * @property {'ios'|'web'} id
  * @property {boolean} preferDirectOAuth
  * @property {boolean} fallbackToRedirect
  * @property {boolean} recoverStalledPopup
@@ -73,7 +73,7 @@ const POPUP_FALLBACK_ERROR_CODES = new Set([
  * @param {*} error
  * @returns {string|null}
  */
-export function getAuthErrorCode(error) {
+function getAuthErrorCode(error) {
   return error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
     ? error.code
     : null;
@@ -92,14 +92,14 @@ export function getAuthErrorMessage(error) {
 /**
  * @returns {string}
  */
-export function getGoogleClientId() {
+function getGoogleClientId() {
   return (import.meta.env?.VITE_GOOGLE_CLIENT_ID || '').trim();
 }
 
 /**
  * @returns {string}
  */
-export function getAppBasePath() {
+function getAppBasePath() {
   const raw = import.meta.env?.BASE_URL || '/Cameos/';
   return raw.endsWith('/') ? raw : `${raw}/`;
 }
@@ -108,7 +108,7 @@ export function getAppBasePath() {
  * @param {boolean} rememberMe
  * @returns {import('firebase/auth').Persistence}
  */
-export function resolveAuthPersistence(rememberMe) {
+function resolveAuthPersistence(rememberMe) {
   return rememberMe ? browserLocalPersistence : browserSessionPersistence;
 }
 
@@ -144,7 +144,7 @@ function decodeJwtPayload(token) {
  * @param {string} key
  * @returns {string|null}
  */
-export function readSessionItem(key) {
+function readSessionItem(key) {
   try {
     return window.sessionStorage.getItem(key);
   } catch {
@@ -157,7 +157,7 @@ export function readSessionItem(key) {
  * @param {string|null} value
  * @returns {boolean}
  */
-export function writeSessionItem(key, value) {
+function writeSessionItem(key, value) {
   try {
     if (value === null) {
       window.sessionStorage.removeItem(key);
@@ -332,7 +332,7 @@ export async function consumeDirectOAuthCallback(authClient) {
  * @param {boolean} rememberMe
  * @returns {Promise<AuthOutcome>}
  */
-export async function startFirebaseRedirectAuth(authClient, rememberMe) {
+async function startFirebaseRedirectAuth(authClient, rememberMe) {
   writeSessionItem(PENDING_REDIRECT_FLAG, '1');
   try {
     await setPersistence(authClient, resolveAuthPersistence(rememberMe));

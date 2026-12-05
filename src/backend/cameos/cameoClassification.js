@@ -10,7 +10,7 @@ export const DEFAULT_CAMEO_MIN_POPULARITY = 2;
 /**
  * Regular expressions for detecting cameo conventions in character names.
  */
-export const CAMEO_ROLE_REGEX = Object.freeze({
+const CAMEO_ROLE_REGEX = Object.freeze({
   cameo: /\b(self|himself|herself|se stesso|se stessa|cameo|uncredited|non accreditato)\b/i,
   self: /\b(self|himself|herself|se stesso|se stessa)\b/i,
   voice: /\b(voice|voce)\b/i
@@ -22,7 +22,7 @@ export const CAMEO_ROLE_REGEX = Object.freeze({
  * @param {string} [characterName='']
  * @returns {{ charName: string, isExplicitCameo: boolean, isSelf: boolean, isVoice: boolean }}
  */
-export function analyzeCameoRole(actorName = '', characterName = '') {
+function analyzeCameoRole(actorName = '', characterName = '') {
   const charName = characterName || '';
   const charLower = charName.trim().toLowerCase();
   const actorLower = (actorName || '').trim().toLowerCase();
@@ -40,7 +40,7 @@ export function analyzeCameoRole(actorName = '', characterName = '') {
  * @param {Array<Cameo>} list
  * @returns {Array<Cameo>}
  */
-export function sortCameosByPopularity(list) {
+function sortCameosByPopularity(list) {
   return list.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
 }
 
@@ -52,7 +52,7 @@ export function sortCameosByPopularity(list) {
  * @param {string|null} [defaultFamousBadge='Special Guest Star']
  * @returns {string|null}
  */
-export function resolveCameoBadge(isSelf, isExplicitCameo, isFamousGuest, defaultFamousBadge = 'Special Guest Star') {
+function resolveCameoBadge(isSelf, isExplicitCameo, isFamousGuest, defaultFamousBadge = 'Special Guest Star') {
   if (isSelf) return 'Cameo (Se stesso)';
   if (isExplicitCameo) return 'Cameo';
   if (isFamousGuest) return defaultFamousBadge;
@@ -65,7 +65,7 @@ export function resolveCameoBadge(isSelf, isExplicitCameo, isFamousGuest, defaul
  * @param {Array<Object>} [cast=[]]
  * @returns {Array<Cameo>}
  */
-export function excludeMainCastCameos(cameos, cast = []) {
+function excludeMainCastCameos(cameos, cast = []) {
   return /** @type {Array<Cameo>} */ (
     excludeCameosFromCast(cameos, (Array.isArray(cast) ? cast : []).slice(0, MAIN_CAST_CUTOFF))
   );

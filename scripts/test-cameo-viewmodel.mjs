@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { BaseViewModel } from '../src/viewmodel/BaseViewModel.js';
+import { MediaCatalogViewModel } from '../src/viewmodel/MediaCatalogViewModel.js';
 import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
 
 function fixture() {
@@ -10,71 +12,47 @@ function fixture() {
     ];
     const tv = [{ id: 3, mediaId: 30, mediaType: 'tv', popularity: 9 }];
     const vm = new CameoViewModel({
-        async getActorMovieCameos(params) { calls.push(params); return movies; },
-        async getActorTVCameos(params) { calls.push(params); return tv; }
+        async getActorMovieCameos(params) { calls.push({ type: 'movie', ...params }); return movies; },
+        async getActorCareerCameos(params) { calls.push({ type: 'tv', ...params }); return tv; }
     });
     return { vm, calls, movies, tv };
 }
 
-test('actor loaders accept numeric IDs, string IDs and explicit language options', async () => {
-    const { vm, calls, movies, tv } = fixture();
-    assert.deepEqual(await vm.loadActorMovieCameos(42, 'en-US'), movies);
-    assert.deepEqual(await vm.loadActorTVCameos('42', 'en-US'), tv);
-    assert.deepEqual(await vm.loadActorCameos({ personId: 42, language: 'en-US' }), [tv[0], ...movies]);
-    assert.ok(calls.every(call => String(call.personId) === '42' && call.language === 'en-US'));
-    assert.deepEqual(vm.state.actorCareerCameos, tv);
-});
-
-test('actor pagination preserves first page, append and completion state', async () => {
-    for (const [method, state] of [
-        ['loadActorMovieCameos', 'actorMovieCameos'],
-        ['loadActorTVCameos', 'actorTVCameos'],
-        ['loadActorCameos', 'actorCameos']
-    ]) {
-        const { vm } = fixture();
-        const all = await vm[method](42);
-        assert.equal((await vm[method]({ personId: 42, page: 1, limit: 1 })).length, 1);
-        for (let page = 2; page <= all.length; page++) {
-            assert.equal((await vm[method]({ personId: 42, append: true, limit: 1 })).length, page);
-        }
-        assert.deepEqual(vm.state[state], all);
-        assert.equal(vm.state[`${state}Pagination`].hasMore, false);
-        assert.equal(vm.state[`${state}Pagination`].loadingMore, false);
-    }
-});
-
-test('getCameosForMedia supports all cached ID formats', () => {
+test('CameoViewModel extends BaseViewModel directly without catalog pagination bloat', () => {
     const { vm } = fixture();
-    for (const entry of [{ movie: { id: 42 } }, { movieId: 42 }, { id: 42 }]) {
-        vm.setState({ moviesCameos: [{ ...entry, cameos: [{ id: 7 }] }] });
-        assert.deepEqual(vm.getCameosForMedia('42'), [{ id: 7 }]);
-    }
+    assert.ok(vm instanceof BaseViewModel);
+    assert.equal(vm instanceof MediaCatalogViewModel, false);
+    assert.deepEqual(vm.state.actorCameos, []);
 });
 
-test('loadMoviesCameos delegates each movie fetch to loadMovieCameos without direct repository access', async () => {
-    let repoCalls = 0;
-    let singleMovieCalls = 0;
-    const fakeRepo = {
-        async getMovieCameos(params) {
-            repoCalls++;
-            return {
-                movie: { id: params.movieId, title: `Movie ${params.movieId}` },
-                cameos: [{ id: 100 + Number(params.movieId), name: 'Cameo' }]
-            };
-        }
-    };
+test('loadActorCameos accepts positional IDs, object options and sorts combined movie/TV cameos by popularity', async () => {
+    const { vm, calls, movies, tv } = fixture();
+    assert.deepEqual(await vm.loadActorCameos(42, 'en-US'), [tv[0], ...movies]);
+    assert.deepEqual(await vm.loadActorCameos({ personId: '42', language: 'en-US', force: true }), [tv[0], ...movies]);
+    assert.equal(calls.length, 4);
+    assert.ok(calls.every((call) => String(call.personId) === '42' && call.language === 'en-US'));
+    assert.equal(calls[2].force, true);
+    assert.equal(calls[3].force, true);
+    assert.deepEqual(vm.state.actorCameos, [tv[0], ...movies]);
+});
 
-    const vm = new CameoViewModel(fakeRepo, { language: 'it-IT' });
-    const originalLoadMovieCameos = vm.loadMovieCameos;
-    vm.loadMovieCameos = async (movieId, minPopularity, language) => {
-        singleMovieCalls++;
-        return originalLoadMovieCameos(movieId, minPopularity, language);
-    };
+test('loadActorCameos ignores falsy personId and remains resilient to partial movie/TV failures', async () => {
+    const { vm, calls } = fixture();
+    assert.deepEqual(await vm.loadActorCameos(''), []);
+    assert.equal(calls.length, 0);
 
-    const result = await vm.loadMoviesCameos([{ id: 10 }, { id: 20 }], 8, 'it-IT');
-    assert.equal(singleMovieCalls, 2, 'Must invoke loadMovieCameos for each movie in list');
-    assert.equal(repoCalls, 2, 'Repository calls occur only via loadMovieCameos');
-    assert.equal(result.length, 2);
-    assert.equal(result[0].cameos.length, 1);
-    assert.deepEqual(vm.state.moviesCameos, result);
+    const partialVm = new CameoViewModel({
+        async getActorMovieCameos() { throw new Error('movie endpoint down'); },
+        async getActorCareerCameos() { return [{ id: 3, mediaId: 30, mediaType: 'tv', popularity: 9 }]; }
+    });
+    const partial = await partialVm.loadActorCameos(42);
+    assert.equal(partial.length, 1);
+    assert.equal(partialVm.state.error, null);
+
+    const failingVm = new CameoViewModel({
+        async getActorMovieCameos() { throw new Error('offline'); },
+        async getActorCareerCameos() { throw new Error('offline'); }
+    });
+    assert.equal(await failingVm.loadActorCameos(42), null);
+    assert.equal(failingVm.state.error, 'offline');
 });

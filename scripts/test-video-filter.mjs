@@ -34,8 +34,7 @@ test('all movie search criteria exclude video records before model construction 
   const page = (params) => ({ page: params.page, total_pages: 8, total_results: 151, results: records });
   const api = {
     searchMovie: async (params) => page(params),
-    searchMoviesByGenre: async (params) => page(params),
-    getPersonMediaCredits: async () => ({ cast: records, crew: records.map((item) => ({ ...item, job: 'Director' })) })
+    searchMoviesByGenre: async (params) => page(params)
   };
   const backend = new MovieBackend(api);
   for (const query of ['Any partial name', 'Workout', 'Completely different title']) {
@@ -45,12 +44,7 @@ test('all movie search criteria exclude video records before model construction 
     assert.equal(result.total_pages, 8);
     assert.equal(result.total_results, 151);
   }
-  assert.deepEqual((await backend.searchMoviesByGenre({ genreId: 28, page: 2 })).results.map((item) => item.id), [2, 3]);
-  for (const searchBy of ['actor', 'director']) {
-    const result = await backend.searchMovies({ searchBy, personId: 42 });
-    assert.deepEqual(result.results.map((item) => item.id), [2, 3]);
-    assert.equal(result.total_results, 2);
-  }
+  assert.deepEqual((await backend.searchMovies({ searchBy: 'genre', genreId: 28, page: 2 })).results.map((item) => item.id), [2, 3]);
 });
 
 test('query cache rehydration and local title fallback exclude known videos while retaining unknown legacy records', async () => {

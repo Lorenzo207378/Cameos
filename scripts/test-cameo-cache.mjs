@@ -1,77 +1,42 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CameoRepository } from '../src/repository/cameos/CameoRepository.js';
-import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
+import { IndexedDBService } from '../src/storage/IndexedDBService.js';
 import { Cameo } from '../src/models/Cameo.js';
 import { Movie } from '../src/models/Movie.js';
-import { Season } from '../src/models/Season.js';
-import { Episode } from '../src/models/Episode.js';
+import { Series } from '../src/models/Series.js';
 
-const params = {movieId:7,seriesId:7,seasonNumber:0,episodeNumber:1,personId:42,language:'en-US'};
-const cameo = new Cameo({id:42,name:'Guest',character:'Self (uncredited)',mediaId:7,mediaType:'movie',mediaTitle:'Localized film'});
-const episode = new Episode({...params,id:1,name:'Episode',cameos:[cameo],cast:[{id:42,name:'Guest'}]});
-const season = new Season({...params,name:'Specials',episodes:[episode]});
-const movie = new Movie({id:7,titles:{it:'Film',en:'Localized film'},cameos:[cameo]});
+const params = { personId: 42, language: 'en-US' };
+const cameo = new Cameo({ id: 42, name: 'Guest', character: 'Self (uncredited)', mediaId: 7, mediaType: 'movie', mediaTitle: 'Localized film' });
 
-const responses = {
-  getMovieCameos:{movie,cameos:[cameo],allCast:[cameo]},
-  getEpisodeCameos:{episode,cameos:[cameo],allGuestStars:[cameo]},
-  getSeasonCameos:{season,episodesWithCameos:[episode],seasonCameos:[cameo]},
-  getActorMovieCameos:[cameo],
-  getActorCareerCameos:[cameo],
-  getSeriesCameos:[cameo]
-};
-
-for (const [method,response] of Object.entries(responses)) {
-  test(`${method}: cached data retains the online models and pagination offline`, async () => {
+for (const method of ['getActorMovieCameos', 'getActorCareerCameos']) {
+  test(`${method}: cached data retains the online models offline`, async () => {
     const storage = new IndexedDBService();
     let requests = 0;
-    const repo = new CameoRepository({[method]:async () => { requests++; return response; }},storage);
+    const repo = new CameoRepository({ [method]: async () => { requests++; return [cameo]; } }, storage);
     const fresh = await repo[method](params);
     repo.setOnlineOverride(false);
     const offline = await repo[method](params);
-    assert.deepEqual(offline,fresh);
-    assert.equal(requests,1);
-    if (method === 'getEpisodeCameos' || method === 'getSeasonCameos' || method === 'getMovieCameos') {
-      const store = method === 'getEpisodeCameos' ? STORES.EPISODES
-        : method === 'getSeasonCameos' ? STORES.SEASONS : STORES.MOVIES;
-      assert.equal((await storage.getAll(store))[0].isComplete, method !== 'getMovieCameos');
-    }
+    assert.deepEqual(offline, fresh);
+    assert.equal(requests, 1);
   });
 }
 
-test('cameo list caches retain exclusions and the actor TV alias delegates to career data', async () => {
-  const excluded = new Cameo({...cameo,mediaId:8,genreIds:[99]});
-  const repo = new CameoRepository({getActorCareerCameos:async () => [cameo,excluded]},new IndexedDBService());
-  assert.deepEqual(await repo.getActorTVCameos(params),[cameo]);
+test('actor career cameo cache retains excluded media filters online and offline', async () => {
+  const excluded = new Cameo({ ...cameo, mediaId: 8, genreIds: [99] });
+  const repo = new CameoRepository({ getActorCareerCameos: async () => [cameo, excluded] }, new IndexedDBService());
+  assert.deepEqual(await repo.getActorCareerCameos(params), [cameo]);
   repo.setOnlineOverride(false);
-  assert.deepEqual(await repo.getActorTVCameos(params),[cameo]);
+  assert.deepEqual(await repo.getActorCareerCameos(params), [cameo]);
 });
 
-test('classification delegates without accessing storage', () => {
+test('synchronous movie and series cameo extraction delegates without accessing storage', () => {
+  const movie = new Movie({ id: 7, title: 'Localized film' });
+  const series = new Series({ id: 8, name: 'Localized series' });
   const repo = new CameoRepository({
-    extractCameosFromGuestStars:(stars,popularity) => ({stars,popularity})
-  },new IndexedDBService());
-  assert.deepEqual(repo.extractCameosFromGuestStars([cameo],12),{stars:[cameo],popularity:12});
-});
-
-test('getMovieCameos never overwrites an existing complete or incomplete movie record in STORES.MOVIES', async () => {
-  const storage = new IndexedDBService();
-  const existingKey = 'movie:7:en-US';
-  await storage.put(STORES.MOVIES, {
-    cacheKey: existingKey,
-    id: 7,
-    language: 'en-US',
-    isComplete: true,
-    cachedAt: Date.now(),
-    data: new Movie({ id: 7, title: 'Full Movie With Trailers', trailers: [{ key: 'abc', site: 'YouTube', type: 'Trailer' }] })
-  });
-  const repo = new CameoRepository({
-    getMovieCameos: async () => ({ movie: new Movie({ id: 7, title: 'Partial Credits Only' }), cameos: [cameo], allCast: [cameo] })
-  }, storage);
-  await repo.getMovieCameos({ movieId: 7, language: 'en-US' });
-  const stored = await storage.get(STORES.MOVIES, existingKey);
-  assert.equal(stored.isComplete, true);
-  assert.equal(stored.data.title, 'Full Movie With Trailers');
-  assert.equal(stored.data.trailers.length, 1);
+    extractCameosFromMovie: (target, options) => ({ target, options }),
+    extractCameosFromSeries: (target, options) => ({ target, options })
+  }, new IndexedDBService());
+  assert.deepEqual(repo.extractCameosFromMovie(movie, { language: 'en-US' }), { target: movie, options: { language: 'en-US' } });
+  assert.deepEqual(repo.extractCameosFromSeries(series, { language: 'en-US' }), { target: series, options: { language: 'en-US' } });
 });

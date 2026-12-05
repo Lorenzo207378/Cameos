@@ -510,7 +510,6 @@ window.mountMovieDetailEdge = async (mode = 'error', initialEntry = '/movie/777'
   const [
     { default: MovieDetail },
     viewModels,
-    { cameoRepository },
     { reviewRepository },
     { AuthContext },
     { NetworkProvider },
@@ -518,7 +517,6 @@ window.mountMovieDetailEdge = async (mode = 'error', initialEntry = '/movie/777'
   ] = await Promise.all([
     import('/src/pages/MovieDetail.jsx'),
     import('/src/viewmodel/useViewModel.js'),
-    import('/src/repository/cameos/CameoRepository.js'),
     import('/src/repository/reviews/ReviewRepository.js'),
     import('/src/contexts/AuthContext.jsx'),
     import('/src/contexts/NetworkContext.jsx'),
@@ -527,10 +525,9 @@ window.mountMovieDetailEdge = async (mode = 'error', initialEntry = '/movie/777'
   viewModels.resetSharedViewModels();
   const vm = viewModels.getSharedMovieViewModel();
   const originalRepo = vm.repository;
-  const originalCameos = cameoRepository.getMovieCameos;
   const originalStats = reviewRepository.getMediaStats;
   let currentMode = mode;
-  window.movieDetailEdgeStats = { detailCalls: [], cameoCalls: [] };
+  window.movieDetailEdgeStats = { detailCalls: [] };
   window.setMovieDetailMode = (nextMode) => { currentMode = nextMode; };
 
   const svgBg = (color) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="18"><rect width="32" height="18" fill="' + color + '"/></svg>');
@@ -575,10 +572,6 @@ window.mountMovieDetailEdge = async (mode = 'error', initialEntry = '/movie/777'
       return buildMovie();
     }
   };
-  cameoRepository.getMovieCameos = async (params) => {
-    window.movieDetailEdgeStats.cameoCalls.push(params);
-    return { movie: buildMovie(), cameos: [] };
-  };
   reviewRepository.getMediaStats = async () => new MediaStats({ mediaType: 'movie', mediaId: 777 });
 
   function MovieDetailContainer() {
@@ -589,7 +582,6 @@ window.mountMovieDetailEdge = async (mode = 'error', initialEntry = '/movie/777'
 
   window.restoreMovieDetailEdge = () => {
     vm.repository = originalRepo;
-    cameoRepository.getMovieCameos = originalCameos;
     reviewRepository.getMediaStats = originalStats;
     viewModels.resetSharedViewModels();
   };
@@ -621,7 +613,6 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
   const [
     { default: TVSeriesDetail },
     viewModels,
-    { cameoRepository },
     { reviewRepository },
     { AuthContext },
     { NetworkProvider },
@@ -632,7 +623,6 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
   ] = await Promise.all([
     import('/src/pages/TVSeriesDetail.jsx'),
     import('/src/viewmodel/useViewModel.js'),
-    import('/src/repository/cameos/CameoRepository.js'),
     import('/src/repository/reviews/ReviewRepository.js'),
     import('/src/contexts/AuthContext.jsx'),
     import('/src/contexts/NetworkContext.jsx'),
@@ -644,10 +634,9 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
   viewModels.resetSharedViewModels();
   const vm = viewModels.getSharedSeriesViewModel();
   const originalRepo = vm.repository;
-  const originalSeriesCameos = cameoRepository.getSeriesCameos;
   const originalStats = reviewRepository.getMediaStats;
   let currentMode = mode;
-  window.seriesDetailEdgeStats = { detailCalls: [], seasonCalls: [], seriesCameoCalls: [], episodeCalls: [] };
+  window.seriesDetailEdgeStats = { detailCalls: [], seasonCalls: [], episodeCalls: [] };
   window.setSeriesDetailMode = (nextMode) => { currentMode = nextMode; };
 
   const svgBg = (color) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="18"><rect width="32" height="18" fill="' + color + '"/></svg>');
@@ -721,10 +710,6 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
       });
     }
   };
-  cameoRepository.getSeriesCameos = async (params) => {
-    window.seriesDetailEdgeStats.seriesCameoCalls.push(params);
-    return [];
-  };
   reviewRepository.getMediaStats = async () => new MediaStats({ mediaType: 'tv', mediaId: 888 });
 
   function SeriesDetailContainer() {
@@ -738,7 +723,6 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
 
   window.restoreSeriesDetailEdge = () => {
     vm.repository = originalRepo;
-    cameoRepository.getSeriesCameos = originalSeriesCameos;
     reviewRepository.getMediaStats = originalStats;
     viewModels.resetSharedViewModels();
   };
@@ -827,14 +811,13 @@ window.mountEpisodeDetailEdge = async (mode = 'error', initialEntry = '/series/8
           h(DeviceProvider, null, h(EpisodeDetailContainer))))))));
 };
 window.mountSeriesDetail = async () => {
-  const [{default:TVSeriesDetail},{getSharedSeriesViewModel},{cameoRepository},{AuthContext},{Series},{Season}] = await Promise.all([
+  const [{default:TVSeriesDetail},viewModels,{AuthContext},{Series},{Season}] = await Promise.all([
     import('/src/pages/TVSeriesDetail.jsx'),import('/src/viewmodel/useViewModel.js'),
-    import('/src/repository/cameos/CameoRepository.js'),import('/src/contexts/AuthContext.jsx'),
+    import('/src/contexts/AuthContext.jsx'),
     import('/src/models/Series.js'),import('/src/models/Season.js')]);
-  const vm = getSharedSeriesViewModel();
+  viewModels.resetSharedViewModels();
+  const vm = viewModels.getSharedSeriesViewModel();
   const originalRepository = vm.repository;
-  const originalCameos = cameoRepository.getSeriesCameos;
-  vm.clearSelection();
   vm.repository = {
     getSeriesDetails:async () => new Series({id:987654321,name:'Serie di prova',numberOfSeasons:2,cast:[{id:1,name:'Attore'}]}),
     getSeasonDetails:async ({seriesId,seasonNumber}) => {
@@ -843,25 +826,22 @@ window.mountSeriesDetail = async () => {
         overview:'Episodio di prova',airDate:'2026-01-01',voteAverage:8}]});
     }
   };
-  cameoRepository.getSeriesCameos = async () => [];
   window.restoreDetailRepositories = () => {
     vm.repository = originalRepository;
-    cameoRepository.getSeriesCameos = originalCameos;
-    vm.clearSelection();
+    viewModels.resetSharedViewModels();
   };
   root.render(h(StrictMode,{key:++generation},h(MemoryRouter,{initialEntries:['/series/987654321']},
     h(AuthContext.Provider,{value:{user:null,userProfile:null}},h(DeviceProvider,null,
       h(Routes,null,h(Route,{path:'/series/:id',element:h(TVSeriesDetail)})))))));
 };
 window.mountAppDetail = async () => {
-  const [{default:App},viewModels,{cameoRepository},{AuthContext},{Series},{Season},{Episode}] = await Promise.all([
+  const [{default:App},viewModels,{AuthContext},{Series},{Season},{Episode}] = await Promise.all([
     import('/src/App.jsx'),import('/src/viewmodel/useViewModel.js'),
-    import('/src/repository/cameos/CameoRepository.js'),import('/src/contexts/AuthContext.jsx'),
+    import('/src/contexts/AuthContext.jsx'),
     import('/src/models/Series.js'),import('/src/models/Season.js'),import('/src/models/Episode.js')]);
   viewModels.resetSharedViewModels();
   const vm = viewModels.getSharedSeriesViewModel();
   const originalRepository = vm.repository;
-  const originalCameos = cameoRepository.getSeriesCameos;
   window.episodeRequested = false;
   window.failSeason = false;
   window.emptySeason = false;
@@ -879,10 +859,8 @@ window.mountAppDetail = async () => {
       return new Episode({...params,id:1,name:'Dettagli episodio',airDate:'2026-01-01',voteAverage:8,runtime:45});
     }
   };
-  cameoRepository.getSeriesCameos = async () => [];
   window.restoreAppDetailRepositories = () => {
     vm.repository = originalRepository;
-    cameoRepository.getSeriesCameos = originalCameos;
     viewModels.resetSharedViewModels();
   };
   function AppFixture() {
@@ -1245,9 +1223,9 @@ window.verifyNativeCache = async () => {
   const results = [];
   try {
     await Promise.all([listStorage.open(),detailStorage.open()]);
-    for (const [Model,Repository,store,discover,details] of [
-      [Movie,MovieRepository,STORES.MOVIES,'discoverMovies','getMovieDetails'],
-      [Series,SeriesRepository,STORES.SERIES,'discoverSeries','getSeriesDetails']]) {
+    for (const [Model,Repository,store,listMethod,details] of [
+      [Movie,MovieRepository,STORES.MOVIES,'getTrendingMovies','getMovieDetails'],
+      [Series,SeriesRepository,STORES.SERIES,'getTrendingSeries','getSeriesDetails']]) {
       let startWrite,finishWrite;
       const started = new Promise(resolve => { startWrite = resolve; });
       const gate = new Promise(resolve => { finishWrite = resolve; });
@@ -1257,13 +1235,13 @@ window.verifyNativeCache = async () => {
         return originalPutMany(storeName,...args);
       };
       const backend = {
-        [discover]:async () => ({page:1,total_pages:1,results:[new Model({id:1,title:'List',name:'List'})]}),
+        [listMethod]:async () => ({page:1,total_pages:1,results:[new Model({id:1,title:'List',name:'List'})]}),
         [details]:async () => new Model({id:1,title:'Detail',name:'Detail',cast:[{id:42,name:'Retained credits'}]})
       };
       const listRepo = new Repository(backend,listStorage);
       const detailRepo = new Repository(backend,detailStorage);
       const params = {movieId:1,seriesId:1,language:'en-US'};
-      const list = listRepo[discover](params);
+      const list = listRepo[listMethod](params);
       await started;
       await detailRepo[details](params);
       finishWrite();
@@ -1977,7 +1955,6 @@ try {
   await evaluate('window.setMovieDetailMode("ok"); [...document.querySelectorAll("button")].find(btn => btn.textContent.trim() === "Riprova").click()');
   await until('document.querySelector(".film-detail-title")?.textContent === "Film Dettaglio IT" && !document.querySelector(".cameos-loading-screen")', 'Clicking Retry on MovieDetail must recover full page');
   assert.equal(await evaluate('window.movieDetailEdgeStats.detailCalls.at(-1)?.force'), true, 'Retry must pass force:true to loadMovieDetails');
-  assert.equal(await evaluate('window.movieDetailEdgeStats.cameoCalls.length'), 0, 'MovieDetail must derive cameos from loaded Movie with zero extra getMovieCameos requests');
   assert.deepEqual(
     await evaluate('Array.from(document.querySelectorAll(".cast-card:not(:has(.cast-card-uncredited-slot)) .cast-card-name"), el => el.textContent.trim())'),
     ['Attore Principale', 'Co-star 2', 'Co-star 3', 'Co-star 4', 'Co-star 5', 'Co-star 6', 'Co-star 7', 'Co-star 8'],
@@ -1995,7 +1972,6 @@ try {
   assert.equal(await evaluate('window.savedMovieDetailRoot.isConnected && !document.querySelector(".cameos-loading-screen")'), true, 'Language switch must keep MovieDetail mounted without LoadingScreen');
   assert.equal(await evaluate('window.movieDetailEdgeStats.detailCalls.length'), detailCallsBeforeSwitch + 1, 'Language switch must request the new language through MovieRepository');
   assert.equal(await evaluate('window.movieDetailEdgeStats.detailCalls.at(-1)?.language'), 'en-US', 'Language switch must request en-US from MovieRepository');
-  assert.equal(await evaluate('window.movieDetailEdgeStats.cameoCalls.length'), 0, 'Language switch must still perform zero getMovieCameos requests');
   assert.deepEqual(
     await evaluate('Array.from(document.querySelectorAll(".genre-pill"), el => el.textContent.trim())'),
     ['Action', 'Sci-Fi'],
@@ -2050,7 +2026,6 @@ try {
   await until('document.querySelector(".film-detail-title")?.textContent === "Serie Dettaglio IT" && !document.querySelector(".cameos-loading-screen") && Boolean(document.querySelector(".tv-episode-card"))', 'Clicking Retry on TVSeriesDetail must recover full page and season episodes');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.detailCalls.at(-1)?.force'), true, 'Series retry must pass force:true');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.seasonCalls.at(-1)?.force'), true, 'Series retry must pass force:true to active season');
-  assert.equal(await evaluate('window.seriesDetailEdgeStats.seriesCameoCalls.length'), 0, 'TVSeriesDetail must derive cameos from loaded Series with zero extra getSeriesCameos requests');
   assert.deepEqual(
     await evaluate('Array.from(document.querySelectorAll(".cast-card:not(:has(.cast-card-uncredited-slot)) .cast-card-name"), el => el.textContent.trim())'),
     ['Regular Lead'],
@@ -2077,7 +2052,6 @@ try {
   assert.equal(await evaluate('window.seriesDetailEdgeStats.detailCalls.at(-1)?.language'), 'en-US');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.seasonCalls.length'), seasonCallsBeforeSwitch + 1, 'Language switch must request en-US season details via repository');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.seasonCalls.at(-1)?.language'), 'en-US');
-  assert.equal(await evaluate('window.seriesDetailEdgeStats.seriesCameoCalls.length'), 0, 'Language switch must still perform zero getSeriesCameos requests');
   assert.ok((await evaluate('document.querySelector(".tv-episodes-container h5")?.textContent')).includes('1 Episode'), 'Single-episode label must translate live to EN singular');
   assert.deepEqual(
     await evaluate('Array.from(document.querySelectorAll(".genre-pill"), el => el.textContent.trim())'),

@@ -9,9 +9,9 @@ function deferred() {
   return {promise,resolve,reject};
 }
 
-for (const [kind,ViewModel,method,repositoryMethod,category,list] of [
-  ['movie',MovieViewModel,'loadMoviesFromCategory','getMoviesByCategory','action','actionMovies'],
-  ['series',SeriesViewModel,'loadSeriesFromCategory','getSeriesByCategory','actionAdventure','actionAdventureSeries']
+for (const [kind,ViewModel,method,repositoryMethod,category,mapProp] of [
+  ['movie',MovieViewModel,'loadMoviesFromCategory','getMoviesByCategory','action','categoryMovies'],
+  ['series',SeriesViewModel,'loadSeriesFromCategory','getSeriesByCategory','actionAdventure','categorySeries']
 ]) {
   test(`${kind}: refreshing a category discards an older append and resets its page count`, async () => {
     const append = deferred();
@@ -26,7 +26,7 @@ for (const [kind,ViewModel,method,repositoryMethod,category,list] of [
     await vm[method](category);
     append.resolve({results:[{id:2}],total_pages:10});
     await old;
-    assert.deepEqual(vm.state[list],[{id:100}]);
+    assert.deepEqual(vm.state[mapProp][category],[{id:100}]);
     assert.equal(vm.state.categoryPagination[category].page,1);
     assert.equal(vm.state.categoryPagination[category].totalPages,1);
     assert.equal(vm.state.categoryPagination[category].hasMore,false);
@@ -58,6 +58,6 @@ for (const [kind,ViewModel,method,repositoryMethod,category,list] of [
     failing=false;
     await vm[method](category);
     assert.equal(vm.state.categoryPagination[category].error,null);
-    assert.deepEqual(vm.state[list],[{id:1}]);
+    assert.deepEqual(vm.state[mapProp][category],[{id:1}]);
   });
 }

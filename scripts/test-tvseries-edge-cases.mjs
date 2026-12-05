@@ -16,8 +16,8 @@ test('SERIES_CATEGORY_CONFIG fetch order matches getSeriesCarouselSections visua
   const tEn = (key) => translate(key, 'en');
 
   const slice = {
-    upcomingSeries: [new Series({ id: 1, name: 'Upcoming' })],
     categorySeries: {
+      upcoming: [new Series({ id: 1, name: 'Upcoming' })],
       crime: [new Series({ id: 2, name: 'Crime' })],
       kids: [new Series({ id: 3, name: 'Kids Show' })]
     }
@@ -45,12 +45,10 @@ test('SERIES_CATEGORY_CONFIG fetch order matches getSeriesCarouselSections visua
     assert.equal('endpoint' in config, false, `Unexpected dead endpoint property on ${config.key}`);
   }
 
-  // Slice items resolved properly and legacy full-VM fallback remains compatible
+  // Slice items resolved properly from categorySeries
   assert.equal(sectionsIt[0].items[0].id, 1);
   assert.equal(sectionsIt[1].items[0].id, 2);
   assert.equal(sectionsIt[kidsIdx].items[0].id, 3);
-  const legacySections = getSeriesCarouselSections({ upcomingSeries: [], kidsSeries: [new Series({ id: 9, name: 'Legacy Kids' })] }, tIt);
-  assert.equal(legacySections[kidsIdx].items[0].id, 9);
 
   // Every section must have distinct, localized, non-empty title and subtitle in both IT and EN
   for (const [lang, sections] of [['it', sectionsIt], ['en', sectionsEn]]) {
@@ -87,7 +85,7 @@ test('SeriesViewModel: loadTrendingSeries defaults to onlyReleased:true and revi
 
   // Revisit with retainPages:true in same language never flashes loading:true
   await vm.loadSeriesFromCategory('crime', { initialPages: 2, language: 'it-IT', retainPages: true });
-  assert.equal(vm.state.crimeSeries.length, 2);
+  assert.equal(vm.state.categorySeries.crime.length, 2);
   const revisitLoading = [];
   const unsub = vm.subscribe(() => revisitLoading.push(vm.state.categoryPagination.crime?.loading));
   await vm.loadSeriesFromCategory('crime', { initialPages: 2, language: 'it-IT', retainPages: true });
@@ -97,7 +95,7 @@ test('SeriesViewModel: loadTrendingSeries defaults to onlyReleased:true and revi
   // Failed background revalidation preserves existing items and clears loading
   shouldFail = true;
   await vm.loadSeriesFromCategory('crime', { initialPages: 2, language: 'it-IT', retainPages: true });
-  assert.equal(vm.state.crimeSeries.length, 2);
+  assert.equal(vm.state.categorySeries.crime.length, 2);
   assert.equal(vm.state.categoryPagination.crime.loading, false);
   assert.equal(vm.state.categoryPagination.crime.error, 'Series category offline');
 });
@@ -147,15 +145,17 @@ test('SeriesBackend.getUpcomingSeries uses bilingual discoverTv for returning se
     'Final Chapter'
   );
 
-  // loadUpcomingSeries populates both upcomingSeries and categorySeries.upcoming uniformly
+  // loadUpcomingSeries stores upcoming strictly in categorySeries.upcoming without flat duplicates
   const vm = new SeriesViewModel(/** @type {any} */ ({
     async getUpcomingSeries({ page }) {
       return { page, total_pages: 1, results: [new Series({ id: 800, name: 'Upcoming Series', first_air_date: '2099-01-01' })] };
     }
   }));
-  await vm.loadUpcomingSeries({ language: 'it-IT' });
-  assert.equal(vm.state.upcomingSeries.length, 1);
-  assert.deepEqual(vm.state.categorySeries.upcoming, vm.state.upcomingSeries);
+  const upcoming = await vm.loadUpcomingSeries({ language: 'it-IT' });
+  assert.equal(vm.state.categorySeries.upcoming.length, 1);
+  assert.deepEqual(upcoming, vm.state.categorySeries.upcoming);
+  assert.equal('upcomingSeries' in vm.state, false);
+  assert.equal('crimeSeries' in vm.state, false);
 });
 
 test('isMediaUpcoming validates upcomingSeason.airDate against today and SeriesRepository filters expired returning seasons from cache', async () => {

@@ -138,8 +138,8 @@ async function main() {
   assert.equal(fullSeries.isComplete, true);
   assert.ok(fullSeries.seasons.length > 0, 'Record completo deve contenere le stagioni');
 
-  // Simula ricezione di una lista discover contenente la stessa serie (ma senza stagioni)
-  await seriesRepo.discoverSeries({ page: 1, language: 'it-IT' });
+  // Simula ricezione di una lista trending contenente la stessa serie (ma senza stagioni)
+  await seriesRepo.getTrendingSeries({ page: 1, language: 'it-IT' });
   const checkStored = await storage.get(STORES.SERIES, 'series:1418:it-IT');
   assert.equal(checkStored.isComplete, true, 'isComplete deve rimanere true');
   assert.ok(checkStored.data.seasons.length > 0, 'Le stagioni complete non devono essere state sovrascritte');
@@ -168,27 +168,27 @@ async function main() {
   });
 
   const customSlowRepo = {
-    searchMovies: async ({ query }) => {
-      if (query === 'Lento') {
+    getMovieDetails: async ({ movieId }) => {
+      if (movieId === 1) {
         await delayedSlowTask;
-        return { results: [new Movie({ id: 1, title: 'Risultato Lento' })], total_pages: 1, total_results: 1 };
+        return new Movie({ id: 1, title: 'Risultato Lento' });
       }
-      return { results: [new Movie({ id: 2, title: 'Risultato Rapido' })], total_pages: 1, total_results: 1 };
+      return new Movie({ id: 2, title: 'Risultato Rapido' });
     }
   };
 
   const raceVm = new MovieViewModel(/** @type {any} */ (customSlowRepo), { language: 'it-IT' });
-  const p1 = raceVm.searchMovies('Lento');
-  const p2 = raceVm.searchMovies('Rapido');
+  const p1 = raceVm.loadMovieDetails(1);
+  const p2 = raceVm.loadMovieDetails(2);
 
   // Risolvi la chiamata veloce
   await p2;
-  assert.equal(raceVm.state.searchResults[0].title, 'Risultato Rapido');
+  assert.equal(raceVm.state.selectedMovie.title, 'Risultato Rapido');
 
   // Risolvi la chiamata lenta successivamente
   slowResolve();
   await p1;
-  assert.equal(raceVm.state.searchResults[0].title, 'Risultato Rapido', 'La risposta lenta obsoleta non deve sovrascrivere lo stato');
+  assert.equal(raceVm.state.selectedMovie.title, 'Risultato Rapido', 'La risposta lenta obsoleta non deve sovrascrivere lo stato');
   console.log('✓ Stale response guard verificato: chiamate asincrone concorrenti non corrompono lo stato.');
 
   // 1.6 Validazioni Social: auto-richiesta e duplicati
@@ -328,26 +328,26 @@ async function main() {
   });
 
   // 2.3 Contratto Camei (Episodio e Film)
-  const episodeCameos = await cameoRepo.getEpisodeCameos({ seriesId: 1418, seasonNumber: 3, episodeNumber: 16, language: 'it-IT' });
-  const movieCameos = await cameoRepo.getMovieCameos({ movieId: 299534, language: 'it-IT' });
+  const cameoEpisodeDetails = await seriesRepo.getEpisodeDetails({ seriesId: 1418, seasonNumber: 3, episodeNumber: 16, language: 'it-IT' });
+  const movieCameos = cameoRepo.extractCameosFromMovie(movieDetails, { language: 'it-IT', excludeMainCast: false });
 
   printContract('Cameo (Singolo Cameo in Episodio TV)', {
-    id: episodeCameos.cameos[0]?.id,
-    name: episodeCameos.cameos[0]?.name,
-    character: episodeCameos.cameos[0]?.character,
-    cameoBadge: episodeCameos.cameos[0]?.cameoBadge,
-    isCameoHighlight: episodeCameos.cameos[0]?.isCameoHighlight,
-    isVoiceActor: episodeCameos.cameos[0]?.isVoiceActor,
-    profileUrl: episodeCameos.cameos[0]?.getProfileUrl('it')
+    id: cameoEpisodeDetails.cameos[0]?.id,
+    name: cameoEpisodeDetails.cameos[0]?.name,
+    character: cameoEpisodeDetails.cameos[0]?.character,
+    cameoBadge: cameoEpisodeDetails.cameos[0]?.cameoBadge,
+    isCameoHighlight: cameoEpisodeDetails.cameos[0]?.isCameoHighlight,
+    isVoiceActor: cameoEpisodeDetails.cameos[0]?.isVoiceActor,
+    profileUrl: cameoEpisodeDetails.cameos[0]?.getProfileUrl('it')
   });
 
   printContract('Cameos in Movie (Campione Cameo in Film)', {
-    totalCameosFound: movieCameos.cameos.length,
+    totalCameosFound: movieCameos.length,
     sampleCameo: {
-      name: movieCameos.cameos[0]?.name,
-      character: movieCameos.cameos[0]?.character,
-      cameoBadge: movieCameos.cameos[0]?.cameoBadge,
-      order: movieCameos.cameos[0]?.order
+      name: movieCameos[0]?.name,
+      character: movieCameos[0]?.character,
+      cameoBadge: movieCameos[0]?.cameoBadge,
+      order: movieCameos[0]?.order
     }
   });
 

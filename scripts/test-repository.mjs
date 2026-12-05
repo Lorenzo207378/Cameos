@@ -237,8 +237,8 @@ async function main() {
   assert.ok(trendingSeries.results.every((s) => s instanceof Series), 'every trending series result must be Series instance');
   console.log(`Online Trending Series salvate in IndexedDB: ${trendingSeries.results.length} serie.`);
 
-  const genreSeries = await seriesRepo.searchSeriesByGenre({ genreId: 35, page: 1, language: 'it-IT' });
-  assert.ok(Array.isArray(genreSeries.results), 'seriesRepo.searchSeriesByGenre must return results array');
+  const genreSeries = await seriesRepo.searchSeries({ searchBy: 'genre', genreId: 35, page: 1, language: 'it-IT' });
+  assert.ok(Array.isArray(genreSeries.results), 'seriesRepo.searchSeries(genre) must return results array');
   assert.ok(genreSeries.results.every((s) => s instanceof Series), 'every genre series result must be Series instance');
   console.log(`Online Genre Comedy Series salvate in IndexedDB: ${genreSeries.results.length} serie.`);
 
@@ -246,10 +246,10 @@ async function main() {
   assert.ok(movieDetails instanceof Movie, 'movieRepo.getMovieDetails must return Movie');
   console.log(`Online Movie salvato in IndexedDB: "${movieDetails.title}" (ID: ${movieDetails.id})`);
 
-  const episodeCameos = await cameoRepo.getEpisodeCameos({ seriesId: 1418, seasonNumber: 3, episodeNumber: 16, language: 'it-IT' });
-  assert.ok(episodeCameos.episode instanceof Episode, 'cameoRepo.getEpisodeCameos.episode must be Episode');
-  assert.ok(episodeCameos.cameos[0] instanceof Cameo, 'cameoRepo.getEpisodeCameos.cameos[0] must be Cameo');
-  console.log(`Online Episode Cameos salvati in IndexedDB: ${episodeCameos.cameos.length} camei (es. ${episodeCameos.cameos[0].name})`);
+  const actorMovieCameos = await cameoRepo.getActorMovieCameos({ personId: 7624, language: 'it-IT' });
+  assert.ok(Array.isArray(actorMovieCameos) && actorMovieCameos.length > 0, 'cameoRepo.getActorMovieCameos must return non-empty array');
+  assert.ok(actorMovieCameos[0] instanceof Cameo, 'cameoRepo.getActorMovieCameos[0] must be Cameo');
+  console.log(`Online Actor Movie Cameos salvati in IndexedDB: ${actorMovieCameos.length} camei (es. ${actorMovieCameos[0].mediaTitle})`);
 
   const personProfile = await personRepo.getPersonProfile({ personId: 7624, language: 'it-IT' });
   assert.ok(personProfile instanceof Person, 'personRepo.getPersonProfile must return Person');
@@ -313,10 +313,10 @@ async function main() {
   assert.ok(offlineSearchSeries.results[0] instanceof Series, 'Offline searchSeries result must be Series instance');
   console.log(`Offline Search Series ("Big Bang"): trovata "${offlineSearchSeries.results[0].name}" nello store locale`);
 
-  const offlineCameos = await cameoRepo.getEpisodeCameos({ seriesId: 1418, seasonNumber: 3, episodeNumber: 16, language: 'it-IT' });
-  assert.ok(offlineCameos.episode instanceof Episode, 'Offline getEpisodeCameos.episode must be Episode');
-  assert.ok(offlineCameos.cameos[0] instanceof Cameo, 'Offline getEpisodeCameos.cameos[0] must be Cameo');
-  console.log(`Offline Cameos recuperati: ${offlineCameos.cameos[0].name} (${offlineCameos.cameos[0].cameoBadge})`);
+  const offlineCameos = await cameoRepo.getActorMovieCameos({ personId: 7624, language: 'it-IT' });
+  assert.ok(Array.isArray(offlineCameos) && offlineCameos.length > 0, 'Offline getActorMovieCameos must return cached array');
+  assert.ok(offlineCameos[0] instanceof Cameo, 'Offline getActorMovieCameos[0] must be Cameo');
+  console.log(`Offline Cameos recuperati: ${offlineCameos[0].mediaTitle} (${offlineCameos[0].cameoBadge})`);
 
   const offlinePerson = await personRepo.getPersonProfile({ personId: 7624, language: 'it-IT' });
   assert.ok(offlinePerson instanceof Person, 'Offline getPersonProfile must return Person instance');

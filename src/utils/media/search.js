@@ -1,42 +1,42 @@
 /**
  * @typedef {Object} MediaSearchParams
- * @property {'title'|'genre'|'actor'|'director'} [searchBy='title']
- * @property {string} [query] Title, localized genre name, or person name.
+ * @property {'title'|'genre'} [searchBy='title']
+ * @property {string} [query] Title or localized genre name.
  * @property {number|string} [genreId] Genre ID or comma/pipe-separated genre IDs.
- * @property {number|string} [personId] Person ID; takes precedence over the name.
  * @property {number} [page=1]
  * @property {string} [language]
  * @property {boolean} [force=false]
  */
 
 /**
- * Check whether a string contains one or more integer IDs separated by `,` or `|`.
+ * Verifica che una stringa contenga uno o piu' ID interi separati da `,` o `|`.
  * @param {string} value
  * @returns {boolean}
  */
-export function isNumericIdList(value) {
+function isNumericIdList(value) {
   if (typeof value !== 'string' || !value) return false;
   return value.split(/[,|]/).every((part) => /^\d+$/.test(part));
 }
 
 /**
- * Normalize the search contract before remote access or cache lookup.
+ * Normalizza e valida il contratto di ricerca media (`title` o `genre`) prima di rete/cache.
  * @param {MediaSearchParams} [params={}]
  */
 export function normalizeMediaSearch({
   searchBy = 'title',
   query = '',
   genreId = undefined,
-  personId = undefined,
   page = 1,
   language = undefined
 } = {}) {
-  if (!['title', 'genre', 'actor', 'director'].includes(searchBy)) {
+  if (searchBy !== 'title' && searchBy !== 'genre') {
     throw new Error(`Unsupported search criterion: ${searchBy}`);
   }
   const normalizedPage = Number(page);
   if (!Number.isInteger(normalizedPage) || normalizedPage < 1) throw new Error('page must be a positive integer');
   const normalizedQuery = String(query ?? '').trim();
+
+  // Per ricerche per genere accetta `genreId` numerico (singolo o lista `,`/`|`) oppure nome localizzato in `query`.
   let normalizedGenreId = '';
   if (searchBy === 'genre') {
     normalizedGenreId = genreId === null || genreId === undefined ? '' : String(genreId).trim();
@@ -45,21 +45,13 @@ export function normalizeMediaSearch({
       throw new Error('Invalid genreId');
     }
   }
-  let normalizedPersonId = null;
-  if (searchBy === 'actor' || searchBy === 'director') {
-    if (personId !== null && personId !== undefined) {
-      normalizedPersonId = Number(personId);
-      if (!Number.isSafeInteger(normalizedPersonId) || normalizedPersonId <= 0) throw new Error('Invalid personId');
-    }
-    if (normalizedPersonId === null && !normalizedQuery) throw new Error('personId or query is required');
-  }
+
   return {
     searchBy,
     query: normalizedQuery,
     page: normalizedPage,
     language,
-    ...(searchBy === 'genre' && normalizedGenreId ? { genreId: normalizedGenreId } : {}),
-    ...((searchBy === 'actor' || searchBy === 'director') && normalizedPersonId !== null ? { personId: normalizedPersonId } : {})
+    ...(searchBy === 'genre' && normalizedGenreId ? { genreId: normalizedGenreId } : {})
   };
 }
 

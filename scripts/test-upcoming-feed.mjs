@@ -24,11 +24,11 @@ for (const returningAvailable of [true,false]) {
     const vm = new SeriesViewModel(new SeriesRepository(backend,new IndexedDBService()));
     await vm.loadUpcomingSeries();
     assert.equal(vm.state.categoryPagination.upcoming.hasMore,returningAvailable);
-    assert.deepEqual(vm.state.upcomingSeries.map(item => item.id),returningAvailable ? [1,11] : [1]);
+    assert.deepEqual(vm.state.categorySeries.upcoming.map(item => item.id),returningAvailable ? [1,11] : [1]);
     if (returningAvailable) {
       await vm.loadUpcomingSeries({append:true});
       assert.deepEqual(pages,[1,2]);
-      assert.deepEqual(vm.state.upcomingSeries.map(item => item.id),[1,11,12]);
+      assert.deepEqual(vm.state.categorySeries.upcoming.map(item => item.id),[1,11,12]);
       assert.equal(vm.state.categoryPagination.upcoming.page,2);
       assert.equal(vm.state.categoryPagination.upcoming.hasMore,true);
     }

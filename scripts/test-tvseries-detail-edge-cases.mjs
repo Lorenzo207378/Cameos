@@ -173,23 +173,8 @@ test('Option 1A TV parity: CameoViewModel.extractSeriesCameos derives series cam
   assert.equal(legacySeries.cameos.length, 1);
   assert.ok(legacySeries.cameos[0] instanceof Cameo);
 
-  // Pure helper also works directly and getSeriesCameos retains fallback seriesId when payload omits id
+  // Pure helper handles null cleanly
   assert.equal(extractCameosFromSeriesCast(null).length, 0);
-  const remoteBackend = new CameoBackend(/** @type {any} */ ({
-    defaultLanguage: 'it-IT',
-    async getTvSeriesDetails() {
-      return {
-        names: { it: 'Serie Remota', en: 'Remote Series' },
-        aggregate_credits: {
-          cast: [{ id: 9, name: 'Cameo Actor', total_episode_count: 1, popularity: 20, roles: [{ character: 'Cameo' }] }]
-        }
-      };
-    }
-  }));
-  const remoteCameos = await remoteBackend.getSeriesCameos({ seriesId: 999, language: 'en-US' });
-  assert.equal(remoteCameos.length, 1);
-  assert.equal(remoteCameos[0].mediaId, 999);
-  assert.equal(remoteCameos[0].mediaTitle, 'Remote Series');
 
   // Recurring series cast with a 1-episode uncredited secondary credit stay in Cast, not Cameos,
   // and full-run leads of 1-2 episode miniseries stay in Cast while excludeCameosFromCast keeps both lists disjoint

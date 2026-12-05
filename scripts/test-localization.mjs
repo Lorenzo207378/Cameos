@@ -215,18 +215,19 @@ test('incomplete list records and query TTLs stay isolated per language without 
   assert.equal(itSearch.results[0].title, 'Dettaglio IT');
 });
 
-test('cameo backends keep requested language titles while actor names remain intact', async () => {
+test('cameo backends keep requested language titles while actor names remain intact', () => {
   const actor = { id: 2, name: 'Actor', character: 'Self', popularity: 20, total_episode_count: 1, roles: [{ character: 'Self' }] };
-  const api = mockApi({
-    'it-IT': { id: 1, title: 'Titolo IT', name: 'Titolo IT', credits: { cast: [actor] }, aggregate_credits: { cast: [actor] } },
-    'en-US': { id: 1, title: 'EN title', name: 'EN title', credits: { cast: [actor] }, aggregate_credits: { cast: [actor] } }
-  });
-  const backend = new CameoBackend(api);
-  const { cameos } = await backend.getMovieCameos({ movieId: 1, language: 'en' });
-  assert.equal(cameos[0].mediaTitle, 'EN title');
-  assert.equal(cameos[0].name, 'Actor');
-  const seriesCameos = await backend.getSeriesCameos({ seriesId: 1, language: 'it' });
+  const backend = new CameoBackend(mockApi({}));
+  const movieCameos = backend.extractCameosFromMovie(
+    { id: 1, titles: { it: 'Titolo IT', en: 'EN title' }, credits: { cast: [actor] } },
+    { language: 'en', excludeMainCast: false }
+  );
+  assert.equal(movieCameos[0].mediaTitle, 'EN title');
+  assert.equal(movieCameos[0].name, 'Actor');
+  const seriesCameos = backend.extractCameosFromSeries(
+    { id: 1, names: { it: 'Titolo IT', en: 'EN title' }, aggregate_credits: { cast: [actor] } },
+    { language: 'it' }
+  );
   assert.equal(seriesCameos[0].mediaTitle, 'Titolo IT');
   assert.equal(seriesCameos[0].name, 'Actor');
-  assert.equal(api.calls.length, 2);
 });

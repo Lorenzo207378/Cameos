@@ -69,35 +69,6 @@ export class SeriesRepository extends MediaCatalogRepository {
   }
 
   /**
-   * Discover and filter TV series
-   * @param {Object} [params={}]
-   * @param {number} [params.page=1]
-   * @param {string} [params.sortBy='popularity.desc']
-   * @param {string|number} [params.genreId]
-   * @param {string|number} [params.watchProviderId]
-   * @param {string|number} [params.keywords]
-   * @param {string} [params.language]
-   * @param {boolean} [params.force=false]
-   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
-   */
-  async discoverSeries(params = {}) {
-    return this._executeMediaCatalogPage(Series, {
-      prefix: 'discover_series',
-      queryParams: {
-        page: params.page ?? 1,
-        sortBy: params.sortBy ?? 'popularity.desc',
-        genreId: params.genreId,
-        watchProviderId: params.watchProviderId,
-        keywords: params.keywords
-      },
-      language: params.language,
-      force: params.force,
-      fetchRemote: (lang) => this.backend.discoverSeries({ ...params, language: lang }),
-      saveItems: (results, lang) => this._saveSeriesItemsFromList(results, lang)
-    });
-  }
-
-  /**
    * Get upcoming TV series with future first air date (Network-First + IndexedDB Fallback)
    * @param {Object} [params={}]
    * @param {number} [params.page=1]
@@ -179,7 +150,7 @@ export class SeriesRepository extends MediaCatalogRepository {
   }
 
   /**
-   * Search TV series by title, genre, actor or director
+   * Search TV series by title or genre
    * @param {import('../../utils/media/search.js').MediaSearchParams} [params={}]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
@@ -189,25 +160,6 @@ export class SeriesRepository extends MediaCatalogRepository {
       fetchRemote: (search) => this.backend.searchSeries(search),
       saveItems: (results, language) => this._saveSeriesItemsFromList(results, language)
     });
-  }
-
-  /**
-   * Search TV series by genre ID or localized name (Network-First + IndexedDB fallback).
-   * @param {import('../../utils/media/search.js').MediaSearchParams} [params={}]
-   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
-   */
-  async searchSeriesByGenre(params = {}) {
-    return this.searchSeries({ ...params, searchBy: 'genre' });
-  }
-
-  /** @param {import('../../utils/media/search.js').MediaSearchParams} [params={}] */
-  async searchSeriesByActor(params = {}) {
-    return this.searchSeries({ ...params, searchBy: 'actor' });
-  }
-
-  /** @param {import('../../utils/media/search.js').MediaSearchParams} [params={}] */
-  async searchSeriesByDirector(params = {}) {
-    return this.searchSeries({ ...params, searchBy: 'director' });
   }
 
   /**

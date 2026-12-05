@@ -143,10 +143,10 @@ export default defineConfig([
       ],
     },
   },
-  // Classi ViewModel pure (escluso l'adapter React useViewModel.js): niente React, Firebase o side-effect DOM
+  // Classi ViewModel pure (esclusi gli adapter React hook): niente React, Firebase o side-effect DOM
   {
     files: ['src/viewmodel/**/*.js'],
-    ignores: ['src/viewmodel/useViewModel.js'],
+    ignores: ['src/viewmodel/useViewModel.js', 'src/viewmodel/useProfileLoader.js'],
     rules: {
       'no-restricted-imports': [
         'error',

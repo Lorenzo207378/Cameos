@@ -133,16 +133,14 @@ async function main() {
   console.log(`SeriesViewModel.selectedEpisode: "${seriesVm.state.selectedEpisode.name}"`);
   const upcomingSeriesList = await seriesVm.loadUpcomingSeries();
   assert.ok(Array.isArray(upcomingSeriesList), 'loadUpcomingSeries must return an array of series');
-  assert.equal(upcomingSeriesList, seriesVm.state.upcomingSeries, 'Returned array must match vm.state.upcomingSeries');
+  assert.equal(upcomingSeriesList, seriesVm.state.categorySeries.upcoming, 'Returned array must match vm.state.categorySeries.upcoming');
   console.log(`SeriesViewModel.loadUpcomingSeries: ${upcomingSeriesList.length} serie caricate.`);
 
   unsubscribeSeries();
 
   // 2. MovieViewModel
-  divider('2. MOVIE VIEWMODEL: Search, Dettagli e Switch Lingua');
+  divider('2. MOVIE VIEWMODEL: Dettagli, Upcoming e Switch Lingua');
   const movieVm = new MovieViewModel(movieRepo, { language: 'it-IT' });
-  await movieVm.searchMovies('Avengers: Endgame');
-  assert.ok(movieVm.state.searchResults[0] instanceof Movie, 'searchResults[0] must be Movie instance');
 
   await movieVm.loadMovieDetails(299534);
   assert.ok(movieVm.state.selectedMovie instanceof Movie, 'selectedMovie must be Movie instance');
@@ -153,34 +151,24 @@ async function main() {
   // Test loadUpcomingMovies restituisce la lista dei film e aggiorna lo stato
   const upcomingList = await movieVm.loadUpcomingMovies();
   assert.ok(Array.isArray(upcomingList), 'loadUpcomingMovies must return an array of movies');
-  assert.equal(upcomingList, movieVm.state.upcomingMovies, 'Returned array must match vm.state.upcomingMovies');
+  assert.equal(upcomingList, movieVm.state.categoryMovies.upcoming, 'Returned array must match vm.state.categoryMovies.upcoming');
   console.log(`MovieViewModel.loadUpcomingMovies: ${upcomingList.length} film caricati nell'ordine recuperato.`);
 
   // 3. CameoViewModel & PersonViewModel
-  divider('3. CAMEO & PERSON VIEWMODELS: Camei Episodio e Profilo Attore');
+  divider('3. CAMEO & PERSON VIEWMODELS: Camei Film (1A) e Profilo Attore');
   const cameoVm = new CameoViewModel(cameoRepo, { language: 'it-IT' });
-  await cameoVm.loadEpisodeCameos(1418, 3, 16);
-  assert.ok(cameoVm.state.episodeCameos.cameos[0] instanceof Cameo, 'episodeCameos.cameos[0] must be Cameo instance');
-  console.log(`CameoViewModel.episodeCameos: ${cameoVm.state.episodeCameos.cameos[0].name} (${cameoVm.state.episodeCameos.cameos[0].cameoBadge})`);
-
-  const moviesCameosList = await cameoVm.loadMoviesCameos([{ id: 299534 }]);
-  assert.ok(Array.isArray(moviesCameosList), 'moviesCameosList must be an array');
-  assert.equal(cameoVm.state.moviesCameos.length, 1, 'state.moviesCameos must contain 1 movie item');
-  assert.ok(cameoVm.state.moviesCameos[0].cameos[0] instanceof Cameo, 'First cameo must be Cameo instance');
-  console.log(`CameoViewModel.moviesCameos: ${cameoVm.state.moviesCameos[0].cameos.length} cameo trovato per Avengers: Endgame`);
+  const { cameos: endgameCameos } = cameoVm.getMovieCastAndCameos(movieVm.state.selectedMovie, { language: 'it-IT', excludeMainCast: false });
+  assert.ok(endgameCameos.length > 0 && endgameCameos[0] instanceof Cameo, 'getMovieCastAndCameos must return Cameo instances');
+  console.log(`CameoViewModel.getMovieCastAndCameos: ${endgameCameos.length} camei derivati per Avengers: Endgame`);
 
   const personVm = new PersonViewModel(personRepo, { language: 'it-IT' });
-  const actorMovieCameos = await cameoVm.loadActorMovieCameos(7624);
-  assert.ok(Array.isArray(actorMovieCameos), 'actorMovieCameos must be an array');
-  const actorTvCameos = await cameoVm.loadActorTVCameos(7624);
-  assert.ok(Array.isArray(actorTvCameos), 'actorTvCameos must be an array');
   const actorAllCameos = await cameoVm.loadActorCameos(7624);
-  assert.ok(Array.isArray(actorAllCameos), 'actorAllCameos must be an array');
+  assert.ok(Array.isArray(actorAllCameos) && actorAllCameos.length > 0, 'actorAllCameos must be a non-empty array');
   assert.equal(cameoVm.state.actorCameos.length, actorAllCameos.length, 'state.actorCameos must match returned list');
-  console.log(`CameoViewModel.loadActorCameos: ${actorAllCameos.length} camei caricati (Movie: ${actorMovieCameos.length}, TV: ${actorTvCameos.length})`);
-  await personVm.loadPersonProfile(7624);
+  console.log(`CameoViewModel.loadActorCameos: ${actorAllCameos.length} camei caricati`);
+  await personVm.loadPersonFilmography(7624);
   assert.ok(personVm.state.personProfile instanceof Person, 'personProfile must be Person instance');
-  console.log(`PersonViewModel.personProfile: "${personVm.state.personProfile.name}"`);
+  console.log(`PersonViewModel.personProfile: "${personVm.state.personProfile.name}" (${personVm.state.filmography.cast.length} crediti)`);
 
   // 4. UserViewModel (Profilo, Preferenze Leggere, Risoluzione Media, Amicizie, Notifiche, Recensioni)
   divider('4. USER VIEWMODEL: Gestione Profilo, Rete Sociale, Notifiche e Recensioni');

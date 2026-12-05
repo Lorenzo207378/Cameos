@@ -1,28 +1,27 @@
 import { BaseViewModel } from './BaseViewModel.js';
-import { isNumericIdList } from '../utils/media/search.js';
 import { buildPaginationPatch, combinePages, mergeCategoryPatch, planPaginationLoad } from './pagination.js';
 
 /**
+ * Validate that a numeric route/entity identifier is a finite integer (> 0 by default, or >= 0 with allowZero).
+ * @param {number|string|null|undefined} value
+ * @param {{ allowZero?: boolean }} [options={}]
+ * @returns {boolean}
+ */
+export function isValidNumericParam(value, { allowZero = false } = {}) {
+  if (value === null || value === undefined || value === '') return false;
+  const trimmed = typeof value === 'string' ? value.trim() : value;
+  if (trimmed === '') return false;
+  const num = Number(trimmed);
+  if (!Number.isInteger(num)) return false;
+  return allowZero ? num >= 0 : num > 0;
+}
+
+/**
  * MediaCatalogViewModel
- * Specialized ViewModel base class for paginated media catalog feeds, category lists, and media search.
+ * Specialized ViewModel base class for paginated media catalog feeds, category lists, and detail routes.
  * Keeps catalog-specific orchestration separate from core observable state in BaseViewModel.
  */
 export class MediaCatalogViewModel extends BaseViewModel {
-  /**
-   * Build initial observable state properties for a catalog category configuration map.
-   * @param {Array<string>} categoryKeys
-   * @param {string} listSuffix
-   * @param {string} mapProperty
-   * @returns {Record<string, any>}
-   */
-  static buildCategoryInitialState(categoryKeys, listSuffix, mapProperty) {
-    const initial = { [mapProperty]: {}, categoryPagination: {}, feedLoaded: false };
-    for (const key of categoryKeys) {
-      initial[`${key}${listSuffix}`] = [];
-    }
-    return initial;
-  }
-
   /**
    * @param {Object} [initialState={}]
    * @param {Object} [options={}]
@@ -30,8 +29,30 @@ export class MediaCatalogViewModel extends BaseViewModel {
    */
   constructor(initialState = {}, options = {}) {
     super(initialState, options);
-    this.runSearch = this.runSearch.bind(this);
     this.loadPagination = this.loadPagination.bind(this);
+    this.mapPaginatedResult = this.mapPaginatedResult.bind(this);
+  }
+
+  /**
+   * Map a paginated repository response (`results`, `page`, `total_pages`, `total_results`) to catalog state fields.
+   * @protected
+   * @param {string} listKey
+   * @param {Object} [response={}]
+   * @returns {Object}
+   */
+  mapPaginatedResult(listKey, response = {}) {
+    return {
+      [listKey]: response.results || [],
+      page: response.page || 1,
+      totalPages: response.total_pages || 0,
+      totalResults: response.total_results || 0
+    };
+  }
+
+  /** Verifica se un dettaglio legato a un parametro numerico di route e' assente, cambiato o ancora in caricamento. */
+  _isRouteEntityLoading(operationKey, requestedId, targetId) {
+    if (!isValidNumericParam(targetId)) return false;
+    return String(requestedId) !== String(targetId) || this._pendingOperations.has(operationKey);
   }
 
   /** Load multiple catalog categories in parallel, isolating per-category errors. */
@@ -62,26 +83,10 @@ export class MediaCatalogViewModel extends BaseViewModel {
     );
   }
 
-  /** Accept existing positional ViewModel calls as well as the shared parameter object. */
-  _mediaSearchInput(value, page, language, searchBy) {
-    if (value && typeof value === 'object') return { page, language, ...value, searchBy: searchBy || value.searchBy || 'title' };
-    const criterion = searchBy || 'title';
-    const isId = criterion !== 'title' && (typeof value === 'number' || isNumericIdList(String(value)));
-    const key = isId ? (criterion === 'genre' ? 'genreId' : 'personId') : 'query';
-    return { [key]: value, page, language, searchBy: criterion };
-  }
-
-  /**
-   * Share search state and guard against stale responses even when the criterion changes.
-   */
-  async runSearch(task) {
-    return this.runAsync('search', task, (result) => this.mapPaginatedResult('searchResults', result));
-  }
-
-  /** Apply the pre-fetch loading transition for an append, cold load, or retained background revalidation. */
-  _beginPaginationLoad(target, categoryKey, currentPagination, { isAppend, hasRetainedItems }) {
+  /** Applica lo stato di caricamento prima del fetch (append, caricamento a freddo o rivalidazione con elementi gia' presenti). */
+  _beginPaginationLoad(paginationKey, categoryKey, currentPagination, { isAppend, hasRetainedItems }) {
     const setPagination = (pagination) => {
-      this.setState(buildPaginationPatch(this.state, target, categoryKey, pagination));
+      this.setState(buildPaginationPatch(this.state, paginationKey, categoryKey, pagination));
     };
 
     if (isAppend) {
@@ -115,68 +120,62 @@ export class MediaCatalogViewModel extends BaseViewModel {
   }
 
   /**
-   * Common pagination handler for entities/lists (initial multi-page or incremental append).
+   * Common pagination handler for category lists (initial multi-page or incremental append).
    * @param {Object} options
    * @param {string} options.categoryKey - Key identifier (e.g. 'upcoming', 'action')
-   * @param {string} [options.stateProp] - State property to store list (e.g. 'upcomingMovies', 'actorCameos')
+   * @param {string} options.listMapProp - State map property holding category arrays (e.g. 'categoryMovies', 'categorySeries')
    * @param {string} [options.asyncKey] - Operation key for runAsync
-   * @param {string} [options.paginationMapProp] - State property holding map of pagination objects (e.g. 'categoryPagination')
-   * @param {string} [options.paginationProp] - Direct state property holding pagination object (e.g. 'actorCameosPagination')
-   * @param {string} [options.groupedListProp] - State property holding map of lists (e.g. 'categoryMovies')
-   * @param {Function} options.fetchPage - (page) => Promise<{ results: Array<any>, total_pages?: number, totalPages?: number, hasMore?: boolean }>
-   * @param {Function} [options.filterFn] - Optional item filter
-   * @param {(item: any) => any} [options.keyFn] - Optional stable item identity
+   * @param {string} [options.paginationMapProp='categoryPagination'] - State property holding map of pagination objects
+   * @param {Function} options.fetchPage - (page) => Promise<{ results: Array<any>, total_pages?: number }>
    * @param {Object} [options.params={}] - Options { page, initialPages, append, language, retainPages }
    * @returns {Promise<Array<any>>}
    */
   async loadPagination({
     categoryKey,
-    stateProp = `${categoryKey}Movies`,
+    listMapProp,
     asyncKey = `loadPagination_${categoryKey}`,
-    paginationMapProp = undefined,
-    paginationProp = undefined,
-    groupedListProp = undefined,
+    paginationMapProp = 'categoryPagination',
     fetchPage,
-    filterFn = undefined,
-    keyFn = undefined,
     params = {}
   }) {
+    // Pianifica le pagine da richiedere e individua lo stato di paginazione corrente della categoria.
     const plan = planPaginationLoad(this.state, {
       categoryKey,
-      stateProp,
-      paginationProp,
+      listMapProp,
       paginationMapProp,
       params,
       defaultLanguage: this.language
     });
-    const { isAppend, target, currentPagination, language, pages } = plan;
+    const { isAppend, paginationKey, currentPagination, language, pages } = plan;
 
+    // Evita richieste append duplicate se la categoria e' gia' in caricamento o ha esaurito le pagine.
     if (isAppend && (currentPagination.loadingMore || currentPagination.hasMore === false || this._pendingOperations.has(asyncKey))) {
-      return this.state[stateProp] || [];
+      return this.state[listMapProp]?.[categoryKey] || [];
     }
 
-    this._beginPaginationLoad(target, categoryKey, currentPagination, plan);
+    this._beginPaginationLoad(paginationKey, categoryKey, currentPagination, plan);
 
+    // Token di sequenza per ignorare risposte obsolete se parte un nuovo refresh della stessa categoria.
     const requestSeq = (this._requestCounters.get(asyncKey) || 0) + (isAppend ? 0 : 1);
     const isCurrent = () => (this._requestCounters.get(asyncKey) || 0) === requestSeq;
-    const patchPagination = (pagination) => buildPaginationPatch(this.state, target, categoryKey, pagination);
+    const patchPagination = (pagination) => buildPaginationPatch(this.state, paginationKey, categoryKey, pagination);
 
     const executeLoad = async () => {
+      // Scarica le pagine richieste in parallelo e le fonde con gli elementi gia' caricati (solo in append).
       const responses = await Promise.all(pages.map((p) => fetchPage(p)));
-      const existing = isAppend ? (this.state[stateProp] || []) : [];
-      const { items, pagination } = combinePages(responses, pages, isAppend ? currentPagination : {}, existing, filterFn, keyFn || undefined);
+      const existing = isAppend ? (this.state[listMapProp]?.[categoryKey] || []) : [];
+      const { items, pagination } = combinePages(responses, pages, isAppend ? currentPagination : {}, existing);
       /** @type {Record<string, any>} */
       const patch = {
-        [stateProp]: items,
-        ...(groupedListProp ? { [groupedListProp]: { ...this.state[groupedListProp], [categoryKey]: items } } : {}),
+        [listMapProp]: { ...this.state[listMapProp], [categoryKey]: items },
         ...patchPagination({ ...pagination, language, loading: false, error: null })
       };
       return patch;
     };
 
-    // Merge category entries at commit time so concurrent loads preserve each other's state.
+    // Unisce solo la voce della categoria corrente al commit per non sovrascrivere altre categorie caricate in parallelo.
     const mergeCategoryState = (statePatch) => mergeCategoryPatch(
-      this.state, statePatch, categoryKey, [groupedListProp, target.grouped && target.property]
+      this.state, statePatch, categoryKey, [listMapProp, paginationKey]
     );
 
     try {
@@ -195,7 +194,7 @@ export class MediaCatalogViewModel extends BaseViewModel {
       }
     }
 
-    return this.state[stateProp] || [];
+    return this.state[listMapProp]?.[categoryKey] || [];
   }
 }
 

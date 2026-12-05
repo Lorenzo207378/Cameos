@@ -1,6 +1,5 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
 import { Person, isMediaUpcoming, isExcludedMedia, normalizeMediaMetrics } from '../../models/utils/index.js';
-import { BaseBackend } from '../BaseBackend.js';
 
 /** Proietta un credito di filmografia in un formato uniforme preservando i campi originali. */
 function mapFilmographyCredit(item, mediaType) {
@@ -26,12 +25,12 @@ function mapFilmographyCredit(item, mediaType) {
  * Scope: Handles actor profiles, biographies, career filmography, and voice acting credits.
  * Transforms UI parameters into TMDB Person API calls via ApiService and returns typed domain models (Person).
  */
-export class PersonBackend extends BaseBackend {
+export class PersonBackend {
   /**
    * @param {import('../../service/ApiService.js').ApiService} [apiService]
    */
   constructor(apiService = defaultApiService) {
-    super(apiService);
+    this.apiService = apiService;
   }
 
   /**
@@ -46,7 +45,13 @@ export class PersonBackend extends BaseBackend {
     const trimmedQuery = String(query || '').trim();
     if (!trimmedQuery) return { page: 1, total_pages: 0, total_results: 0, results: [] };
     const data = await this.apiService.searchPeople({ query: trimmedQuery, page, language });
-    return this._mapPaginatedResults(data, (item) => new Person(item));
+    return {
+      page: data.page ?? 1,
+      total_pages: data.total_pages ?? 1,
+      total_results: data.total_results ?? 0,
+      ...data,
+      results: (data.results || []).map((item) => new Person(item))
+    };
   }
 
   /**

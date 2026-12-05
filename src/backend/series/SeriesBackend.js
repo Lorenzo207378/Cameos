@@ -3,14 +3,14 @@ import { Series, Season, Episode, isMediaUpcoming } from '../../models/utils/ind
 import { SERIES_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 import { extractCameosFromGuestStars } from '../cameos/cameoClassification.js';
 import { findUpcomingSeason } from './upcomingSeason.js';
-import { BaseBackend } from '../BaseBackend.js';
+import { MediaCatalogBackend } from '../MediaCatalogBackend.js';
 
 /**
  * SeriesBackend
  * Scope: Handles TV series listing, searching, filtering, and hierarchical navigation (series -> seasons -> episodes).
  * Transforms UI parameters into TMDB API calls via ApiService and returns typed domain models (Series, Season, Episode).
  */
-export class SeriesBackend extends BaseBackend {
+export class SeriesBackend extends MediaCatalogBackend {
   /**
    * @param {import('../../service/ApiService.js').ApiService} [apiService]
    */
@@ -20,21 +20,6 @@ export class SeriesBackend extends BaseBackend {
 
   async getGenres(params = {}) {
     return this._getGenres('tv', params);
-  }
-
-  /**
-   * Discover and filter TV series
-   * @param {Object} [params={}]
-   * @param {number} [params.page=1]
-   * @param {string} [params.sortBy='popularity.desc'] - 'popularity.desc' | 'vote_average.desc' | 'first_air_date.desc'
-   * @param {string|number} [params.genreId] - Single genre ID or comma-separated genre IDs
-   * @param {string|number} [params.watchProviderId] - Watch provider ID (e.g. 8 for Netflix, 119 for Prime Video, 337 for Disney+)
-   * @param {string|number} [params.keywords] - TMDB keyword ID
-   * @param {string} [params.language] - Language code (e.g. 'it-IT', 'en-US')
-   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
-   */
-  async discoverSeries(params = {}) {
-    return this._discoverMedia(params, (queryParams) => this.apiService.discoverTv(queryParams), Series);
   }
 
   /**
@@ -154,32 +139,13 @@ export class SeriesBackend extends BaseBackend {
   }
 
   /**
-   * Search TV series by title, genre, actor or director.
+   * Search TV series by title or genre.
    * @param {import('../../utils/media/search.js').MediaSearchParams} [params={}]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
   async searchSeries(params = {}) {
     // Blank spaces are removed by the shared search normalizer.
     return this._searchMedia('tv', params, Series);
-  }
-
-  /**
-   * Search TV series by genre ID or localized name.
-   * @param {import('../../utils/media/search.js').MediaSearchParams} [params={}]
-   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
-   */
-  async searchSeriesByGenre(params = {}) {
-    return this.searchSeries({ ...params, searchBy: 'genre' });
-  }
-
-  /** @param {import('../../utils/media/search.js').MediaSearchParams} [params={}] */
-  async searchSeriesByActor(params = {}) {
-    return this.searchSeries({ ...params, searchBy: 'actor' });
-  }
-
-  /** @param {import('../../utils/media/search.js').MediaSearchParams} [params={}] */
-  async searchSeriesByDirector(params = {}) {
-    return this.searchSeries({ ...params, searchBy: 'director' });
   }
 
   /**

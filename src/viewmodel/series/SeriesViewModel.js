@@ -1,10 +1,8 @@
-import { isValidNumericParam } from '../BaseViewModel.js';
-import { MediaCatalogViewModel } from '../MediaCatalogViewModel.js';
+import { MediaCatalogViewModel, isValidNumericParam } from '../MediaCatalogViewModel.js';
 import { seriesRepository as defaultSeriesRepository } from '../../repository/series/SeriesRepository.js';
 import { SERIES_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 
-const allSeriesCategoryKeys = Object.keys(SERIES_CATEGORY_CONFIG);
-const seriesCategoryKeys = allSeriesCategoryKeys.filter((key) => key !== 'upcoming');
+const seriesCategoryKeys = Object.keys(SERIES_CATEGORY_CONFIG).filter((key) => key !== 'upcoming');
 
 /**
  * Validate seriesId (> 0) and seasonNumber (>= 0 for specials).
@@ -31,25 +29,10 @@ function isValidEpisodeRoute(seriesId, seasonNumber, episodeNumber) {
 
 /**
  * @typedef {Object} SeriesViewModelState
- * @property {Array<import('../../models/Series.js').Series>} seriesList
  * @property {Array<import('../../models/Series.js').Series>} trendingSeries
- * @property {Array<import('../../models/Series.js').Series>} upcomingSeries
- * @property {Array<import('../../models/Series.js').Series>} actionAdventureSeries
- * @property {Array<import('../../models/Series.js').Series>} sciFiFantasySeries
- * @property {Array<import('../../models/Series.js').Series>} comedySeries
- * @property {Array<import('../../models/Series.js').Series>} dramaSeries
- * @property {Array<import('../../models/Series.js').Series>} crimeSeries
- * @property {Array<import('../../models/Series.js').Series>} mysterySeries
- * @property {Array<import('../../models/Series.js').Series>} animationSeries
- * @property {Array<import('../../models/Series.js').Series>} familySeries
- * @property {Array<import('../../models/Series.js').Series>} kidsSeries
- * @property {Array<import('../../models/Series.js').Series>} warPoliticsSeries
- * @property {Array<import('../../models/Series.js').Series>} westernSeries
- * @property {Array<import('../../models/Series.js').Series>} soapSeries
  * @property {Record<string, Array<import('../../models/Series.js').Series>>} categorySeries
  * @property {Record<string, { page: number, totalPages: number, hasMore: boolean, loadingMore: boolean, loading?: boolean, error?: string|null, language?: string }>} categoryPagination
  * @property {boolean} feedLoaded
- * @property {Array<import('../../models/Series.js').Series>} searchResults
  * @property {import('../../models/Series.js').Series|null} selectedSeries
  * @property {import('../../models/Season.js').Season|null} selectedSeason
  * @property {import('../../models/Episode.js').Episode|null} selectedEpisode
@@ -85,10 +68,10 @@ export class SeriesViewModel extends MediaCatalogViewModel {
   constructor(repository = defaultSeriesRepository, options = {}) {
     super(
       {
-        ...MediaCatalogViewModel.buildCategoryInitialState(allSeriesCategoryKeys, 'Series', 'categorySeries'),
-        seriesList: [],
+        categorySeries: {},
+        categoryPagination: {},
+        feedLoaded: false,
         trendingSeries: [],
-        searchResults: [],
         selectedSeries: null,
         selectedSeason: null,
         selectedEpisode: null,
@@ -115,20 +98,6 @@ export class SeriesViewModel extends MediaCatalogViewModel {
   get state() {
     return /** @type {SeriesViewModelState} */ (super.state);
   }
-
-  /**
-   * Discover and filter TV series
-   * @param {Object} [params={}]
-   * @returns {Promise<Object|null>}
-   */
-  discoverSeries = async (params = {}) => {
-    const language = params.language || this.language;
-    return this.runAsync(
-      'discoverSeries',
-      () => this.repository.discoverSeries({ ...params, language }),
-      (res) => this.mapPaginatedResult('seriesList', res)
-    );
-  };
 
   /**
    * Load trending TV series (with strictly released filter by default)
@@ -160,9 +129,8 @@ export class SeriesViewModel extends MediaCatalogViewModel {
     const language = params.language || this.language;
     return this.loadPagination({
       categoryKey: 'upcoming',
-      stateProp: 'upcomingSeries',
+      listMapProp: 'categorySeries',
       paginationMapProp: 'categoryPagination',
-      groupedListProp: 'categorySeries',
       asyncKey: 'loadUpcomingSeries',
       fetchPage: (page) => this.repository.getUpcomingSeries({ ...params, page, language }),
       params
@@ -216,9 +184,8 @@ export class SeriesViewModel extends MediaCatalogViewModel {
     const language = options.language || this.language;
     return this.loadPagination({
       categoryKey,
-      stateProp: `${categoryKey}Series`,
+      listMapProp: 'categorySeries',
       paginationMapProp: 'categoryPagination',
-      groupedListProp: 'categorySeries',
       asyncKey: `loadCategory_${categoryKey}`,
       fetchPage: (page) => this.repository.getSeriesByCategory(categoryKey, { ...options, page, language }),
       params: options
@@ -240,33 +207,6 @@ export class SeriesViewModel extends MediaCatalogViewModel {
       (catKey) => this.loadSeriesFromCategory(catKey, options),
       'SeriesViewModel'
     );
-  };
-
-  /**
-   * Search TV series by title, genre, actor or director. Existing positional title calls remain valid.
-   * @param {string|import('../../utils/media/search.js').MediaSearchParams} query
-   * @param {number} [page=1]
-   * @param {string} [language]
-   * @returns {Promise<Object|null>}
-   */
-  searchSeries = async (query, page = 1, language = this.language) => {
-    const params = this._mediaSearchInput(query, page, language);
-    return this.runSearch(() => this.repository.searchSeries(params));
-  };
-
-  /** Search series using a genre ID, localized name, or MediaSearchParams. */
-  searchSeriesByGenre = async (genre, page = 1, language = this.language) => {
-    return this.searchSeries(this._mediaSearchInput(genre, page, language, 'genre'));
-  };
-
-  /** Search series using a person name, ID, or MediaSearchParams. */
-  searchSeriesByActor = async (actor, page = 1, language = this.language) => {
-    return this.searchSeries(this._mediaSearchInput(actor, page, language, 'actor'));
-  };
-
-  /** Search only Director credits, using a person name, ID, or MediaSearchParams. */
-  searchSeriesByDirector = async (director, page = 1, language = this.language) => {
-    return this.searchSeries(this._mediaSearchInput(director, page, language, 'director'));
   };
 
   /**
@@ -492,22 +432,6 @@ export class SeriesViewModel extends MediaCatalogViewModel {
     return episode && String(episode.seriesId) === String(seriesId)
       && Number(episode.seasonNumber) === Number(seasonNumber)
       && Number(episode.episodeNumber) === Number(episodeNumber) ? episode : null;
-  };
-
-  /**
-   * Reset currently selected series, season, and episode
-   */
-  clearSelection = () => {
-    this._latestSeriesRequest = null;
-    this.setState({
-      selectedSeries: null,
-      selectedSeason: null,
-      selectedEpisode: null,
-      requestedSeriesId: null,
-      seriesError: null,
-      requestedSeason: null,
-      requestedEpisode: null
-    });
   };
 }
 

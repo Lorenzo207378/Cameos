@@ -24,7 +24,6 @@ export default function TVSeries() {
   const {
     state: seriesState,
     trendingSeries,
-    upcomingSeries,
     categorySeries,
     categoryPagination,
     feedLoaded,
@@ -50,8 +49,8 @@ export default function TVSeries() {
   );
 
   const carouselSections = useMemo(
-    () => getSeriesCarouselSections({ upcomingSeries, categorySeries }, t),
-    [upcomingSeries, categorySeries, t]
+    () => getSeriesCarouselSections({ categorySeries }, t),
+    [categorySeries, t]
   );
 
   const loadMoreByCategory = useMemo(() => {

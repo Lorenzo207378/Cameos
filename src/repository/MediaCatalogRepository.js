@@ -81,13 +81,13 @@ export class MediaCatalogRepository extends BaseRepository {
    */
   async _executeMediaSearch(params, ModelClass, { mediaType, saveItems, fetchRemote }) {
     const search = normalizeMediaSearch(params);
-    const { searchBy, query, genreId, personId, page } = search;
+    const { searchBy, query, genreId, page } = search;
     if (searchBy === 'title' && !query) return emptySearchPage();
     const language = this.normalizeLanguage(search.language);
     const isMovie = mediaType === 'movie';
     const prefix = isMovie ? 'search_movies' : 'search_series';
     const queryKey = this.buildCacheKey(searchBy === 'title' ? prefix : `${prefix}_by_${searchBy}`, {
-      ...(genreId ? { genreId } : personId ? { personId } : { query: query.toLowerCase() }),
+      ...(genreId ? { genreId } : { query: query.toLowerCase() }),
       page, language
     });
     const response = await this._executePaginatedQuery(queryKey, () => fetchRemote({ ...search, language }), ModelClass, {

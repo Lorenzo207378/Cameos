@@ -42,7 +42,7 @@ for (const type of ['movie', 'tv']) {
   assert.equal(vm.state.feedLoaded, true);
   assert.equal(vm.state.error, null);
   assert.ok((vm.state.trendingMovies || vm.state.trendingSeries).length > 0);
-  assert.ok((vm.state.upcomingMovies || vm.state.upcomingSeries).length > 0);
+  assert.ok((vm.state.categoryMovies?.upcoming || vm.state.categorySeries?.upcoming || []).length > 0);
   const coldCalls = calls.length;
   const firstMs = Math.round(performance.now()-start);
   await load();

@@ -1,4 +1,4 @@
-import { useState, useEffect, useSyncExternalStore, useMemo, useCallback } from 'react';
+import { useState, useEffect, useSyncExternalStore, useMemo } from 'react';
 import { subscribeNetworkStatus } from '../utils/networkStatus.js';
 import { normalizeSearchRequest } from '../utils/media/search.js';
 import { SeriesViewModel } from './series/SeriesViewModel.js';
@@ -31,6 +31,7 @@ export function useViewModel(createViewModel, { language = undefined } = {}) {
 
   const state = useSyncExternalStore(vm.subscribe, vm.getSnapshot, vm.getSnapshot);
 
+  // Sincronizza lingua attiva e stato di rete con l'istanza ViewModel.
   useEffect(() => {
     if (language) {
       vm.setLanguage(language);
@@ -41,6 +42,7 @@ export function useViewModel(createViewModel, { language = undefined } = {}) {
     vm.updateConnectivity(online);
   }), [vm]);
 
+  // Costruisce il proxy esposto alla View: copia lo snapshot `state` e ri-associa i soli selettori reattivi.
   return useMemo(() => {
     const bound = Object.create(vm);
     /** @type {PropertyDescriptorMap} */
@@ -69,47 +71,40 @@ export function useViewModel(createViewModel, { language = undefined } = {}) {
   }, [vm, state]);
 }
 
-// Catalog and detail instances outlive sibling mounts so overview, preferences, search, and reviews share state.
-let sharedSeriesVM = null;
-let sharedMovieVM = null;
-let sharedSearchVM = null;
-let sharedUserVM = null;
-let sharedReviewVM = null;
+// Registro unico per i ViewModel condivisi tra route sorelle (catalogo, ricerca, profilo proprio, recensioni).
+/** @type {Map<string, import('./BaseViewModel.js').BaseViewModel>} */
+const sharedViewModels = new Map();
+
+/**
+ * Restituisce (o crea al primo accesso) l'istanza ViewModel condivisa associata a `key`.
+ * @template {import('./BaseViewModel.js').BaseViewModel} T
+ * @param {string} key
+ * @param {() => T} create
+ * @returns {T}
+ */
+function getSharedInstance(key, create) {
+  let instance = /** @type {T|undefined} */ (sharedViewModels.get(key));
+  if (!instance) {
+    instance = create();
+    sharedViewModels.set(key, instance);
+  }
+  return instance;
+}
 
 export function getSharedSeriesViewModel(options = {}) {
-  if (!sharedSeriesVM) {
-    sharedSeriesVM = new SeriesViewModel(undefined, options);
-  }
-  return sharedSeriesVM;
+  return getSharedInstance('series', () => new SeriesViewModel(undefined, options));
 }
 
 export function getSharedMovieViewModel(options = {}) {
-  if (!sharedMovieVM) {
-    sharedMovieVM = new MovieViewModel(undefined, options);
-  }
-  return sharedMovieVM;
+  return getSharedInstance('movie', () => new MovieViewModel(undefined, options));
 }
 
 export function getSharedSearchViewModel(options = {}) {
-  if (!sharedSearchVM) {
-    sharedSearchVM = new SearchViewModel(undefined, options);
-  }
-  return sharedSearchVM;
-}
-
-export function getSharedUserViewModel(options = {}) {
-  if (!sharedUserVM) {
-    sharedUserVM = new UserViewModel(undefined, options);
-  }
-  return sharedUserVM;
+  return getSharedInstance('search', () => new SearchViewModel(undefined, options));
 }
 
 export function resetSharedViewModels() {
-  sharedSeriesVM = null;
-  sharedMovieVM = null;
-  sharedSearchVM = null;
-  sharedUserVM = null;
-  sharedReviewVM = null;
+  sharedViewModels.clear();
 }
 
 export function useSeriesViewModel({ language = 'it-IT', repository = undefined } = {}) {
@@ -173,7 +168,7 @@ export function useUserViewModel({
   const bound = useViewModel(
     () => {
       const vm = (shared && !repository)
-        ? getSharedUserViewModel({ language })
+        ? getSharedInstance('user', () => new UserViewModel(undefined, { language }))
         : new UserViewModel(repository, { language });
       if (initialUser) {
         vm.syncFromUser(initialUser);
@@ -190,88 +185,6 @@ export function useUserViewModel({
   }, [initialUser, bound.viewModel]);
 
   return bound;
-}
-
-/**
- * Shared profile loader hook for own and visitor profile routes.
- * Reuses `sharedUserVM` for own profile routes (preserving hydrated lists between `Profile` and
- * `ProfileMediaCategory`), isolates visitor profiles on a fresh `UserViewModel`, and re-hydrates
- * media lists via Repository cache/network when the active language changes.
- *
- * @param {Object} options
- * @param {string} [options.routeUid]
- * @param {Object|null} [options.user]
- * @param {Object|null} [options.userProfile]
- * @param {string} options.normalizedLang
- * @param {boolean} [options.enabled=true]
- */
-export function useProfileLoader({
-  routeUid = undefined,
-  user = null,
-  userProfile = null,
-  normalizedLang,
-  enabled = true
-}) {
-  const isVisitor = Boolean(routeUid && (!user?.uid || routeUid !== user.uid));
-  const targetUid = isVisitor ? routeUid : (user?.uid || null);
-
-  const userVm = useUserViewModel({
-    language: normalizedLang,
-    initialUser: isVisitor ? null : (userProfile || user),
-    shared: !isVisitor
-  });
-  const {
-    currentUser,
-    loadedUid,
-    loadedLanguage,
-    watchlist,
-    favorites,
-    watched,
-    reviews,
-    friends,
-    resolvedWatchlist,
-    resolvedFavorites,
-    resolvedWatched,
-    resolvedReviews,
-    loading,
-    error,
-    isOffline,
-    loadProfile
-  } = userVm;
-
-  useEffect(() => {
-    if (!enabled || !user?.uid || !targetUid) return;
-    if (loadedUid === targetUid && loadedLanguage === normalizedLang) return;
-    void loadProfile(targetUid, { isVisitor, language: normalizedLang });
-  }, [enabled, user?.uid, targetUid, isVisitor, loadedUid, loadedLanguage, normalizedLang, loadProfile]);
-
-  const retry = useCallback(() => {
-    if (!enabled || !user?.uid || !targetUid) return;
-    void loadProfile(targetUid, { isVisitor, language: normalizedLang, force: true });
-  }, [enabled, user?.uid, targetUid, isVisitor, loadProfile, normalizedLang]);
-
-  const isInitialLoading = Boolean(enabled && user?.uid && targetUid && loadedUid !== targetUid && !error);
-
-  return {
-    isVisitor,
-    targetUid,
-    currentUser,
-    watchlist,
-    favorites,
-    watched,
-    reviews,
-    friends,
-    resolvedWatchlist,
-    resolvedFavorites,
-    resolvedWatched,
-    resolvedReviews,
-    loading,
-    isInitialLoading,
-    error,
-    isOffline,
-    retry,
-    userVm
-  };
 }
 
 /**
@@ -302,11 +215,12 @@ export function useNotificationViewModel({ language = 'it-IT', repository = unde
  * @param {import('../repository/reviews/ReviewRepository.js').ReviewRepository} [options.repository]
  */
 export function useReviewViewModel({ language = 'it-IT', repository = undefined } = {}) {
-  return useViewModel(() => {
-    if (repository) return new ReviewViewModel(repository, { language });
-    sharedReviewVM ||= new ReviewViewModel(undefined, { language });
-    return sharedReviewVM;
-  }, { language });
+  return useViewModel(
+    () => (repository
+      ? new ReviewViewModel(repository, { language })
+      : getSharedInstance('review', () => new ReviewViewModel(undefined, { language }))),
+    { language }
+  );
 }
 
 export default useViewModel;

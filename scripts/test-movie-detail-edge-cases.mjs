@@ -37,7 +37,7 @@ test('MovieViewModel.loadMovieDetails supports options+force, validates numeric 
       if (returnNull) return null;
       return new Movie({ id: params.movieId, titles: { it: 'Film IT', en: 'Movie EN' }, status: 'Released', runtime: 135 });
     },
-    async discoverMovies() {
+    async getTrendingMovies() {
       return { results: [], page: 1, total_pages: 1, total_results: 0 };
     }
   };
@@ -70,7 +70,7 @@ test('MovieViewModel.loadMovieDetails supports options+force, validates numeric 
   shouldFail = true;
   await Promise.all([
     vm.loadMovieDetails({ movieId: 104, appendCredits: true, language: 'it-IT', force: true }),
-    vm.discoverMovies({ page: 1 })
+    vm.loadTrendingMovies({ page: 1 })
   ]);
   assert.equal(vm.isMovieLoading(104), false);
   assert.equal(vm.state.movieError, 'Movie service unavailable');
@@ -98,35 +98,30 @@ test('MovieViewModel.loadMovieDetails supports options+force, validates numeric 
   await pendingFirst;
   assert.equal(raceVm.state.movieError, null, 'Stale rejection on same movieId must never overwrite newer retry success');
   assert.equal(raceVm.state.selectedMovie?.id, 200);
-
-  // clearSelection cancels any in-flight movieError commit
-  const slowClear = deferred();
-  const clearVm = new MovieViewModel(/** @type {any} */ ({
-    getMovieDetails: () => slowClear.promise
-  }));
-  const pendingClear = clearVm.loadMovieDetails({ movieId: 201 });
-  clearVm.clearSelection();
-  slowClear.reject(new Error('Aborted after clear'));
-  await pendingClear;
-  assert.equal(clearVm.state.movieError, null);
 });
 
-test('CameoViewModel.loadMovieCameos forwards force option to CameoRepository.getMovieCameos', async () => {
+test('CameoViewModel.loadActorCameos forwards force option to CameoRepository', async () => {
   const calls = [];
   const repo = {
-    async getMovieCameos(params) {
-      calls.push(params);
-      return { movie: new Movie({ id: params.movieId, cast: [] }), cameos: [] };
+    async getActorMovieCameos(params) {
+      calls.push({ kind: 'movie', ...params });
+      return [];
+    },
+    async getActorCareerCameos(params) {
+      calls.push({ kind: 'tv', ...params });
+      return [];
     }
   };
 
   const vm = new CameoViewModel(/** @type {any} */ (repo), { language: 'it-IT' });
-  await vm.loadMovieCameos({ movieId: 55, minPopularity: 8, language: 'en-US', force: true });
-  await vm.loadMovieCameos({ movieId: 56, minPopularity: 8, language: 'it-IT' });
+  await vm.loadActorCameos({ personId: 55, language: 'en-US', force: true });
+  await vm.loadActorCameos(56, 'it-IT');
 
-  assert.equal(calls.length, 2);
-  assert.deepEqual(calls[0], { movieId: 55, minPopularity: 8, language: 'en-US', force: true });
-  assert.deepEqual(calls[1], { movieId: 56, minPopularity: 8, language: 'it-IT' });
+  assert.equal(calls.length, 4);
+  assert.deepEqual(calls[0], { kind: 'movie', personId: 55, language: 'en-US', force: true });
+  assert.deepEqual(calls[1], { kind: 'tv', personId: 55, language: 'en-US', force: true });
+  assert.deepEqual(calls[2], { kind: 'movie', personId: 56, language: 'it-IT' });
+  assert.deepEqual(calls[3], { kind: 'tv', personId: 56, language: 'it-IT' });
 });
 
 test('Movie, Series, and Episode localization getters honor explicit lang independently of saved localStorage language', () => {

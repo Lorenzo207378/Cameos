@@ -65,24 +65,24 @@ test('an older async response still resolves for its caller but cannot overwrite
   assert.equal(vm.state.loading, false);
 });
 
-test('pagination replaces duplicate items in place and respects explicit completion', async () => {
-  const vm = new MediaCatalogViewModel({ entries: [], entriesPagination: { page: 1, totalPages: 4, hasMore: true } });
+test('pagination replaces duplicate items in place and stops when reaching total_pages', async () => {
+  const vm = new MediaCatalogViewModel({ categories: {}, categoryPagination: {} });
   const load = (params, response) => vm.loadPagination({
-    categoryKey: 'entries', stateProp: 'entries', paginationProp: 'entriesPagination',
+    categoryKey: 'entries', listMapProp: 'categories', paginationMapProp: 'categoryPagination',
     params, fetchPage: async () => response
   });
-  await load({}, { results: [{ id: 1, title: 'first' }, { id: 2 }], total_pages: 4 });
-  await load({ append: true }, { results: [{ id: 1, title: 'updated' }, { id: 3 }], hasMore: false });
-  assert.deepEqual(vm.state.entries, [{ id: 1, title: 'updated' }, { id: 2 }, { id: 3 }]);
-  assert.deepEqual(vm.state.entriesPagination, { page: 2, totalPages: 4, hasMore: false, loadingMore: false, loading: false, error: null, language: 'it-IT' });
-  await load({ append: true }, { results: [{ id: 4 }] });
-  assert.equal(vm.state.entries.length, 3);
+  await load({}, { results: [{ id: 1, title: 'first' }, { id: 2 }], total_pages: 2 });
+  await load({ append: true }, { results: [{ id: 1, title: 'updated' }, { id: 3 }], total_pages: 2 });
+  assert.deepEqual(vm.state.categories.entries, [{ id: 1, title: 'updated' }, { id: 2 }, { id: 3 }]);
+  assert.deepEqual(vm.state.categoryPagination.entries, { page: 2, totalPages: 2, hasMore: false, loadingMore: false, loading: false, error: null, language: 'it-IT' });
+  await load({ append: true }, { results: [{ id: 4 }], total_pages: 2 });
+  assert.equal(vm.state.categories.entries.length, 3);
 });
 
 test('concurrent category pagination preserves both category maps', async () => {
   const vm = new MediaCatalogViewModel({ categoryPagination: {}, categories: {} });
   const first = deferred();
-  const load = (categoryKey, fetchPage) => vm.loadPagination({ categoryKey, groupedListProp: 'categories', fetchPage });
+  const load = (categoryKey, fetchPage) => vm.loadPagination({ categoryKey, listMapProp: 'categories', fetchPage });
   const pending = load('first', () => first.promise);
   await load('second', async () => ({ results: [{ id: 2 }], total_pages: 3 }));
   first.resolve({ results: [{ id: 1 }], total_pages: 2 });
@@ -242,7 +242,7 @@ test('career cameos preserve movie billing thresholds, TV episode limits, explic
     };
   } });
   const movies = await backend.getActorMovieCameos({ personId: 42 });
-  const series = await backend.getActorTVCameos({ personId: 42 });
+  const series = await backend.getActorCareerCameos({ personId: 42 });
   assert.deepEqual(movies.map((item) => item.id), [3, 2]);
   assert.deepEqual(series.map((item) => item.id), [7, 6]);
   assert.equal(movies[1].releaseDate, '2020-01-01');
@@ -283,9 +283,9 @@ test('career cameos and media cameos enforce symmetric popularity threshold and 
 
   const [highMovies, highSeries, lowMovies, lowSeries] = await Promise.all([
     highPopBackend.getActorMovieCameos({ personId: 11824 }),
-    highPopBackend.getActorTVCameos({ personId: 11824 }),
+    highPopBackend.getActorCareerCameos({ personId: 11824 }),
     lowPopBackend.getActorMovieCameos({ personId: 20001 }),
-    lowPopBackend.getActorTVCameos({ personId: 20001 })
+    lowPopBackend.getActorCareerCameos({ personId: 20001 })
   ]);
 
   const mediaMovie = extractCameosFromMovieCast({

@@ -92,10 +92,10 @@ test('list completeness heuristics cannot overwrite detail credits',async()=>{
  const storage=new IndexedDBService();
  const repo=new MovieRepository({
   getMovieDetails:async()=>new Movie({id:1,title:'Full',status:'Released',runtime:90,cast:[actor]}),
-  discoverMovies:async()=>({page:1,total_pages:1,results:[new Movie({id:1,title:'List',status:'Released',runtime:90})]})
+  getTrendingMovies:async()=>({page:1,total_pages:1,results:[new Movie({id:1,title:'List',status:'Released',runtime:90})]})
  },storage);
  await repo.getMovieDetails({movieId:1,language:'en-US'});
- const list=await repo.discoverMovies({language:'en-US'});
+ const list=await repo.getTrendingMovies({language:'en-US'});
  assert.equal(list.results[0].isComplete,true,'technical details alone are not a guarantee of credits');
  repo.setOnlineOverride(false);
  assert.equal((await repo.getMovieDetails({movieId:1,language:'en-US'})).cast[0].name,'Full credits');
@@ -106,7 +106,7 @@ for (const kind of ['movie', 'series']) {
   const storage = new IndexedDBService();
   const Model = kind === 'movie' ? Movie : Series;
   const store = kind === 'movie' ? STORES.MOVIES : STORES.SERIES;
-  const discover = kind === 'movie' ? 'discoverMovies' : 'discoverSeries';
+  const listMethod = kind === 'movie' ? 'getTrendingMovies' : 'getTrendingSeries';
   const details = kind === 'movie' ? 'getMovieDetails' : 'getSeriesDetails';
   const Repository = kind === 'movie' ? MovieRepository : SeriesRepository;
   const params = { movieId: 1, seriesId: 1, language: 'en-US' };
@@ -120,10 +120,10 @@ for (const kind of ['movie', 'series']) {
    return originalPutMany(storeName, ...args);
   };
   const repo = new Repository({
-   [discover]: async () => ({page:1,total_pages:1,results:[new Model({id:1,title:'List',name:'List'})]}),
+   [listMethod]: async () => ({page:1,total_pages:1,results:[new Model({id:1,title:'List',name:'List'})]}),
    [details]: async () => new Model({id:1,title:'Full',name:'Full',cast:[actor]})
   }, storage);
-  const listRequest = repo[discover](params);
+  const listRequest = repo[listMethod](params);
   await started;
   await repo[details](params);
   finishWrite();
@@ -138,10 +138,10 @@ for (const kind of ['movie', 'series']) {
   const storage = new IndexedDBService();
   const Model = kind === 'movie' ? Movie : Series;
   const Repository = kind === 'movie' ? MovieRepository : SeriesRepository;
-  const discover = kind === 'movie' ? 'discoverMovies' : 'discoverSeries';
+  const listMethod = kind === 'movie' ? 'getTrendingMovies' : 'getTrendingSeries';
   const details = kind === 'movie' ? 'getMovieDetails' : 'getSeriesDetails';
   const repo = new Repository({
-   [discover]: async ({ language }) => ({
+   [listMethod]: async ({ language }) => ({
     page: 1, total_pages: 1,
     results: [new Model({ id: 1, title: `List ${language}`, name: `List ${language}` })]
    }),
@@ -153,7 +153,7 @@ for (const kind of ['movie', 'series']) {
 
   // Full detail cached in en-US; only list summary cached in it-IT
   await repo[details]({ ...params, language: 'en-US' });
-  await repo[discover]({ language: 'it-IT' });
+  await repo[listMethod]({ language: 'it-IT' });
   repo.setOnlineOverride(false);
 
   // Offline in it-IT must return the it-IT summary (never mix in the en-US detail)

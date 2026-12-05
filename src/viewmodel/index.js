@@ -2,6 +2,7 @@ export * from './BaseViewModel.js';
 export * from './MediaCatalogViewModel.js';
 export * from './search/SearchViewModel.js';
 export * from './useViewModel.js';
+export * from './useProfileLoader.js';
 export * from './series/SeriesViewModel.js';
 export * from './movies/MovieViewModel.js';
 export * from './cameos/CameoViewModel.js';

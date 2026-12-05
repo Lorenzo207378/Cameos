@@ -1,33 +1,15 @@
-import { isValidNumericParam } from '../BaseViewModel.js';
-import { MediaCatalogViewModel } from '../MediaCatalogViewModel.js';
+import { MediaCatalogViewModel, isValidNumericParam } from '../MediaCatalogViewModel.js';
 import { movieRepository as defaultMovieRepository } from '../../repository/movies/MovieRepository.js';
 import { MOVIE_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 
-const allMovieCategoryKeys = Object.keys(MOVIE_CATEGORY_CONFIG);
-const movieCategoryKeys = allMovieCategoryKeys.filter((key) => key !== 'upcoming');
+const movieCategoryKeys = Object.keys(MOVIE_CATEGORY_CONFIG).filter((key) => key !== 'upcoming');
 
 /**
  * @typedef {Object} MovieViewModelState
- * @property {Array<import('../../models/Movie.js').Movie>} moviesList
  * @property {Array<import('../../models/Movie.js').Movie>} trendingMovies
- * @property {Array<import('../../models/Movie.js').Movie>} upcomingMovies
- * @property {Array<import('../../models/Movie.js').Movie>} actionMovies
- * @property {Array<import('../../models/Movie.js').Movie>} comedyMovies
- * @property {Array<import('../../models/Movie.js').Movie>} romanceMovies
- * @property {Array<import('../../models/Movie.js').Movie>} crimeMovies
- * @property {Array<import('../../models/Movie.js').Movie>} sciFiMovies
- * @property {Array<import('../../models/Movie.js').Movie>} fantasyMovies
- * @property {Array<import('../../models/Movie.js').Movie>} horrorMovies
- * @property {Array<import('../../models/Movie.js').Movie>} sagasMovies
- * @property {Array<import('../../models/Movie.js').Movie>} dramaMovies
- * @property {Array<import('../../models/Movie.js').Movie>} animationMovies
- * @property {Array<import('../../models/Movie.js').Movie>} thrillerMovies
- * @property {Array<import('../../models/Movie.js').Movie>} adventureMovies
- * @property {Array<import('../../models/Movie.js').Movie>} warMovies
  * @property {Record<string, Array<import('../../models/Movie.js').Movie>>} categoryMovies
  * @property {Record<string, { page: number, totalPages: number, hasMore: boolean, loadingMore: boolean, loading?: boolean, error?: string|null, language?: string }>} categoryPagination
  * @property {boolean} feedLoaded
- * @property {Array<import('../../models/Movie.js').Movie>} searchResults
  * @property {import('../../models/Movie.js').Movie|null} selectedMovie
  * @property {number|string|null} requestedMovieId
  * @property {string|null} movieError
@@ -59,10 +41,10 @@ export class MovieViewModel extends MediaCatalogViewModel {
     constructor(repository = defaultMovieRepository, options = {}) {
         super(
             {
-                ...MediaCatalogViewModel.buildCategoryInitialState(allMovieCategoryKeys, 'Movies', 'categoryMovies'),
-                moviesList: [],
+                categoryMovies: {},
+                categoryPagination: {},
+                feedLoaded: false,
                 trendingMovies: [],
-                searchResults: [],
                 selectedMovie: null,
                 requestedMovieId: null,
                 movieError: null,
@@ -85,20 +67,6 @@ export class MovieViewModel extends MediaCatalogViewModel {
     get state() {
         return /** @type {MovieViewModelState} */ (super.state);
     }
-
-    /**
-     * Discover and filter movies
-     * @param {Object} [params={}]
-     * @returns {Promise<Object|null>}
-     */
-    discoverMovies = async (params = {}) => {
-        const language = params.language || this.language;
-        return await this.runAsync(
-            'discoverMovies',
-            () => this.repository.discoverMovies({...params, language}),
-            (res) => this.mapPaginatedResult('moviesList', res)
-        );
-    };
 
     /**
      * Load trending movies (with strictly released filter)
@@ -130,9 +98,8 @@ export class MovieViewModel extends MediaCatalogViewModel {
         const language = params.language || this.language;
         return this.loadPagination({
             categoryKey: 'upcoming',
-            stateProp: 'upcomingMovies',
+            listMapProp: 'categoryMovies',
             paginationMapProp: 'categoryPagination',
-            groupedListProp: 'categoryMovies',
             asyncKey: 'loadUpcomingMovies',
             fetchPage: (page) => this.repository.getUpcomingMovies({...params, page, language}),
             params
@@ -187,9 +154,8 @@ export class MovieViewModel extends MediaCatalogViewModel {
         const language = params.language || this.language;
         return this.loadPagination({
             categoryKey,
-            stateProp: `${categoryKey}Movies`,
+            listMapProp: 'categoryMovies',
             paginationMapProp: 'categoryPagination',
-            groupedListProp: 'categoryMovies',
             asyncKey: `loadCategory_${categoryKey}`,
             fetchPage: (page) => this.repository.getMoviesByCategory(categoryKey, {...params, page, language}),
             params
@@ -213,39 +179,6 @@ export class MovieViewModel extends MediaCatalogViewModel {
         );
     };
 
-
-    /**
-     * Search movies by title, genre, actor or director. Existing positional title calls remain valid.
-     * @param {string|import('../../utils/media/search.js').MediaSearchParams} query
-     * @param {number} [page=1]
-     * @param {string} [language]
-     * @returns {Promise<Object|null>}
-     */
-    searchMovies = async (query, page = 1, language = this.language) => {
-        const params = this._mediaSearchInput(query, page, language);
-        return this.runSearch(() => this.repository.searchMovies(params));
-    };
-
-    /**
-     * Search movies by genre ID or localized name.
-     * @param {number|string|import('../../utils/media/search.js').MediaSearchParams} genreId
-     * @param {number} [page=1]
-     * @param {string} [language]
-     * @returns {Promise<Object|null>}
-     */
-    searchMoviesByGenre = async (genreId, page = 1, language = this.language) => {
-        return this.searchMovies(this._mediaSearchInput(genreId, page, language, 'genre'));
-    };
-
-    /** Search movies using a person name, ID, or MediaSearchParams. */
-    searchMoviesByActor = async (actor, page = 1, language = this.language) => {
-        return this.searchMovies(this._mediaSearchInput(actor, page, language, 'actor'));
-    };
-
-    /** Search only Director credits, using a person name, ID, or MediaSearchParams. */
-    searchMoviesByDirector = async (director, page = 1, language = this.language) => {
-        return this.searchMovies(this._mediaSearchInput(director, page, language, 'director'));
-    };
 
     /**
      * Load full movie details by ID
@@ -297,14 +230,6 @@ export class MovieViewModel extends MediaCatalogViewModel {
 
     /** Distinguish an unrequested route from a completed request without waiting for unrelated operations. */
     isMovieLoading = (movieId) => this._isRouteEntityLoading('loadMovieDetails', this.state.requestedMovieId, movieId);
-
-    /**
-     * Reset currently selected movie
-     */
-    clearSelection = () => {
-        this._latestMovieRequest = null;
-        this.setState({selectedMovie: null, requestedMovieId: null, movieError: null});
-    };
 }
 
 export default MovieViewModel;

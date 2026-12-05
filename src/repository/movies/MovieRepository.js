@@ -48,35 +48,6 @@ export class MovieRepository extends MediaCatalogRepository {
   }
 
   /**
-   * Discover and filter movies (Network-First + IndexedDB Fallback)
-   * @param {Object} [params={}]
-   * @param {number} [params.page=1]
-   * @param {string} [params.sortBy='popularity.desc']
-   * @param {string|number} [params.genreId]
-   * @param {string|number} [params.watchProviderId]
-   * @param {string|number} [params.keywords]
-   * @param {string} [params.language]
-   * @param {boolean} [params.force=false]
-   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
-   */
-  async discoverMovies(params = {}) {
-    return this._executeMediaCatalogPage(Movie, {
-      prefix: 'discover_movies',
-      queryParams: {
-        page: params.page ?? 1,
-        sortBy: params.sortBy ?? 'popularity.desc',
-        genreId: params.genreId,
-        watchProviderId: params.watchProviderId,
-        keywords: params.keywords
-      },
-      language: params.language,
-      force: params.force,
-      fetchRemote: (lang) => this.backend.discoverMovies({ ...params, language: lang }),
-      saveItems: (results, lang) => this._saveMovieItemsFromList(results, lang)
-    });
-  }
-
-  /**
    * Get upcoming movies with future release date (Network-First + IndexedDB Fallback)
    * @param {Object} [params={}]
    * @param {number} [params.page=1]
@@ -158,7 +129,7 @@ export class MovieRepository extends MediaCatalogRepository {
   }
 
   /**
-   * Search movies by title, genre, actor or director
+   * Search movies by title or genre
    * @param {import('../../utils/media/search.js').MediaSearchParams} [params={}]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
@@ -168,21 +139,6 @@ export class MovieRepository extends MediaCatalogRepository {
       fetchRemote: (search) => this.backend.searchMovies(search),
       saveItems: (results, language) => this._saveMovieItemsFromList(results, language)
     });
-  }
-
-  /** @param {import('../../utils/media/search.js').MediaSearchParams} [params={}] */
-  async searchMoviesByGenre(params = {}) {
-    return this.searchMovies({ ...params, searchBy: 'genre' });
-  }
-
-  /** @param {import('../../utils/media/search.js').MediaSearchParams} [params={}] */
-  async searchMoviesByActor(params = {}) {
-    return this.searchMovies({ ...params, searchBy: 'actor' });
-  }
-
-  /** @param {import('../../utils/media/search.js').MediaSearchParams} [params={}] */
-  async searchMoviesByDirector(params = {}) {
-    return this.searchMovies({ ...params, searchBy: 'director' });
   }
 
   /**
