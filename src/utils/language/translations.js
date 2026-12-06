@@ -737,7 +737,7 @@ export const translations = {
         // Detail Pages
         detail: {
             goBack: 'Go back',
-            alsoKnownAs: 'Also known a',
+            alsoKnownAs: 'Also known as',
             backToSeries: 'Back to series',
             seriesIdLabel: 'Series ID: {id}',
             seasonOverviewFallback: 'All episodes and special cameos of season {number} of {name}.',

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
+import { PersonViewModel } from '../src/viewmodel/person/PersonViewModel.js';
 import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';
 import { CameoRepository } from '../src/repository/cameos/CameoRepository.js';
 import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
@@ -10,6 +11,7 @@ import { MAIN_CAST_CUTOFF, extractCameosFromMovieCast, extractCameosFromGuestSta
 import { Movie } from '../src/models/Movie.js';
 import { Series } from '../src/models/Series.js';
 import { Episode } from '../src/models/Episode.js';
+import { Person } from '../src/models/Person.js';
 import { Cameo } from '../src/models/Cameo.js';
 import { WatchProvider } from '../src/models/WatchProvider.js';
 import { excludeCameosFromCast, formatMillions, formatWatchProviders } from '../src/utils/formatters.js';
@@ -100,28 +102,59 @@ test('MovieViewModel.loadMovieDetails supports options+force, validates numeric 
   assert.equal(raceVm.state.selectedMovie?.id, 200);
 });
 
-test('CameoViewModel.loadActorCameos forwards force option to CameoRepository', async () => {
+test('PersonViewModel.loadPersonFilmography supports options+force, validates numeric IDs, isolates personError and discards stale failures', async () => {
   const calls = [];
+  let shouldFail = false;
   const repo = {
-    async getActorMovieCameos(params) {
-      calls.push({ kind: 'movie', ...params });
-      return [];
-    },
-    async getActorCareerCameos(params) {
-      calls.push({ kind: 'tv', ...params });
-      return [];
+    async getPersonFilmography(params) {
+      calls.push(params);
+      if (shouldFail) throw new Error('Network unavailable');
+      return { profile: new Person({ id: Number(params.personId), name: 'Stan Lee' }), cast: [], crew: [] };
     }
   };
 
-  const vm = new CameoViewModel(/** @type {any} */ (repo), { language: 'it-IT' });
-  await vm.loadActorCameos({ personId: 55, language: 'en-US', force: true });
-  await vm.loadActorCameos(56, 'it-IT');
+  const vm = new PersonViewModel(/** @type {any} */ (repo), { language: 'it-IT' });
+  assert.equal(vm.isPersonLoading('abc'), false);
+  assert.equal(vm.isPersonLoading('0'), false);
+  assert.equal(vm.isPersonLoading('55'), true);
 
-  assert.equal(calls.length, 4);
-  assert.deepEqual(calls[0], { kind: 'movie', personId: 55, language: 'en-US', force: true });
-  assert.deepEqual(calls[1], { kind: 'tv', personId: 55, language: 'en-US', force: true });
-  assert.deepEqual(calls[2], { kind: 'movie', personId: 56, language: 'it-IT' });
-  assert.deepEqual(calls[3], { kind: 'tv', personId: 56, language: 'it-IT' });
+  assert.equal(await vm.loadPersonFilmography('abc'), null);
+  assert.equal(await vm.loadPersonFilmography({ personId: 0 }), null);
+  assert.equal(calls.length, 0);
+
+  await vm.loadPersonFilmography({ personId: 55, language: 'en-US', force: true });
+  await vm.loadPersonFilmography(56, { language: 'it-IT' });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].force, true);
+  assert.equal(calls[0].language, 'en-US');
+  assert.equal(calls[1].force, undefined);
+  assert.equal(calls[1].language, 'it-IT');
+  assert.equal(vm.state.personError, null);
+  assert.equal(vm.isPersonLoading(56), false);
+
+  shouldFail = true;
+  assert.equal(await vm.loadPersonFilmography({ personId: 99, force: true }), null);
+  assert.equal(vm.state.requestedPersonId, 99);
+  assert.equal(vm.state.personError, 'Network unavailable');
+
+  // Stale rejection on same personId must never overwrite a newer retry success
+  const slowFirst = deferred();
+  let attempt = 0;
+  const raceVm = new PersonViewModel(/** @type {any} */ ({
+    getPersonFilmography: ({ personId }) => {
+      attempt += 1;
+      return attempt === 1
+        ? slowFirst.promise
+        : Promise.resolve({ profile: new Person({ id: Number(personId), name: 'Recovered' }), cast: [], crew: [] });
+    }
+  }));
+  const pendingFirst = raceVm.loadPersonFilmography({ personId: 200 });
+  const retried = await raceVm.loadPersonFilmography({ personId: 200, force: true });
+  assert.equal(retried?.profile?.id, 200);
+  slowFirst.reject(new Error('Stale first attempt timed out'));
+  await pendingFirst;
+  assert.equal(raceVm.state.personError, null);
+  assert.equal(raceVm.state.personProfile?.id, 200);
 });
 
 test('Movie, Series, and Episode localization getters honor explicit lang independently of saved localStorage language', () => {

@@ -2,6 +2,21 @@ import { isNetworkOnline } from '../utils/networkStatus.js';
 import { normalizeLanguage as normalizeLangTag } from '../utils/language/languages.js';
 
 /**
+ * Validate that a numeric route/entity identifier is a finite integer (> 0 by default, or >= 0 with allowZero).
+ * @param {number|string|null|undefined} value
+ * @param {{ allowZero?: boolean }} [options={}]
+ * @returns {boolean}
+ */
+export function isValidNumericParam(value, { allowZero = false } = {}) {
+  if (value === null || value === undefined || value === '') return false;
+  const trimmed = typeof value === 'string' ? value.trim() : value;
+  if (trimmed === '') return false;
+  const num = Number(trimmed);
+  if (!Number.isInteger(num)) return false;
+  return allowZero ? num >= 0 : num > 0;
+}
+
+/**
  * @typedef {Object} BaseViewModelState
  * @property {boolean} loading
  * @property {string|null} error
@@ -150,6 +165,19 @@ export class BaseViewModel {
   updateConnectivity = (isOnline = isNetworkOnline()) => {
     this.setState({ isOffline: !isOnline });
   };
+
+  /**
+   * Verifica se un dettaglio legato a un parametro numerico di route e' assente, cambiato o ancora in caricamento.
+   * @protected
+   * @param {string} operationKey
+   * @param {number|string|null|undefined} requestedId
+   * @param {number|string|null|undefined} targetId
+   * @returns {boolean}
+   */
+  _isRouteEntityLoading(operationKey, requestedId, targetId) {
+    if (!isValidNumericParam(targetId)) return false;
+    return String(requestedId) !== String(targetId) || this._pendingOperations.has(operationKey);
+  }
 
   /**
    * Execute an asynchronous Repository operation with automatic loading/error management

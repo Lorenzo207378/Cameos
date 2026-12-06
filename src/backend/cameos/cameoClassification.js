@@ -203,6 +203,7 @@ export function extractCameosFromSeriesCast(
 /**
  * Classify career cameos for an actor from their TMDB movie or TV acting credits,
  * using rules symmetric with `extractCameosFromMovieCast` and `extractCameosFromSeriesCast`.
+ * Accepts both hydrated `Person` models (`movieCredits`/`tvCredits`) and raw TMDB payloads (`movie_credits`/`tv_credits`).
  * @param {Object|null} personData
  * @param {Object} [options={}]
  * @param {'movie'|'tv'} [options.mediaType='tv']
@@ -216,10 +217,11 @@ export function extractActorCareerCameos(
   if (!personData) return [];
 
   const isMovie = mediaType === 'movie';
-  const creditsKey = `${mediaType}_credits`;
+  const camelCreditsKey = `${mediaType}Credits`;
+  const snakeCreditsKey = `${mediaType}_credits`;
   const personName = personData.name || '';
   const isFamousPerson = (Number(personData.popularity) || 0) >= minPopularity;
-  const rawCast = personData[creditsKey]?.cast || [];
+  const rawCast = personData[camelCreditsKey]?.cast || personData[snakeCreditsKey]?.cast || [];
   const uniqueCredits = dedupeCast(rawCast.filter((credit) => !isExcludedMedia(credit)));
 
   /** @type {Array<Cameo>} */
@@ -227,7 +229,7 @@ export function extractActorCareerCameos(
 
   for (const credit of uniqueCredits) {
     const { charName, isExplicitCameo, isSelf } = analyzeCameoRole(personName, credit.character);
-    const episodeCount = credit.episode_count || 0;
+    const episodeCount = Number(credit.episodeCount ?? credit.episode_count) || 0;
     const isGuest = isMovie
       ? (credit.order || 0) >= MAIN_CAST_CUTOFF && isFamousPerson
       : episodeCount > 0 && episodeCount <= MAX_SERIES_CAMEO_EPISODES && isFamousPerson;
@@ -247,11 +249,11 @@ export function extractActorCareerCameos(
         name: personName,
         character: charName,
         ...(isMovie
-          ? { order: credit.order, releaseDate: credit.release_date }
-          : { episodeCount, firstAirDate: credit.first_air_date }),
+          ? { order: credit.order, releaseDate: credit.releaseDate || credit.release_date }
+          : { episodeCount, firstAirDate: credit.firstAirDate || credit.first_air_date }),
         posterUrl: credit.posterUrl,
         backdropUrl: credit.backdropUrl,
-        voteAverage: credit.vote_average,
+        voteAverage: credit.voteAverage ?? credit.vote_average,
         popularity: credit.popularity,
         cameoBadge: resolveCameoBadge(isSelf, isExplicitCameo, true, 'Guest Star'),
         isCameoHighlight: true,
@@ -261,4 +263,36 @@ export function extractActorCareerCameos(
   }
 
   return sortCameosByPopularity(cameos);
+}
+
+/**
+ * Derive all career cameos (Movie and TV) synchronously from an already-loaded Person model or TMDB payload,
+ * deduplicated by `(mediaType, mediaId)` and sorted by descending popularity.
+ * @param {Object|null} personData
+ * @param {Object} [options={}]
+ * @param {number} [options.minPopularity=DEFAULT_CAMEO_MIN_POPULARITY]
+ * @returns {Array<Cameo>}
+ */
+export function extractAllActorCareerCameos(
+  personData,
+  { minPopularity = DEFAULT_CAMEO_MIN_POPULARITY } = {}
+) {
+  if (!personData) return [];
+
+  const movieCameos = extractActorCareerCameos(personData, { mediaType: 'movie', minPopularity });
+  const tvCameos = extractActorCareerCameos(personData, { mediaType: 'tv', minPopularity });
+
+  const seen = new Set();
+  /** @type {Array<Cameo>} */
+  const combined = [];
+  for (const cameo of [...movieCameos, ...tvCameos]) {
+    if (!cameo || isExcludedMedia(cameo)) continue;
+    const key = `${cameo.mediaType || 'movie'}-${cameo.mediaId || cameo.id}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      combined.push(cameo);
+    }
+  }
+
+  return sortCameosByPopularity(combined);
 }

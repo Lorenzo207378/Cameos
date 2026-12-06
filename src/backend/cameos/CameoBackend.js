@@ -1,23 +1,25 @@
-import { apiService as defaultApiService } from '../../service/ApiService.js';
+import { DEFAULT_LANGUAGE } from '../../utils/language/languages.js';
 import {
   MAX_SERIES_CAMEO_EPISODES,
   DEFAULT_CAMEO_MIN_POPULARITY,
   extractCameosFromMovieCast,
   extractCameosFromSeriesCast,
-  extractActorCareerCameos
+  extractAllActorCareerCameos
 } from './cameoClassification.js';
 
 /**
  * CameoBackend
- * Ambito: derivazione sincrona camei da film/serie gia' caricati e recupero camei di carriera attore da TMDB.
+ * Ambito: derivazione sincrona camei da modelli film, serie TV e persona gia' caricati (Opzione 1A).
  * Tutte le regole euristiche di classificazione restano confinate in `cameoClassification.js`.
  */
 export class CameoBackend {
   /**
-   * @param {import('../../service/ApiService.js').ApiService} [apiService]
+   * @param {string|{ defaultLanguage?: string }} [defaultLanguage=DEFAULT_LANGUAGE]
    */
-  constructor(apiService = defaultApiService) {
-    this.apiService = apiService;
+  constructor(defaultLanguage = DEFAULT_LANGUAGE) {
+    this.defaultLanguage = typeof defaultLanguage === 'string'
+      ? defaultLanguage
+      : (defaultLanguage?.defaultLanguage || DEFAULT_LANGUAGE);
   }
 
   /**
@@ -35,7 +37,7 @@ export class CameoBackend {
   ) {
     return extractCameosFromMovieCast(movie, {
       minPopularity,
-      language: language || this.apiService.defaultLanguage,
+      language: language || this.defaultLanguage,
       excludeMainCast
     }).cameos;
   }
@@ -56,51 +58,19 @@ export class CameoBackend {
     return extractCameosFromSeriesCast(series, {
       maxEpisodes,
       minPopularity,
-      language: language || this.apiService.defaultLanguage
+      language: language || this.defaultLanguage
     });
   }
 
   /**
-   * Recupera i camei cinematografici nella carriera di un attore.
-   * @param {Object} [params={}]
-   * @param {number|string} [params.personId]
-   * @param {number} [params.minPopularity=DEFAULT_CAMEO_MIN_POPULARITY]
-   * @param {string} [params.language]
-   * @returns {Promise<Array<import('../../models/Cameo.js').Cameo>>}
+   * Deriva in modo sincrono tutti i camei di carriera (film e serie TV) dal modello Person gia' caricato.
+   * @param {import('../../models/Person.js').Person|Object|null} person
+   * @param {Object} [options={}]
+   * @param {number} [options.minPopularity=DEFAULT_CAMEO_MIN_POPULARITY]
+   * @returns {Array<import('../../models/Cameo.js').Cameo>}
    */
-  async getActorMovieCameos({ personId = undefined, minPopularity = DEFAULT_CAMEO_MIN_POPULARITY, language = undefined } = {}) {
-    return this._getActorCareerCameos(personId, language, 'movie', minPopularity);
-  }
-
-  /**
-   * Recupera i camei televisivi nella carriera di un attore.
-   * @param {Object} [params={}]
-   * @param {number|string} [params.personId]
-   * @param {number} [params.minPopularity=DEFAULT_CAMEO_MIN_POPULARITY]
-   * @param {string} [params.language]
-   * @returns {Promise<Array<import('../../models/Cameo.js').Cameo>>}
-   */
-  async getActorCareerCameos({ personId = undefined, minPopularity = DEFAULT_CAMEO_MIN_POPULARITY, language = undefined } = {}) {
-    return this._getActorCareerCameos(personId, language, 'tv', minPopularity);
-  }
-
-  /**
-   * Scarica i crediti di un attore e delega la classificazione a `cameoClassification.js`.
-   * @param {number|string|undefined} personId
-   * @param {string|undefined} language
-   * @param {'movie'|'tv'} mediaType
-   * @param {number} [minPopularity=DEFAULT_CAMEO_MIN_POPULARITY]
-   * @returns {Promise<Array<import('../../models/Cameo.js').Cameo>>}
-   */
-  async _getActorCareerCameos(personId, language, mediaType, minPopularity = DEFAULT_CAMEO_MIN_POPULARITY) {
-    if (!personId) throw new Error('personId is required');
-
-    const personData = await this.apiService.getPersonDetails(personId, {
-      append_to_response: `${mediaType}_credits`,
-      language
-    });
-
-    return extractActorCareerCameos(personData, { mediaType, minPopularity });
+  extractActorCameos(person, { minPopularity = DEFAULT_CAMEO_MIN_POPULARITY } = {}) {
+    return extractAllActorCareerCameos(person, { minPopularity });
   }
 }
 

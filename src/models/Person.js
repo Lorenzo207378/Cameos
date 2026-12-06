@@ -1,5 +1,4 @@
 import { DEFAULT_LANGUAGE_KEY } from '../utils/language/languages.js';
-import { Cameo } from './Cameo.js';
 import { IMAGE_PLACEHOLDERS, normalizeLanguagesImage, resolveLocalizedImage } from './utils/modelUtils.js';
 
 /**
@@ -27,15 +26,15 @@ export class Person {
 
     this.tvCredits = data.tvCredits || data.tv_credits || null;
     this.movieCredits = data.movieCredits || data.movie_credits || null;
-    this.careerCameos = (data.careerCameos || []).map((c) => (c instanceof Cameo ? c : new Cameo(c)));
   }
 
   /**
    * @param {string} [lang='it']
+   * @param {string} [size]
    * @returns {string}
    */
-  getProfileUrl(lang = DEFAULT_LANGUAGE_KEY) {
-    return resolveLocalizedImage(this.profileUrl, lang, IMAGE_PLACEHOLDERS.PROFILE);
+  getProfileUrl(lang = DEFAULT_LANGUAGE_KEY, size = undefined) {
+    return resolveLocalizedImage(this.profileUrl, lang, IMAGE_PLACEHOLDERS.PROFILE, size);
   }
 
   /** @returns {boolean} */

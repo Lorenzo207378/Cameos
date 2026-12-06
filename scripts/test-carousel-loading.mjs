@@ -810,6 +810,100 @@ window.mountEpisodeDetailEdge = async (mode = 'error', initialEntry = '/series/8
         h(AuthContext.Provider, { value: { user: null, userProfile: null, loading: false } },
           h(DeviceProvider, null, h(EpisodeDetailContainer))))))));
 };
+window.mountPersonDetailEdge = async (mode = 'error', initialEntry = '/person/7624') => {
+  const [
+    { default: PersonDetail },
+    viewModels,
+    { Person },
+    { buildPersonFilmography }
+  ] = await Promise.all([
+    import('/src/pages/PersonDetail.jsx'),
+    import('/src/viewmodel/useViewModel.js'),
+    import('/src/models/Person.js'),
+    import('/src/backend/person/PersonBackend.js')
+  ]);
+  viewModels.resetSharedViewModels();
+  const vm = viewModels.getSharedPersonViewModel();
+  const originalRepo = vm.repository;
+  const originalConsoleError = console.error;
+  let currentMode = mode;
+  window.personDetailEdgeStats = { calls: [], consoleErrors: [] };
+  window.setPersonDetailMode = (nextMode) => { currentMode = nextMode; };
+  console.error = (...args) => {
+    window.personDetailEdgeStats.consoleErrors.push(args.map(String).join(' '));
+    originalConsoleError.apply(console, args);
+  };
+
+  const buildPersonResult = (params) => {
+    const isEn = String(params.language || '').startsWith('en');
+    const profile = new Person({
+      id: Number(params.personId),
+      name: 'Stan Producer',
+      known_for_department: 'Production',
+      popularity: 18.4,
+      birthday: '1950-05-10',
+      place_of_birth: 'New York, USA',
+      also_known_as: ['Stan P.', 'Stan P.', 'The Producer'],
+      biography: isEn
+        ? 'English biography exceeding one hundred and twenty characters so that the expandable read-more toggle renders and stays open across language switches.'
+        : 'Biografia italiana piu lunga di centoventi caratteri per verificare apertura espansione e persistenza al cambio lingua senza unmount.',
+      profileUrl: 'https://image.tmdb.org/t/p/w185/person7624.jpg',
+      movie_credits: {
+        cast: [
+          { id: 101, title: isEn ? 'Lead Movie EN' : 'Film Protagonista IT', character: 'Hero', order: 0, popularity: 30, release_date: '2020-01-01', vote_average: 8.1, posterUrl: 'https://invalid.local/never-blocks-1.jpg' },
+          { id: 202, title: isEn ? 'Cameo Movie EN' : 'Film Cameo IT', character: 'Himself (uncredited)', order: 12, popularity: 40, release_date: '2019-01-01', vote_average: 7.9, posterUrl: 'https://invalid.local/never-blocks-2.jpg' }
+        ],
+        crew: [
+          { id: 303, title: isEn ? 'Directed Movie EN' : 'Film Diretto IT', job: 'Director', department: 'Directing', popularity: 25, release_date: '2021-01-01', vote_average: 8.5, posterUrl: 'https://invalid.local/never-blocks-3.jpg' }
+        ]
+      },
+      tv_credits: { cast: [], crew: [] }
+    });
+    return buildPersonFilmography(profile, { mediaType: params.mediaType, sortBy: params.sortBy });
+  };
+
+  // Preload portrait immediately without network flakiness while keeping career posters untouched
+  const NativeImage = window.Image;
+  window.Image = class extends NativeImage {
+    set src(value) {
+      if (String(value).includes('person7624.jpg')) {
+        queueMicrotask(() => this.onload?.());
+        return;
+      }
+      super.src = value;
+    }
+    decode() { return Promise.resolve(); }
+  };
+
+  vm.repository = {
+    getPersonFilmography: async (params) => {
+      window.personDetailEdgeStats.calls.push(params);
+      if (currentMode === 'error') throw new Error('Person network offline');
+      if (currentMode === 'not-found') return null;
+      return buildPersonResult(params);
+    }
+  };
+
+  function PersonDetailContainer() {
+    const { setLanguage } = useTranslation();
+    window.switchPersonDetailLanguage = setLanguage;
+    return h(Routes, null,
+      h(Route, { path: '/person/:id', element: h(PersonDetail) }),
+      h(Route, { path: '/actor/:id', element: h(PersonDetail) })
+    );
+  }
+
+  window.restorePersonDetailEdge = () => {
+    vm.repository = originalRepo;
+    window.Image = NativeImage;
+    console.error = originalConsoleError;
+    viewModels.resetSharedViewModels();
+  };
+
+  root.render(h(StrictMode, { key: ++generation }, h(MemoryRouter, { initialEntries: [initialEntry] },
+    h(LanguageProvider, { userProfile: { language: 'it' } },
+      h(DeviceProvider, null, h(PersonDetailContainer))))));
+};
 window.mountSeriesDetail = async () => {
   const [{default:TVSeriesDetail},viewModels,{AuthContext},{Series},{Season}] = await Promise.all([
     import('/src/pages/TVSeriesDetail.jsx'),import('/src/viewmodel/useViewModel.js'),
@@ -1720,7 +1814,7 @@ try {
   for (const width of [1024, 375]) {
     await viewport(width);
     await evaluate('window.mountSeriesDetail()');
-    await until(`document.querySelector('.tv-episode-card h6')?.textContent === 'Stagione 1' && !document.querySelector('.tv-episodes-loading-placeholder')`, 'The actual series detail page must leave loading after season data arrives');
+    await until(`document.querySelector('.tv-episode-card .tv-episode-title')?.textContent === 'Stagione 1' && !document.querySelector('.tv-episodes-loading-placeholder')`, 'The actual series detail page must leave loading after season data arrives');
     assert.equal((await evaluate('window.seasonGeometry()')).gap, 48, 'The series detail page must supply its own margin');
     assert.equal(
       await evaluate(`document.querySelectorAll('.film-detail-info-section .media-preferences-bar .media-pref-icon-btn--plain').length`),
@@ -1737,27 +1831,27 @@ try {
       await evaluate(`document.querySelectorAll('.season-dropdown-item')[1].click()`);
     }
     await until(`Boolean(document.querySelector('.tv-episodes-loading-placeholder'))`, 'Changing season must show the loading state');
-    await until(`document.querySelector('.tv-episode-card h6')?.textContent === 'Stagione 2' && !document.querySelector('.tv-episodes-loading-placeholder')`, 'Changing season must finish loading and display the new episodes');
+    await until(`document.querySelector('.tv-episode-card .tv-episode-title')?.textContent === 'Stagione 2' && !document.querySelector('.tv-episodes-loading-placeholder')`, 'Changing season must finish loading and display the new episodes');
     await evaluate('window.restoreDetailRepositories()');
     console.log('PASS actual series detail page finishes initial loading and season changes at '+width+'px');
   }
 
   await viewport(1024);
   await evaluate('window.mountAppDetail()');
-  await until('document.querySelector(".tv-episode-card h6")?.textContent === "Stagione 1" && !document.querySelector(".tv-episodes-loading-placeholder")','The actual application route must load its first season');
+  await until('document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Stagione 1" && !document.querySelector(".tv-episodes-loading-placeholder")','The actual application route must load its first season');
   await evaluate('window.savedEpisodeCard = document.querySelector(".tv-episode-card"); document.querySelector(".tv-episode-collapse-btn").click()');
   await until('window.episodeRequested','Expanding incomplete episode data must fetch details');
   assert.ok(await evaluate('window.savedEpisodeCard.isConnected && window.savedEpisodeCard.classList.contains("is-expanded") && !document.querySelector(".tv-episodes-loading-placeholder")'),'Loading episode details must keep the expanded card and season list mounted');
   await evaluate('window.finishEpisode()');
   await until('document.querySelector(".tv-episode-card .tv-episode-rating-pill")?.textContent.includes("8.0")','The expanded card must display its fetched details');
   await evaluate('document.querySelectorAll(".tv-season-selection-track button")[1].click()');
-  await until('document.querySelector(".tv-episode-card h6")?.textContent === "Stagione 2"','The route must support selecting season two');
+  await until('document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Stagione 2"','The route must support selecting season two');
   await evaluate('window.navigateAppDetail("/Cameos/series/987654322")');
-  await until('document.querySelector(".film-detail-title")?.textContent === "Serie 987654322" && document.querySelector(".tv-episode-card h6")?.textContent === "Stagione 1"','Changing series must reset its season selection and show only the new series data');
+  await until('document.querySelector(".film-detail-title")?.textContent === "Serie 987654322" && document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Stagione 1"','Changing series must reset its season selection and show only the new series data');
   await evaluate('window.failSeason = true; document.querySelectorAll(".tv-season-selection-track button")[1].click()');
   await until('Boolean(document.querySelector(".tv-seasons-section [role=alert]")) && !document.querySelector(".tv-episodes-loading-placeholder")','A failed season must leave loading and offer a retry');
   await evaluate('window.failSeason = false; document.querySelector(".tv-seasons-section [role=alert] button").click()');
-  await until('document.querySelector(".tv-episode-card h6")?.textContent === "Stagione 2" && !document.querySelector(".tv-seasons-section [role=alert]")','Retry must restore the selected season');
+  await until('document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Stagione 2" && !document.querySelector(".tv-seasons-section [role=alert]")','Retry must restore the selected season');
   await evaluate('window.emptySeason = true; document.querySelectorAll(".tv-season-selection-track button")[0].click()');
   await until('!document.querySelector(".tv-episode-card") && !document.querySelector(".tv-episodes-loading-placeholder") && document.querySelector(".tv-episodes-content-area")?.textContent.includes("Nessun risultato")','An empty season must finish loading without showing stale episodes');
   await evaluate('window.episodeRequested = false; window.navigateAppDetail("/Cameos/series/987654322/season/2/episode/1")');
@@ -2039,7 +2133,7 @@ try {
   assert.equal(await evaluate('Boolean(document.querySelector(".tv-season-trailer-label"))'), false, 'Desktop trailer box must not display a redundant season label underneath');
   assert.equal(await evaluate('document.querySelectorAll(".film-detail-info-section .media-preferences-bar button").length'), 3, 'Hero MediaPreferencesBar must render only watchlist, favorites and watched buttons without like');
   assert.equal(await evaluate('Boolean(document.querySelector(".media-preferences-bar .media-pref-like-btn, .media-preferences-bar .bi-heart, .media-preferences-bar .bi-heart-fill"))'), false, 'MediaPreferencesBar must not render any like button or heart icon');
-  assert.ok((await evaluate('document.querySelector(".tv-episodes-container h5")?.textContent')).includes('1 Episodio'), 'Single-episode season must use singular Episodio label');
+  assert.ok((await evaluate('document.querySelector(".tv-episodes-container .tv-seasons-subtitle")?.textContent')).includes('1 Episodio'), 'Single-episode season must use singular Episodio label');
   assert.equal(await evaluate('document.querySelector(".tv-episode-card")?.hasAttribute("role")'), false, 'TVEpisodeCard outer container must not nest role=button around inner button and link');
   await evaluate('window.savedSeriesDetailRoot = document.querySelector(".tv-series-detail-page"); window.savedEpCard = document.querySelector(".tv-episode-card"); document.querySelector(".tv-episode-collapse-btn").click()');
   await until('document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Pilota Arricchito IT" && document.querySelector(".tv-episode-card")?.classList.contains("is-expanded")', 'Expanding incomplete episode must display enriched localized title and details');
@@ -2052,7 +2146,7 @@ try {
   assert.equal(await evaluate('window.seriesDetailEdgeStats.detailCalls.at(-1)?.language'), 'en-US');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.seasonCalls.length'), seasonCallsBeforeSwitch + 1, 'Language switch must request en-US season details via repository');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.seasonCalls.at(-1)?.language'), 'en-US');
-  assert.ok((await evaluate('document.querySelector(".tv-episodes-container h5")?.textContent')).includes('1 Episode'), 'Single-episode label must translate live to EN singular');
+  assert.ok((await evaluate('document.querySelector(".tv-episodes-container .tv-seasons-subtitle")?.textContent')).includes('1 Episode'), 'Single-episode label must translate live to EN singular');
   assert.deepEqual(
     await evaluate('Array.from(document.querySelectorAll(".genre-pill"), el => el.textContent.trim())'),
     ['Drama', 'Sci-Fi & Fantasy'],
@@ -2070,7 +2164,7 @@ try {
   assert.ok(Math.abs(layoutDuringS2.areaHeight - layoutBeforeS2.areaHeight) <= 1, `Short-season switch loading must preserve content height (${layoutBeforeS2.areaHeight} -> ${layoutDuringS2.areaHeight})`);
   assert.ok(Math.abs(layoutDuringS2.castOffset - layoutBeforeS2.castOffset) <= 1, `Short-season switch loading must keep CastCarousel offset stable (${layoutBeforeS2.castOffset} -> ${layoutDuringS2.castOffset})`);
   await until('document.querySelectorAll(".tv-episode-card").length === 12 && !document.querySelector(".tv-episodes-loading-placeholder")', 'Season 2 episodes must finish loading');
-  assert.ok((await evaluate('document.querySelector(".tv-episodes-container h5")?.textContent')).includes('Stagione 2'));
+  assert.ok((await evaluate('document.querySelector(".tv-episodes-container .tv-seasons-subtitle")?.textContent')).includes('Stagione 2'));
   assert.equal(await evaluate('Boolean(document.querySelector(".tv-season-trailer-label"))'), false);
   assert.equal(await evaluate('document.querySelectorAll(".tv-season-selection-track button")[1].getAttribute("aria-pressed")'), 'true');
   const layoutBeforeS3 = await measureSeasonLayout();
@@ -2082,7 +2176,7 @@ try {
   assert.ok(Math.abs(layoutDuringS3.castOffset - layoutBeforeS3.castOffset) <= 1, `Tall-season switch loading must not jump CastCarousel upward (${layoutBeforeS3.castOffset} -> ${layoutDuringS3.castOffset})`);
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".tv-episodes-scroll-container")).visibility'), 'hidden', 'Previous season container must remain invisible in layout during loading');
   assert.equal(await evaluate('Boolean(document.querySelector(".tv-episodes-scroll-container[inert][aria-hidden=true]"))'), true, 'Hidden previous season container must be inert and aria-hidden during loading');
-  assert.ok((await evaluate('document.querySelector(".tv-episodes-container h5")?.textContent')).includes('Stagione 3'), 'Season heading must update immediately while loading');
+  assert.ok((await evaluate('document.querySelector(".tv-episodes-container .tv-seasons-subtitle")?.textContent')).includes('Stagione 3'), 'Season heading must update immediately while loading');
   await until('document.querySelectorAll(".tv-episode-card").length === 12 && !document.querySelector(".tv-episodes-loading-placeholder") && document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Episodio S3-1 IT"', 'Season 3 episodes must finish loading');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".tv-episodes-scroll-container")).visibility'), 'visible', 'Loaded season container must return visible');
   assert.equal(await evaluate('document.querySelector(".tv-episodes-scroll-container").scrollTop'), 0, 'Newly loaded season scroll container must reset scrollTop to 0');
@@ -2095,7 +2189,7 @@ try {
   assert.equal(await evaluate('Boolean(document.querySelector("[role=alert]"))'), false, 'True not-found series must not show error alert or retry button');
   await evaluate('window.restoreSeriesDetailEdge()');
   await evaluate('window.mountSeriesDetailEdge("ok", "/series/888?season=99")');
-  await until('document.querySelector(".film-detail-title")?.textContent === "Serie Dettaglio IT" && document.querySelector(".tv-episodes-container h5")?.textContent.includes("Stagione 1")', 'Out-of-bounds ?season=99 must clamp to Season 1');
+  await until('document.querySelector(".film-detail-title")?.textContent === "Serie Dettaglio IT" && document.querySelector(".tv-episodes-container .tv-seasons-subtitle")?.textContent.includes("Stagione 1")', 'Out-of-bounds ?season=99 must clamp to Season 1');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.seasonCalls.every(c => Number(c.seasonNumber) === 1)'), true, 'Out-of-bounds ?season=99 must never request season 99 from repository');
   await evaluate('window.restoreSeriesDetailEdge()');
   await evaluate('window.mountSeriesDetailEdge("ok", "/series/abc")');
@@ -2173,6 +2267,60 @@ try {
   assert.equal(await evaluate('window.episodeDetailEdgeStats.episodeCalls.length'), 0, 'Malformed non-numeric episode route must make zero repository calls');
   await evaluate('window.restoreEpisodeDetailEdge()');
   console.log('PASS TVSeriesEpisodeDetail.jsx error/retry recovery, CrewCredits, per-language live switch, not-found and malformed route guard');
+
+  await viewport(1280);
+  await evaluate('window.mountPersonDetailEdge("error")');
+  await until('Boolean(document.querySelector(".page-not-found [role=alert]")) && [...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Riprova")', 'PersonDetail network error must render PageNotFound alert with Retry button');
+  assert.ok(!(await evaluate('document.body.textContent')).includes('Pagina non trovata'), 'PersonDetail network error must not masquerade as 404');
+  await evaluate('window.setPersonDetailMode("ok"); [...document.querySelectorAll("button")].find(b => b.textContent.trim() === "Riprova").click()');
+  await until('document.querySelector(".actor-header-name")?.textContent === "Stan Producer" && !document.querySelector(".cameos-loading-screen")', 'Clicking Retry on PersonDetail must recover the page without blocking on career posters');
+  assert.equal(await evaluate('window.personDetailEdgeStats.calls.at(-1)?.force'), true, 'PersonDetail Retry must forward force:true');
+  assert.equal(await evaluate('document.querySelectorAll(".actor-header-pills .badge.bg-warning > span > span").length <= 1'), true, 'PersonHeader must mount only a single CountUp instance');
+  assert.deepEqual(
+    await evaluate('Array.from(document.querySelectorAll(".actor-header-alias-pill"), el => el.textContent.trim())'),
+    ['Stan P.', 'The Producer'],
+    'PersonHeader must deduplicate identical TMDB aliases'
+  );
+  assert.equal(await evaluate('document.querySelector(".actor-header-pills .badge.bg-success")?.textContent.trim()'), 'Produzione', 'Production department must localize to IT');
+  assert.ok((await evaluate('document.querySelector(".actor-header-portrait img")?.getAttribute("src") || ""')).includes('/h632/'), 'PersonHeader portrait must use h632 resolution');
+  assert.ok((await evaluate('document.querySelector(".actor-header-portrait img")?.getAttribute("srcset") || ""')).includes('185w'), 'PersonHeader portrait must include responsive srcset');
+  assert.deepEqual(
+    await evaluate('Array.from(document.querySelectorAll(".actor-cameos .media-card-title"), el => el.textContent.trim())'),
+    ['Film Cameo IT'],
+    'PersonCameos must render Option 1A in-memory career cameos with 0 extra fetches'
+  );
+  assert.deepEqual(
+    await evaluate('Array.from(document.querySelector(".actor-filmography")?.querySelectorAll(".media-card-title") || [], el => el.textContent.trim())'),
+    ['Film Protagonista IT'],
+    'Acting PersonFilmography must exclude career cameos'
+  );
+  assert.equal(await evaluate('Boolean(document.querySelector(".actor-biography-toggle")?.getAttribute("aria-controls"))'), true, 'PersonBiography toggle must wire aria-controls');
+  await evaluate('window.savedPersonDetailRoot = document.querySelector(".actor-detail-page"); document.querySelector(".actor-biography-toggle").click()');
+  await until('document.querySelector(".actor-biography-toggle")?.getAttribute("aria-expanded") === "true"', 'PersonBiography must expand');
+  const personCallsBeforeLang = await evaluate('window.personDetailEdgeStats.calls.length');
+  await evaluate('window.switchPersonDetailLanguage("en")');
+  await until('document.querySelector(".actor-cameos .media-card-title")?.textContent === "Cameo Movie EN"', 'Language switch on PersonDetail must translate live');
+  assert.equal(await evaluate('window.savedPersonDetailRoot.isConnected && !document.querySelector(".cameos-loading-screen")'), true, 'Language switch must keep PersonDetail mounted without LoadingScreen');
+  assert.equal(await evaluate('document.querySelector(".actor-biography-toggle")?.getAttribute("aria-expanded")'), 'true', 'Expanded biography state must survive live language switch');
+  assert.equal(await evaluate('document.querySelector(".actor-header-pills .badge.bg-success")?.textContent.trim()'), 'Production', 'Department badge must translate live to EN');
+  assert.equal(await evaluate('document.querySelector(".actor-header-alias-label")?.textContent.trim()'), 'Also known as:', 'EN Also known as label must not contain typo');
+  assert.equal(await evaluate('window.personDetailEdgeStats.calls.length'), personCallsBeforeLang + 1, 'Language switch must trigger 1 en-US repository call');
+  assert.equal(await evaluate('window.personDetailEdgeStats.calls.at(-1)?.language'), 'en-US');
+  assert.equal(await evaluate('window.personDetailEdgeStats.consoleErrors.length'), 0, 'PersonDetail must emit zero console errors or key warnings');
+  await evaluate('window.restorePersonDetailEdge()');
+  await evaluate('window.mountPersonDetailEdge("not-found")');
+  await until('Boolean(document.querySelector(".page-not-found")) && document.body.textContent.includes("Pagina non trovata")', 'True missing person must render 404 PageNotFound');
+  assert.equal(await evaluate('Boolean(document.querySelector("[role=alert]"))'), false, 'True not-found person must not display error alert or retry');
+  await evaluate('window.restorePersonDetailEdge()');
+  await evaluate('window.mountPersonDetailEdge("ok", "/person/abc")');
+  await until('Boolean(document.querySelector(".page-not-found")) && document.body.textContent.includes("Pagina non trovata") && !document.querySelector(".cameos-loading-screen")', 'Malformed /person/abc route must render PageNotFound immediately');
+  assert.equal(await evaluate('window.personDetailEdgeStats.calls.length'), 0, 'Malformed /person/abc route must make zero repository calls');
+  await evaluate('window.restorePersonDetailEdge()');
+  await evaluate('window.mountPersonDetailEdge("ok", "/actor/0")');
+  await until('Boolean(document.querySelector(".page-not-found")) && !document.querySelector(".cameos-loading-screen")', 'Malformed /actor/0 route must render PageNotFound immediately');
+  assert.equal(await evaluate('window.personDetailEdgeStats.calls.length'), 0, 'Malformed /actor/0 route must make zero repository calls');
+  await evaluate('window.restorePersonDetailEdge()');
+  console.log('PASS PersonDetail.jsx Option 1A cameos, error/retry force:true, hero-only h632 preload, live language switch without unmount, deduplicated aliases and malformed route guards');
 
   for (const kind of ['movie','tv']) {
     await evaluate('window.mountCategory('+JSON.stringify(kind)+')');
@@ -2261,23 +2409,23 @@ try {
   await evaluate('window.restoreSearchEdge()');
 
   await evaluate('window.mountSearchEdge("ok", "/Cameos/search?q=dram&filter=all")');
-  await until('Boolean(document.querySelector("section:has(h3[title=\\"Film\\"]) .media-card-title")) && Boolean(document.querySelector("section:has(h3[title=\\"Attori\\"]) .cast-card-name"))', 'Search must render localized movie and actor carousels');
+  await until('Boolean(document.querySelector("section:has(h2[title=\\"Film\\"]) .media-card-title")) && Boolean(document.querySelector("section:has(h2[title=\\"Attori\\"]) .cast-card-name"))', 'Search must render localized movie and actor carousels');
   assert.equal(await evaluate('document.querySelectorAll(".search-page section section").length'), 0, 'Search must not render nested <section> landmarks');
-  assert.equal(await evaluate('document.querySelectorAll("section:has(h3[title=\\"Serie TV\\"])").length'), 0, 'Empty sections with hasMore=false must not render empty <section> boxes');
+  assert.equal(await evaluate('document.querySelectorAll("section:has(h2[title=\\"Serie TV\\"])").length'), 0, 'Empty sections with hasMore=false must not render empty <section> boxes');
   await evaluate('window.searchEdgeVm.loadMore("movie")');
-  await until('document.querySelectorAll("section:has(h3[title=\\"Film\\"]) .media-card-title").length === 24', 'Movie search loadMore must append page 2');
+  await until('document.querySelectorAll("section:has(h2[title=\\"Film\\"]) .media-card-title").length === 24', 'Movie search loadMore must append page 2');
   const searchCallsBeforeLang = await evaluate('window.searchEdgeStats.calls.length');
   await evaluate('window.switchSearchEdgeLanguage("en")');
-  await until('Boolean(document.querySelector("section:has(h3[title=\\"Movies\\"]) .media-card-title")) && Boolean(document.querySelector("section:has(h3[title=\\"Actors\\"])"))', 'Language switch on Search must reload results in the new language');
+  await until('Boolean(document.querySelector("section:has(h2[title=\\"Movies\\"]) .media-card-title")) && Boolean(document.querySelector("section:has(h2[title=\\"Actors\\"])"))', 'Language switch on Search must reload results in the new language');
   assert.ok((await evaluate('window.searchEdgeStats.calls.length')) > searchCallsBeforeLang, 'Language switch on Search must request en-US from repositories');
-  assert.equal(await evaluate('document.querySelector("section:has(h3[title=\\"Movies\\"]) .media-card-title")?.textContent'), 'Movie P1-1 EN', 'Movie cards must update to EN on Search');
+  assert.equal(await evaluate('document.querySelector("section:has(h2[title=\\"Movies\\"]) .media-card-title")?.textContent'), 'Movie P1-1 EN', 'Movie cards must update to EN on Search');
   await evaluate('window.searchEdgeVm.loadMore("movie")');
-  await until('document.querySelectorAll("section:has(h3[title=\\"Movies\\"]) .media-card-title").length === 24', 'Movie search loadMore in EN must append page 2');
+  await until('document.querySelectorAll("section:has(h2[title=\\"Movies\\"]) .media-card-title").length === 24', 'Movie search loadMore in EN must append page 2');
   const searchCallsAfterEn = await evaluate('window.searchEdgeStats.calls.length');
   await evaluate('window.navigateSearchEdge("/Cameos/movie/101")');
   await until('Boolean(document.querySelector("#search-edge-detail"))', 'Navigating away from Search unmounts the page');
   await evaluate('window.navigateSearchEdge(-1)');
-  await until('document.querySelectorAll("section:has(h3[title=\\"Movies\\"]) .media-card-title").length === 24 && !document.querySelector(".cameos-loading-screen")', 'Returning to Search must restore shared ViewModel state immediately with all pages preserved');
+  await until('document.querySelectorAll("section:has(h2[title=\\"Movies\\"]) .media-card-title").length === 24 && !document.querySelector(".cameos-loading-screen")', 'Returning to Search must restore shared ViewModel state immediately with all pages preserved');
   assert.equal(await evaluate('window.searchEdgeStats.calls.length'), searchCallsAfterEn, 'Returning from a detail page to the same Search in the same language must trigger zero extra repository calls');
   assert.equal(await evaluate('window.searchEdgeStats.consoleErrors.length'), 0, 'Search rendering must emit zero console errors or PropTypes warnings');
   await evaluate('window.restoreSearchEdge()');
@@ -2286,7 +2434,7 @@ try {
   await until('Boolean(document.querySelector("section[aria-label=\\"Film\\"] button"))', 'Filtered empty batch with hasMore=true must render More Results button');
   assert.equal(await evaluate('document.querySelector(".search-page").textContent.includes("Nessun risultato")'), false, 'Filtered empty batch with hasMore=true must not display contradictory No Results message');
   await evaluate('document.querySelector("section[aria-label=\\"Film\\"] button").click()');
-  await until('document.querySelectorAll("section:has(h3[title=\\"Film\\"]) .media-card-title").length === 12', 'Clicking More Results on filtered empty batch must load page 4');
+  await until('document.querySelectorAll("section:has(h2[title=\\"Film\\"]) .media-card-title").length === 12', 'Clicking More Results on filtered empty batch must load page 4');
   await evaluate('window.restoreSearchEdge()');
 
   await evaluate('window.mountSearchEdge("genre-error", "/Cameos/search?q=dram&filter=genre")');
@@ -2294,7 +2442,7 @@ try {
   assert.equal(await evaluate('window.searchEdgeStats.consoleErrors.length'), 0, 'genre-error sentinel must not trigger MediaCarousel PropTypes warning');
   assert.equal(await evaluate('document.querySelectorAll(".search-page section").length'), 0, 'genre-error sentinel must not leave an empty <section> in DOM');
   await evaluate('window.setSearchEdgeMode("ok"); document.querySelector(".search-page [role=alert] button").click()');
-  await until('!document.querySelector(".search-page [role=alert]") && document.querySelectorAll("section:has(h3[title=\\"Dramma\\"]) .media-card-title").length === 12', 'Search Retry must recover failed genre section');
+  await until('!document.querySelector(".search-page [role=alert]") && document.querySelectorAll("section:has(h2[title=\\"Dramma\\"]) .media-card-title").length === 12', 'Search Retry must recover failed genre section');
   assert.equal(await evaluate('window.searchEdgeStats.calls.at(-1)?.force'), true, 'Search Retry must forward force:true to repositories');
   await evaluate('window.restoreSearchEdge()');
   console.log('PASS Search.jsx shared ViewModel back-nav preservation, per-language live switch, empty-batch hasMore UX, genre-error sentinel cleanliness and force:true retry');
@@ -2560,7 +2708,7 @@ try {
       const title = document.querySelector('.tv-seasons-title').getBoundingClientRect();
       const selWrap = document.querySelector('.tv-season-selection-wrapper').getBoundingClientRect();
       const selCont = document.querySelector('.tv-season-selection-container').getBoundingClientRect();
-      const epTitle = document.querySelector('.tv-episodes-container h5').getBoundingClientRect();
+      const epTitle = document.querySelector('.tv-episodes-container .tv-seasons-subtitle').getBoundingClientRect();
       const track = document.querySelector('.tv-season-selection-track');
       const area = document.querySelector('.tv-episodes-content-area').getBoundingClientRect();
       const firstCard = document.querySelector('.tv-episode-card').getBoundingClientRect();
@@ -2653,7 +2801,7 @@ try {
     const section = document.querySelector('.tv-seasons-section').getBoundingClientRect();
     const group = document.querySelector('.tv-episodes-header-group').getBoundingClientRect();
     const dropdown = document.querySelector('.season-dropdown-pill').getBoundingClientRect();
-    const title = document.querySelector('.tv-episodes-header-row h5').getBoundingClientRect();
+    const title = document.querySelector('.tv-episodes-header-row .tv-seasons-subtitle').getBoundingClientRect();
     const mobilePrefs = document.querySelector('.tv-season-preferences-mobile').getBoundingClientRect();
     const trailer = document.querySelector('.tv-season-trailer-mobile .media-trailer-trigger').getBoundingClientRect();
     const iconButtons = Array.from(document.querySelectorAll('.tv-season-preferences-mobile button.media-pref-icon-btn--plain')).map((btn) => {
@@ -2788,7 +2936,7 @@ try {
       assert.equal(beforeToggle.filterRightOfTabs, true, `Media filter box must sit right of ProfileTabs without overlap at ${width}px`);
       assert.equal(beforeToggle.filterLabelLeftOfTrigger, true, `Current filter label must sit to the left of filter pill at ${width}px`);
       assert.equal(beforeToggle.filterLabelText, 'Tutti', `Default filter choice must be Tutti at ${width}px`);
-      assert.equal(beforeToggle.filterLabelColor, 'rgb(25, 135, 84)', 'Current filter label must use active list pill green');
+      assert.equal(beforeToggle.filterLabelColor, 'rgb(16, 185, 129)', 'Current filter label must use unified emerald success green');
       assert.ok(beforeToggle.splitTransition.includes('grid-template-columns'), 'Split layout must transition grid-template-columns smoothly');
       assert.ok(beforeToggle.docOverflow <= 1, `Split layout must keep outer document free of scrollbar at ${width}px (overflow ${beforeToggle.docOverflow})`);
       assert.equal(beforeToggle.mainOverflow, true, `Profile main column must scroll independently at ${width}px`);
@@ -3072,7 +3220,7 @@ try {
     console.log('PASS live transform search: ' + JSON.stringify({ ...live, ids: undefined, moviePages: [...moviePages] }));
 
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/Cameos/search?q=chris&filter=all` });
-    const directorSnapshot = `(()=>{const track=document.querySelector('main section:has(h3[title="Registi"]) .cast-carousel-track');if(!track)return null;const cards=[...track.children];const style=getComputedStyle(track);return {count:cards.length,available:track.clientWidth-(parseFloat(style.paddingLeft)||0)-(parseFloat(style.paddingRight)||0),occupied:cards.at(-1).getBoundingClientRect().right-cards[0].getBoundingClientRect().left,scrollLeft:track.scrollLeft,ids:cards.map(card=>card.querySelector('a')?.getAttribute('href'))};})()`;
+    const directorSnapshot = `(()=>{const track=document.querySelector('main section:has(h2[title="Registi"]) .cast-carousel-track');if(!track)return null;const cards=[...track.children];const style=getComputedStyle(track);return {count:cards.length,available:track.clientWidth-(parseFloat(style.paddingLeft)||0)-(parseFloat(style.paddingRight)||0),occupied:cards.at(-1).getBoundingClientRect().right-cards[0].getBoundingClientRect().left,scrollLeft:track.scrollLeft,ids:cards.map(card=>card.querySelector('a')?.getAttribute('href'))};})()`;
     await until(`(()=>{const state=${directorSnapshot};return state && state.occupied >= state.available-1;})()`, 'Live director carousel must fill the screenshot viewport');
     await sleep(500);
     const directors = await evaluate(directorSnapshot);
@@ -3082,7 +3230,7 @@ try {
     assert.equal(await evaluate(`document.querySelectorAll('main .cast-card-character, main .cast-card-roles-toggle').length`), 0);
     console.log('PASS live chris directors: ' + JSON.stringify({ ...directors, ids: undefined, personPages: [...personPages] }));
 
-    await evaluate(`document.querySelector('main section:has(h3[title="Registi"]) .carousel-navigation button:last-child').click()`);
+    await evaluate(`document.querySelector('main section:has(h2[title="Registi"]) .carousel-navigation button:last-child').click()`);
     await until(`(()=>{const state=${directorSnapshot};return state && state.scrollLeft >= state.available*0.75;})()`, 'The live director next click must reach the next viewport');
     await sleep(500);
     const nextDirectors = await evaluate(directorSnapshot);

@@ -106,7 +106,8 @@ export default function MediaCarousel({
             upcoming={upcoming || Boolean(item.upcoming)}
           />
         </div>
-      ))}
+      )
+      )}
     </Carousel>
   );
 }

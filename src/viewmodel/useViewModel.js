@@ -103,6 +103,10 @@ export function getSharedSearchViewModel(options = {}) {
   return getSharedInstance('search', () => new SearchViewModel(undefined, options));
 }
 
+export function getSharedPersonViewModel(options = {}) {
+  return getSharedInstance('person', () => new PersonViewModel(undefined, options));
+}
+
 export function resetSharedViewModels() {
   sharedViewModels.clear();
 }
@@ -126,7 +130,10 @@ export function useCameoViewModel({ language = 'it-IT', repository = undefined }
 }
 
 export function usePersonViewModel({ language = 'it-IT', repository = undefined } = {}) {
-  return useViewModel(() => new PersonViewModel(repository, { language }), { language });
+  return useViewModel(
+    () => (repository ? new PersonViewModel(repository, { language }) : getSharedPersonViewModel({ language })),
+    { language }
+  );
 }
 
 export function useSearchViewModel({ query = '', filter = 'all', language = 'it-IT', repositories = undefined } = {}) {

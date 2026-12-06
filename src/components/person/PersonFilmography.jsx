@@ -41,15 +41,14 @@ function buildFilmographyCard(item, roleLabels, t, formatTranslation) {
 /**
  * @param {Object} props
  * @param {Array<Record<string, any>>} [props.credits=[]]
- * @param {boolean} [props.failed=false]
  * @param {string} [props.title]
  * @param {1|2} [props.rows=2]
  * @returns {import('react').ReactElement|null}
  */
-export default function PersonFilmography({ credits = [], failed = false, title = undefined, rows = 2 }) {
+export default function PersonFilmography({ credits = [], title = undefined, rows = 2 }) {
   const { t, formatTranslation } = useTranslation();
 
-  if (!credits.length && !failed) return null;
+  if (!credits.length) return null;
 
   const roleLabels = {
     'detail.directing': t('detail.directing'),
@@ -63,35 +62,31 @@ export default function PersonFilmography({ credits = [], failed = false, title 
   }));
 
   return (
-    <>
-      {failed && <p role="alert" className="text-warning">{t('common.error')}</p>}
-      <Carousel
-        className="actor-filmography"
-        trackClassName={`${rows === 1 ? 'actor-filmography-track-single-row' : 'actor-filmography-track'} carousel-edge-track pb-3`}
-        itemCount={cards.length}
-        scrollDistance="page"
-        header={<CarouselHeading as="h2" title={title || t('detail.filmography')} />}
-      >
-        {cards.map(({ item, type, media, role }, index) => (
-          <div className="actor-filmography-item" key={`${type}-${item.id}-${index}`}>
-            <MediaCard
-              item={media}
-              type={type}
-              variant="filmography"
-              role={role}
-              upcoming={Boolean(item.upcoming)}
-              showType
-            />
-          </div>
-        ))}
-      </Carousel>
-    </>
+    <Carousel
+      className="actor-filmography"
+      trackClassName={`${rows === 1 ? 'actor-filmography-track-single-row' : 'actor-filmography-track'} carousel-edge-track pb-3`}
+      itemCount={cards.length}
+      scrollDistance="page"
+      header={<CarouselHeading as="h2" title={title || t('detail.filmography')} />}
+    >
+      {cards.map(({ item, type, media, role }, index) => (
+        <div className="actor-filmography-item" key={item.id ? `${type}-${item.id}` : `${type}-idx-${index}`}>
+          <MediaCard
+            item={media}
+            type={type}
+            variant="filmography"
+            role={role}
+            upcoming={Boolean(item.upcoming)}
+            showType
+          />
+        </div>
+      ))}
+    </Carousel>
   );
 }
 
 PersonFilmography.propTypes = {
   credits: PropTypes.array,
-  failed: PropTypes.bool,
   title: PropTypes.string,
   rows: PropTypes.oneOf([1, 2])
 };

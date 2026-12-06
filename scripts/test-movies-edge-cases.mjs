@@ -114,7 +114,7 @@ test('CameoViewModel: minimal BaseViewModel state and Cameo.getMediaTitle fallba
   const vm = new CameoViewModel(/** @type {any} */ ({}), { language: 'it-IT' });
   assert.ok(vm instanceof BaseViewModel);
   assert.equal(vm instanceof MediaCatalogViewModel, false);
-  assert.deepEqual(vm.state.actorCameos, []);
+  assert.equal('actorCameos' in vm.state, false);
 
   // Bilingual, legacy scalar and empty Cameo title fallbacks
   const bilingualCameo = new Cameo({
@@ -140,7 +140,7 @@ test('Architecture SRP: MediaCatalog hierarchy, non-overwriting list cache and u
   assert.equal('loadPagination' in BaseViewModel.prototype, false);
   assert.equal('runSearch' in BaseViewModel.prototype, false);
   assert.equal('mapPaginatedResult' in BaseViewModel.prototype, false);
-  assert.equal('_isRouteEntityLoading' in BaseViewModel.prototype, false);
+  assert.equal('_isRouteEntityLoading' in BaseViewModel.prototype, true);
   assert.equal('checkOnlineStatus' in BaseViewModel.prototype, false);
   assert.equal('mapPaginatedResult' in MediaCatalogViewModel.prototype, true);
   assert.equal('_isRouteEntityLoading' in MediaCatalogViewModel.prototype, true);

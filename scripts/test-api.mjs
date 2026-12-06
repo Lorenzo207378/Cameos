@@ -73,9 +73,9 @@ async function main() {
   const filmography = await personBackend.getPersonFilmography({ personId: 7624, mediaType: 'all' });
   console.log(`Filmografia totale Stan Lee: ${filmography.cast.length} crediti recitativi.`);
 
-  const movieCameosStan = await cameoBackend.getActorMovieCameos({ personId: 7624 });
-  console.log(`Camei cinematografici di Stan Lee: ${movieCameosStan.length} film. Primi 4:`, movieCameosStan.slice(0, 4).map(m => ({
-    film: m.title,
+  const careerCameosStan = cameoBackend.extractActorCameos(filmography.profile);
+  console.log(`Camei di carriera di Stan Lee (Opzione 1A): ${careerCameosStan.length} titoli. Primi 4:`, careerCameosStan.slice(0, 4).map(m => ({
+    titolo: m.title,
     ruolo: m.character,
     badge: m.cameoBadge
   })));

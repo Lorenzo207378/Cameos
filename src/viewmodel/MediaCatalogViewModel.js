@@ -1,20 +1,7 @@
-import { BaseViewModel } from './BaseViewModel.js';
+import { BaseViewModel, isValidNumericParam } from './BaseViewModel.js';
 import { buildPaginationPatch, combinePages, mergeCategoryPatch, planPaginationLoad } from './pagination.js';
 
-/**
- * Validate that a numeric route/entity identifier is a finite integer (> 0 by default, or >= 0 with allowZero).
- * @param {number|string|null|undefined} value
- * @param {{ allowZero?: boolean }} [options={}]
- * @returns {boolean}
- */
-export function isValidNumericParam(value, { allowZero = false } = {}) {
-  if (value === null || value === undefined || value === '') return false;
-  const trimmed = typeof value === 'string' ? value.trim() : value;
-  if (trimmed === '') return false;
-  const num = Number(trimmed);
-  if (!Number.isInteger(num)) return false;
-  return allowZero ? num >= 0 : num > 0;
-}
+export { isValidNumericParam };
 
 /**
  * MediaCatalogViewModel
@@ -47,12 +34,6 @@ export class MediaCatalogViewModel extends BaseViewModel {
       totalPages: response.total_pages || 0,
       totalResults: response.total_results || 0
     };
-  }
-
-  /** Verifica se un dettaglio legato a un parametro numerico di route e' assente, cambiato o ancora in caricamento. */
-  _isRouteEntityLoading(operationKey, requestedId, targetId) {
-    if (!isValidNumericParam(targetId)) return false;
-    return String(requestedId) !== String(targetId) || this._pendingOperations.has(operationKey);
   }
 
   /** Load multiple catalog categories in parallel, isolating per-category errors. */

@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import '../../css/actor/actorBiography.css';
 
@@ -14,6 +14,7 @@ import '../../css/actor/actorBiography.css';
 export default function PersonBiography({ person, className = '' }) {
   const { t } = useTranslation();
   const [isBioExpanded, setIsBioExpanded] = useState(false);
+  const bioId = useId();
   if (!person) return null;
 
   const bioText = person.biography || t('detail.bioUnavailable');
@@ -22,7 +23,7 @@ export default function PersonBiography({ person, className = '' }) {
   return (
     <section className={`glass-card rounded-4 actor-biography-card ${className}`.trim()}>
       <h2 className="actor-biography-title text-white fw-bold mb-2">{t('detail.biographyTitle')}</h2>
-      <p className={`actor-biography-text text-white-50 mb-2 ${isBioExpanded ? 'expanded' : 'collapsed'}`}>
+      <p id={bioId} className={`actor-biography-text text-white-50 mb-2 ${isBioExpanded ? 'expanded' : 'collapsed'}`}>
         {bioText}
       </p>
       {isExpandable && (
@@ -30,10 +31,11 @@ export default function PersonBiography({ person, className = '' }) {
           type="button"
           onClick={() => setIsBioExpanded((prev) => !prev)}
           aria-expanded={isBioExpanded}
+          aria-controls={bioId}
           className="btn btn-link text-success p-0 fw-semibold text-decoration-none actor-biography-toggle d-flex align-items-center gap-1"
         >
           <span>{isBioExpanded ? t('detail.showLess') : t('detail.readMore')}</span>
-          <i className={`bi bi-chevron-${isBioExpanded ? 'up' : 'down'}`}></i>
+          <i className={`bi bi-chevron-${isBioExpanded ? 'up' : 'down'}`} aria-hidden="true" />
         </button>
       )}
     </section>

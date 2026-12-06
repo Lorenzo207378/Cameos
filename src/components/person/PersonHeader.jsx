@@ -19,7 +19,11 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
   const { t, langKey, language, formatTranslation } = useTranslation();
   if (!person) return null;
 
-  const profileSrc = person.getProfileUrl(langKey);
+  const profileSrc = person.getProfileUrl(langKey, 'h632');
+  const profileSmallSrc = person.getProfileUrl(langKey, 'w185');
+  const profileSrcSet = profileSrc !== IMAGE_PLACEHOLDERS.PROFILE && profileSrc !== profileSmallSrc
+    ? `${profileSmallSrc} 185w, ${profileSrc} 421w`
+    : undefined;
   const isAlive = person.isAlive;
   const statusLife = isAlive
     ? t('detail.alive')
@@ -27,7 +31,9 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
   const departments = {
     Acting: t('actor.acting'),
     Directing: t('detail.directing'),
-    Writing: t('detail.writing')
+    Writing: t('detail.writing'),
+    Production: t('detail.production'),
+    Creator: t('detail.creation')
   };
 
   const formattedBirthday = person.birthday ? formatDate(person.birthday, language || langKey) : null;
@@ -36,7 +42,9 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
     value: '__COUNT__'
   }).split('__COUNT__');
   /** @type {string[]} */
-  const aliases = Array.isArray(person.alsoKnownAs) ? person.alsoKnownAs : [];
+  const aliases = Array.isArray(person.alsoKnownAs)
+    ? [...new Set(person.alsoKnownAs.map((alias) => String(alias || '').trim()).filter(Boolean))].slice(0, 4)
+    : [];
 
   return (
     <section className={`actor-header w-100 ${className}`.trim()}>
@@ -52,13 +60,13 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
                 aria-label={t('detail.goBack')}
                 title={t('detail.goBack')}
               >
-                <i className="bi bi-arrow-left text-white" />
+                <i className="bi bi-arrow-left text-white" aria-hidden="true" />
               </button>
             </div>
           )}
 
           {/* DATI: PILLS (DIPARTIMENTO, STATO, POPOLARITA) */}
-          <div className="actor-header-pills d-flex align-items-center justify-content-end justify-content-md-start ms-auto ms-md-0 mb-md-1 flex-nowrap">
+          <div className="actor-header-pills d-flex align-items-center justify-content-end justify-content-md-start ms-auto ms-md-0 mb-md-1 flex-wrap">
             <span className="badge rounded-pill bg-success fw-bold">
               {departments[person.knownForDepartment] || person.knownForDepartment || t('actor.acting')}
             </span>
@@ -67,15 +75,11 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
             </span>
             {person.popularity > 0 && (
               <span className="badge rounded-pill bg-warning text-dark fw-bold">
-                <span className="d-none d-sm-inline">
-                  {popularityPrefix}
-                  <CountUp to={person.popularity} decimals={1} duration={2.1} delay={0.25} trigger="view" />
-                  {popularitySuffix}
-                </span>
-                <span className="d-inline d-sm-none">
-                  <i className="bi bi-star-fill me-1" />
-                  <CountUp to={person.popularity} decimals={1} duration={2.1} delay={0.25} trigger="view" />
-                </span>
+                <span className="d-none d-sm-inline">{popularityPrefix}</span>
+                <span className="visually-hidden d-sm-none">{popularityPrefix}</span>
+                <i className="bi bi-star-fill me-1 d-inline d-sm-none" aria-hidden="true" />
+                <CountUp to={person.popularity} decimals={1} duration={2.1} delay={0.25} trigger="view" />
+                {popularitySuffix && <span className="d-none d-sm-inline">{popularitySuffix}</span>}
               </span>
             )}
           </div>
@@ -99,9 +103,12 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
             >
               <img
                 src={profileSrc}
+                srcSet={profileSrcSet}
+                sizes={profileSrcSet ? '(max-width: 767.98px) 20vw, 192px' : undefined}
                 alt={person.name}
                 className="w-100 h-100 object-fit-cover"
                 onError={(e) => {
+                  e.currentTarget.srcset = '';
                   e.currentTarget.src = IMAGE_PLACEHOLDERS.PROFILE;
                 }}
               />
@@ -116,7 +123,7 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
           <div className="actor-header-meta d-flex flex-wrap gap-2 gap-md-3 text-white-50 mb-2 mb-md-3">
             {person.birthday && (
               <span className="d-inline-flex align-items-center flex-wrap">
-                <i className="bi bi-calendar3 me-1 text-success"></i>
+                <i className="bi bi-calendar3 me-1 text-success" aria-hidden="true" />
                 <span>{t('detail.dateOfBirth')}: {formattedBirthday}</span>
                 {isAlive && age !== null && (
                   <span className="ms-1 text-white-50">
@@ -127,7 +134,7 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
             )}
             {person.placeOfBirth && (
               <span className="d-inline-flex align-items-center">
-                <i className="bi bi-geo-alt me-1 text-success"></i>
+                <i className="bi bi-geo-alt me-1 text-success" aria-hidden="true" />
                 <span>{person.placeOfBirth}</span>
               </span>
             )}
@@ -139,7 +146,7 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
               <span className="actor-header-alias-label text-white-50 me-1">
                 {t('detail.alsoKnownAs')}:
               </span>
-              {aliases.slice(0, 4).map((alias) => (
+              {aliases.map((alias) => (
                 <span key={alias} className="badge bg-dark text-white-50 border border-secondary border-opacity-25 actor-header-alias-pill">
                   {alias}
                 </span>

@@ -246,14 +246,14 @@ async function main() {
   assert.ok(movieDetails instanceof Movie, 'movieRepo.getMovieDetails must return Movie');
   console.log(`Online Movie salvato in IndexedDB: "${movieDetails.title}" (ID: ${movieDetails.id})`);
 
-  const actorMovieCameos = await cameoRepo.getActorMovieCameos({ personId: 7624, language: 'it-IT' });
-  assert.ok(Array.isArray(actorMovieCameos) && actorMovieCameos.length > 0, 'cameoRepo.getActorMovieCameos must return non-empty array');
-  assert.ok(actorMovieCameos[0] instanceof Cameo, 'cameoRepo.getActorMovieCameos[0] must be Cameo');
-  console.log(`Online Actor Movie Cameos salvati in IndexedDB: ${actorMovieCameos.length} camei (es. ${actorMovieCameos[0].mediaTitle})`);
-
   const personProfile = await personRepo.getPersonProfile({ personId: 7624, language: 'it-IT' });
   assert.ok(personProfile instanceof Person, 'personRepo.getPersonProfile must return Person');
   console.log(`Online Person salvato in IndexedDB: "${personProfile.name}"`);
+
+  const actorCareerCameos = cameoRepo.extractActorCameos(personProfile);
+  assert.ok(Array.isArray(actorCareerCameos) && actorCareerCameos.length > 0, 'cameoRepo.extractActorCameos must return non-empty array');
+  assert.ok(actorCareerCameos[0] instanceof Cameo, 'cameoRepo.extractActorCameos[0] must be Cameo');
+  console.log(`Online Actor Career Cameos (Opzione 1A): ${actorCareerCameos.length} camei (es. ${actorCareerCameos[0].mediaTitle})`);
 
   // 2. FRESH OVERWRITE TEST (ONLINE)
   divider('2. SOVRASCRITTURA DATI LOCALI: Connessione presente preferisce API e aggiorna IndexedDB');
@@ -313,15 +313,18 @@ async function main() {
   assert.ok(offlineSearchSeries.results[0] instanceof Series, 'Offline searchSeries result must be Series instance');
   console.log(`Offline Search Series ("Big Bang"): trovata "${offlineSearchSeries.results[0].name}" nello store locale`);
 
-  const offlineCameos = await cameoRepo.getActorMovieCameos({ personId: 7624, language: 'it-IT' });
-  assert.ok(Array.isArray(offlineCameos) && offlineCameos.length > 0, 'Offline getActorMovieCameos must return cached array');
-  assert.ok(offlineCameos[0] instanceof Cameo, 'Offline getActorMovieCameos[0] must be Cameo');
-  console.log(`Offline Cameos recuperati: ${offlineCameos[0].mediaTitle} (${offlineCameos[0].cameoBadge})`);
-
   const offlinePerson = await personRepo.getPersonProfile({ personId: 7624, language: 'it-IT' });
   assert.ok(offlinePerson instanceof Person, 'Offline getPersonProfile must return Person instance');
   assert.equal(offlinePerson.name, 'Stan Lee');
   console.log(`Offline Person recuperato: "${offlinePerson.name}" (${offlinePerson.getProfileUrl('it')})`);
+
+  const offlineFilmography = await personRepo.getPersonFilmography({ personId: 7624, language: 'it-IT' });
+  assert.ok(offlineFilmography.profile instanceof Person && offlineFilmography.cast.length > 0, 'Offline getPersonFilmography must fall back to STORES.PERSONS');
+
+  const offlineCameos = cameoRepo.extractActorCameos(offlinePerson);
+  assert.ok(Array.isArray(offlineCameos) && offlineCameos.length > 0, 'Offline extractActorCameos must derive cameos from cached Person');
+  assert.ok(offlineCameos[0] instanceof Cameo, 'Offline extractActorCameos[0] must be Cameo');
+  console.log(`Offline Cameos derivati (Opzione 1A): ${offlineCameos[0].mediaTitle} (${offlineCameos[0].cameoBadge})`);
 
   // 4. API ERROR FALLBACK TEST (ONLINE BUT NETWORK FAILS)
   divider('4. FALLBACK SU ERRORE DI RETE: Connessione attiva ma chiamata API fallisce');

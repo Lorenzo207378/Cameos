@@ -21,6 +21,39 @@ function mapFilmographyCredit(item, mediaType) {
 }
 
 /**
+ * Proietta e ordina la filmografia di una persona dal modello `Person` gia' caricato,
+ * escludendo media non narrativi (documentari, talk show, reality, news).
+ * @param {Person} profile
+ * @param {Object} [options={}]
+ * @param {string} [options.mediaType='all']
+ * @param {string} [options.sortBy='popularity']
+ * @returns {{ profile: Person, cast: Array<Object>, crew: Array<Object> }}
+ */
+export function buildPersonFilmography(profile, { mediaType = 'all', sortBy = 'popularity' } = {}) {
+  const cast = [];
+  const crew = [];
+
+  for (const [type, credits] of [['tv', profile.tvCredits], ['movie', profile.movieCredits]]) {
+    if (mediaType !== 'all' && mediaType !== type) continue;
+    const mapCredits = (items = []) => items
+      .filter((item) => !isExcludedMedia(item))
+      .map((item) => mapFilmographyCredit(item, type));
+    cast.push(...mapCredits(credits?.cast || []));
+    crew.push(...mapCredits(credits?.crew || []));
+  }
+
+  const comparator =
+    sortBy === 'date'
+      ? (a, b) => (b.firstAirDate || b.first_air_date || b.release_date || '').localeCompare(a.firstAirDate || a.first_air_date || a.release_date || '')
+      : (a, b) => (b.popularity || 0) - (a.popularity || 0);
+
+  cast.sort(comparator);
+  crew.sort(comparator);
+
+  return { profile, cast, crew };
+}
+
+/**
  * PersonBackend
  * Scope: Handles actor profiles, biographies, career filmography, and voice acting credits.
  * Transforms UI parameters into TMDB Person API calls via ApiService and returns typed domain models (Person).
@@ -85,32 +118,7 @@ export class PersonBackend {
    */
   async getPersonFilmography({ personId, mediaType = 'all', sortBy = 'popularity', language } = {}) {
     const profile = await this.getPersonProfile({ personId, appendCredits: true, language });
-
-    const cast = [];
-    const crew = [];
-
-    for (const [type, credits] of [['tv', profile.tvCredits], ['movie', profile.movieCredits]]) {
-      if (mediaType !== 'all' && mediaType !== type) continue;
-      const mapCredits = (items = []) => items
-        .filter((item) => !isExcludedMedia(item))
-        .map((item) => mapFilmographyCredit(item, type));
-      cast.push(...mapCredits(credits?.cast || []));
-      crew.push(...mapCredits(credits?.crew || []));
-    }
-
-    const comparator =
-      sortBy === 'date'
-        ? (a, b) => (b.firstAirDate || b.first_air_date || b.release_date || '').localeCompare(a.firstAirDate || a.first_air_date || a.release_date || '')
-        : (a, b) => (b.popularity || 0) - (a.popularity || 0);
-
-    cast.sort(comparator);
-    crew.sort(comparator);
-
-    return {
-      profile,
-      cast,
-      crew
-    };
+    return buildPersonFilmography(profile, { mediaType, sortBy });
   }
 }
 

@@ -1,11 +1,9 @@
 import { BaseViewModel } from '../BaseViewModel.js';
 import { cameoRepository as defaultCameoRepository } from '../../repository/cameos/CameoRepository.js';
-import { isExcludedMedia } from '../../models/utils/mediaLabels.js';
 import { excludeCameosFromCast } from '../../utils/formatters.js';
 
 /**
  * @typedef {Object} CameoViewModelState
- * @property {Array<import('../../models/Cameo.js').Cameo>} actorCameos
  * @property {boolean} loading
  * @property {string|null} error
  * @property {boolean} isOffline
@@ -15,7 +13,7 @@ import { excludeCameosFromCast } from '../../utils/formatters.js';
 /**
  * CameoViewModel
  * MVVM ViewModel mediating between CameoRepository and UI components.
- * Derives movie/series cast & cameos synchronously from loaded models and loads actor career cameos.
+ * Derives movie/series cast & cameos and actor career cameos synchronously from loaded models (Option 1A).
  */
 export class CameoViewModel extends BaseViewModel {
   /** @type {import('../../repository/cameos/CameoRepository.js').CameoRepository} */
@@ -27,7 +25,7 @@ export class CameoViewModel extends BaseViewModel {
    * @param {string} [options.language='it-IT']
    */
   constructor(repository = defaultCameoRepository, options = {}) {
-    super({ actorCameos: [] }, options);
+    super({}, options);
     this.repository = repository;
   }
 
@@ -77,6 +75,20 @@ export class CameoViewModel extends BaseViewModel {
   };
 
   /**
+   * Derive all career cameos (Movie + TV) synchronously from an already-loaded Person model without extra network requests.
+   * @param {import('../../models/Person.js').Person|Object|null} person
+   * @param {Object} [options={}]
+   * @param {number} [options.minPopularity]
+   * @returns {Array<import('../../models/Cameo.js').Cameo>}
+   */
+  extractActorCameos = (person, { minPopularity = undefined } = {}) => {
+    if (!person) return [];
+    return this.repository.extractActorCameos(person, {
+      ...(minPopularity !== undefined ? { minPopularity } : {})
+    });
+  };
+
+  /**
    * Derive disjoint cast and cameo lists synchronously from an already-loaded Movie model.
    * @param {import('../../models/Movie.js').Movie|Object|null} movie
    * @param {Object} [options={}]
@@ -104,57 +116,6 @@ export class CameoViewModel extends BaseViewModel {
     if (!series) return { cast: [], cameos: [] };
     const cameos = series.cameos?.length ? series.cameos : this.extractSeriesCameos(series, options);
     return { cast: excludeCameosFromCast(series.cast, cameos), cameos };
-  };
-
-  /**
-   * Load all career cameos (Movie and TV) for a specific actor, deduplicated and sorted by popularity.
-   * @param {number|string|{ personId?: number|string, language?: string, force?: boolean }} personIdOrParams
-   * @param {string} [language]
-   * @returns {Promise<Array<import('../../models/Cameo.js').Cameo>|null>}
-   */
-  loadActorCameos = async (personIdOrParams, language = this.language) => {
-    // Supporta sia firma posizionale `(personId, language)` sia oggetto `{ personId, language, force }`.
-    const isObject = typeof personIdOrParams === 'object' && personIdOrParams !== null;
-    const personId = isObject ? personIdOrParams.personId : personIdOrParams;
-    const lang = (isObject && personIdOrParams.language) || language;
-    const force = isObject ? Boolean(personIdOrParams.force) : false;
-
-    if (!personId) return [];
-
-    return await this.runAsync(
-      'loadActorCameos',
-      async () => {
-        // Scarica in parallelo i camei film e TV dell'attore; fallisce solo se entrambi vanno in errore.
-        const requestParams = { personId, language: lang, ...(force ? { force: true } : {}) };
-        const [movieResult, tvResult] = await Promise.allSettled([
-          this.repository.getActorMovieCameos(requestParams),
-          this.repository.getActorCareerCameos(requestParams)
-        ]);
-
-        if (movieResult.status === 'rejected' && tvResult.status === 'rejected') {
-          throw movieResult.reason;
-        }
-
-        const movieCameos = movieResult.status === 'fulfilled' ? (movieResult.value || []) : [];
-        const tvCameos = tvResult.status === 'fulfilled' ? (tvResult.value || []) : [];
-
-        // Scarta contenuti esclusi, deduplica per coppia (mediaType, mediaId) e ordina per popolarita'.
-        const seen = new Set();
-        /** @type {Array<import('../../models/Cameo.js').Cameo>} */
-        const combined = [];
-        for (const cameo of [...movieCameos, ...tvCameos]) {
-          if (!cameo || isExcludedMedia(cameo)) continue;
-          const key = `${cameo?.mediaType || 'movie'}-${cameo?.mediaId || cameo?.id}`;
-          if (!seen.has(key)) {
-            seen.add(key);
-            combined.push(cameo);
-          }
-        }
-
-        return combined.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
-      },
-      (actorCameos) => ({ actorCameos: actorCameos || [] })
-    );
   };
 }
 

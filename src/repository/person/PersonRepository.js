@@ -1,5 +1,5 @@
 import { BaseRepository, STORES } from '../BaseRepository.js';
-import { personBackend as defaultPersonBackend } from '../../backend/person/PersonBackend.js';
+import { personBackend as defaultPersonBackend, buildPersonFilmography } from '../../backend/person/PersonBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
 import { Person } from '../../models/Person.js';
 
@@ -115,12 +115,28 @@ export class PersonRepository extends BaseRepository {
         const cached = prefetchedRecord !== undefined
           ? prefetchedRecord
           : await this.storage.get(STORES.QUERIES, queryKey);
-        if (!cached?.data) return null;
-        return {
-          profile: new Person(cached.data.profile),
-          cast: cached.data.cast || [],
-          crew: cached.data.crew || []
-        };
+        if (cached?.data) {
+          return {
+            profile: new Person(cached.data.profile),
+            cast: cached.data.cast || [],
+            crew: cached.data.crew || []
+          };
+        }
+
+        // Fallback offline su STORES.PERSONS nella stessa lingua se il profilo completo e' gia' in cache.
+        const cachedProfile = await this._getLocalEntity(
+          STORES.PERSONS,
+          this._personKey(personId, lang),
+          'id',
+          Number(personId),
+          Person,
+          undefined,
+          lang
+        );
+        if (cachedProfile && (cachedProfile.tvCredits || cachedProfile.movieCredits)) {
+          return buildPersonFilmography(cachedProfile, { mediaType, sortBy });
+        }
+        return null;
       }
     });
   }

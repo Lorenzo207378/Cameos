@@ -328,11 +328,6 @@ export class ApiService {
     return this.fetch(`/genre/${mediaType}/list`, params);
   }
 
-  /** Recupera i crediti cast/crew di una persona nella lingua attiva. */
-  getPersonMediaCredits(personId, mediaType, params = {}) {
-    return this.fetch(`/person/${personId}/${mediaType}_credits`, params);
-  }
-
   /**
    * GET /tv/{series_id}
    * @param {number|string} seriesId

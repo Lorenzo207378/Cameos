@@ -60,7 +60,7 @@ flowchart TD
    - Un record è considerato fresco se `Date.now() - timestamp < 300_000`.
    - **Importante**: su `TTL HIT` il record viene restituito direttamente **senza** riscriverlo in IndexedDB, quindi la finestra di 5 minuti è una scadenza fissa dalla scrittura (non uno sliding TTL infinito).
 4. **Validità strutturale del record (`isRecordValid`)**:
-   - Per le liste in `STORES.QUERIES` e `STORES.CAMEOS`: basta che il record esista ed entro TTL.
+   - Per le liste in `STORES.QUERIES`: basta che il record esista ed entro TTL.
    - Per i dettagli entità (`_executeEntityDetails`, [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L368)):
      ```js
      isRecordValid: (record) => Boolean(record?.cachedAt) && (!isComplete || Boolean(record?.isComplete))
@@ -78,13 +78,14 @@ Ogni risorsa può avere **più copie indipendenti in cache**, una per lingua. Ne
 
 | Store IndexedDB | Indici secondari | Formato `cacheKey` | `isComplete` | Timestamp TTL | Scritto da |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| `STORES.MOVIES` (`movies`) | `id`, `language` | `movie:<id>:<lang>` (dettaglio o sommario da lista)<br>`movie:<id>:<lang>:basic` (`appendCredits: false`) | `true` (dettaglio)<br>`false` (lista / basic) | `cachedAt` (dettaglio/basic)<br>`updatedAt` (sommario lista) | `MovieRepository.getMovieDetails`, `_cacheEntitiesFromList`, `CameoRepository.getMovieCameos` |
+| `STORES.MOVIES` (`movies`) | `id`, `language` | `movie:<id>:<lang>` (dettaglio o sommario da lista)<br>`movie:<id>:<lang>:basic` (`appendCredits: false`) | `true` (dettaglio)<br>`false` (lista / basic) | `cachedAt` (dettaglio/basic)<br>`updatedAt` (sommario lista) | `MovieRepository.getMovieDetails`, `_cacheEntitiesFromList` |
 | `STORES.SERIES` (`series`) | `id`, `language` | `series:<id>:<lang>`<br>`series:<id>:<lang>:basic` | `true` / `false` | `cachedAt` / `updatedAt` | `SeriesRepository.getSeriesDetails`, `_cacheEntitiesFromList` |
-| `STORES.SEASONS` (`seasons`) | `seriesId`, `seasonKey: [seriesId, seasonNumber]` | `season:<seriesId>:<seasonNumber>:<lang>`<br>`...:basic` | `true` / `false` | `cachedAt` | `SeriesRepository.getSeasonDetails`, `CameoRepository.getSeasonCameos` |
-| `STORES.EPISODES` (`episodes`) | `seriesId`, `episodeKey: [seriesId, seasonNumber, episodeNumber]` | `episode:<seriesId>:<season>:<ep>:<lang>`<br>`...:basic`<br>`...:summary` (da lista stagione) | `true` (dettaglio)<br>`false` (basic / summary) | `cachedAt` (dettaglio)<br>`updatedAt` (summary) | `SeriesRepository.getEpisodeDetails`, `getSeasonDetails` (`onSave`), `CameoRepository.getEpisodeCameos` |
-| `STORES.PERSONS` (`persons`) | `id`, `language` | `person:<id>:<lang>`<br>`person:<id>:<lang>:basic` | `true` / `false` | `cachedAt` | `PersonRepository.getPersonProfile`, `getPersonFilmography` |
+| `STORES.SEASONS` (`seasons`) | `seriesId`, `seasonKey: [seriesId, seasonNumber]` | `season:<seriesId>:<seasonNumber>:<lang>`<br>`...:basic` | `true` / `false` | `cachedAt` | `SeriesRepository.getSeasonDetails` |
+| `STORES.EPISODES` (`episodes`) | `seriesId`, `episodeKey: [seriesId, seasonNumber, episodeNumber]` | `episode:<seriesId>:<season>:<ep>:<lang>`<br>`...:basic`<br>`...:summary` (da lista stagione) | `true` (dettaglio)<br>`false` (basic / summary) | `cachedAt` (dettaglio)<br>`updatedAt` (summary) | `SeriesRepository.getEpisodeDetails`, `getSeasonDetails` (`onSave`) |
+| `STORES.PERSONS` (`persons`) | `id`, `language` | `person:<id>:<lang>`<br>`person:<id>:<lang>:basic` | `true` / `false` | `cachedAt` | `PersonRepository.getPersonProfile`, `getPersonFilmography` (anche fallback offline) |
 | `STORES.QUERIES` (`queries`) | *(nessuno)* | `<prefix>:<parametri ordinati alfabeticamente>&language=<lang>`<br>Es. `category_movies_action:categoryKey=action&language=it-IT&page=1`<br>Es. `trending_movies:language=en-US&limit=10&onlyReleased=true&page=1&timeWindow=month`<br>Es. `genres_movie:language=it-IT`<br>Es. `search_movies:language=it-IT&page=1&query=batman` | *(n/a)* | `updatedAt` / `cachedAt` | `MediaCatalogRepository._executeMediaCatalogPage`, `_getGenres`, `_executeMediaSearch`, `PersonRepository.searchPeople`, `getPersonFilmography` |
-| `STORES.CAMEOS` (`cameos`) | *(nessuno)* | `<prefix>:<parametri>&language=<lang>`<br>Es. `actor_movie_cameos:language=it-IT&minPopularity=2&personId=7624` | *(n/a)* | `cachedAt` | `CameoRepository._executeCameoList`, `_executeCameoEntity` |
+
+> **Nota Camei (Opzione 1A):** `CameoRepository` deriva i camei di film, serie TV e carriera persona in modo 100% sincrono dai modelli già caricati (`Movie`, `Series`, `Person`) senza I/O né store dedicato (`STORES.CAMEOS` rimosso).
 
 ### Esempio concreto di TTL indipendenti per lingua
 
@@ -123,7 +124,7 @@ Cameos è una WebApp pensata per funzionare online; la cache IndexedDB offre una
   1. Controlla `exact` (`storage.get(storeName, exactKey)`). Se `exact.isComplete === true`, lo restituisce subito.
   2. Altrimenti cerca sull'indice secondario filtrando **esclusivamente** `record.language === lang` (per preferire un record completo della stessa lingua rispetto a un `:basic` o `:summary`, oppure usare il sommario nella stessa lingua se è l'unica copia disponibile).
   3. Se in IndexedDB non esiste alcuna copia per `lang` (anche se esiste una copia in un'altra lingua), restituisce `null` → `executeWithFallback` lancia un errore controllato offline e la UI mostra lo stato di errore con pulsante **Riprova**.
-- **Liste e Query (`STORES.QUERIES` / `STORES.CAMEOS`)**:
-  - Lookup esatto per `cacheKey` contenente `language=<lang>`. Se assente offline → errore controllato.
+- **Liste e Query (`STORES.QUERIES`)**:
+  - Lookup esatto per `cacheKey` contenente `language=<lang>` (con fallback di `PersonRepository.getPersonFilmography` su `STORES.PERSONS` nella stessa lingua). Se assente offline → errore controllato.
 - **Ricerca locale per titolo (`MediaCatalogRepository._searchLocalEntities`)** ([MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js#L115-L145)):
   - Quando una ricerca per titolo non è in `STORES.QUERIES` offline, scansiona gli store `MOVIES`/`SERIES` filtrando subito `record.language !== language`: restituisce solo corrispondenze presenti nella lingua attiva (preferendo i record `isComplete: true`).

@@ -10,8 +10,10 @@ import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';
 import {
   DEFAULT_CAMEO_MIN_POPULARITY,
   extractCameosFromMovieCast,
-  extractCameosFromSeriesCast
+  extractCameosFromSeriesCast,
+  extractActorCareerCameos
 } from '../src/backend/cameos/cameoClassification.js';
+import { Person } from '../src/models/Person.js';
 import { SeriesBackend } from '../src/backend/series/SeriesBackend.js';
 import { PersonBackend } from '../src/backend/person/PersonBackend.js';
 import { UserBackend } from '../src/backend/user/UserBackend.js';
@@ -220,73 +222,66 @@ test('upcoming series retain premiere, returning-season and failure fallbacks', 
   assert.equal(await backend._enrichUpcomingSeriesItem(item, today), item);
 });
 
-test('career cameos preserve movie billing thresholds, TV episode limits, explicit roles and exclusions', async () => {
-  const calls = [];
-  const backend = new CameoBackend({ getPersonDetails: async (_, params) => {
-    calls.push(params.append_to_response);
-    return {
-      name: 'Actor',
-      popularity: DEFAULT_CAMEO_MIN_POPULARITY + 1,
-      movie_credits: { cast: [
-        { id: 1, title: 'Lead', order: 7 },
-        { id: 2, title: 'Guest', order: 8, popularity: 2, release_date: '2020-01-01' },
-        { id: 3, title: 'Self role', character: 'Himself', popularity: 3 },
-        { id: 4, title: 'Oscars', character: 'Himself', popularity: 20 }
-      ] },
-      tv_credits: { cast: [
-        { id: 5, name: 'Long role', episode_count: 3 },
-        { id: 6, name: 'Guest', episode_count: 2, popularity: 1, first_air_date: '2021-01-01' },
-        { id: 7, name: 'Explicit', character: 'Cameo', episode_count: 20, popularity: 4 },
-        { id: 8, name: 'Unknown duration', episode_count: 0 }
-      ] }
-    };
-  } });
-  const movies = await backend.getActorMovieCameos({ personId: 42 });
-  const series = await backend.getActorCareerCameos({ personId: 42 });
+test('career cameos preserve movie billing thresholds, TV episode limits, explicit roles and exclusions', () => {
+  const backend = new CameoBackend();
+  const person = new Person({
+    id: 42,
+    name: 'Actor',
+    popularity: DEFAULT_CAMEO_MIN_POPULARITY + 1,
+    movie_credits: { cast: [
+      { id: 1, title: 'Lead', order: 7 },
+      { id: 2, title: 'Guest', order: 8, popularity: 2, release_date: '2020-01-01' },
+      { id: 3, title: 'Self role', character: 'Himself', popularity: 3 },
+      { id: 4, title: 'Oscars', character: 'Himself', popularity: 20 }
+    ] },
+    tv_credits: { cast: [
+      { id: 5, name: 'Long role', episode_count: 3 },
+      { id: 6, name: 'Guest', episode_count: 2, popularity: 1, first_air_date: '2021-01-01' },
+      { id: 7, name: 'Explicit', character: 'Cameo', episode_count: 20, popularity: 4 },
+      { id: 8, name: 'Unknown duration', episode_count: 0 }
+    ] }
+  });
+  const movies = extractActorCareerCameos(person, { mediaType: 'movie' });
+  const series = extractActorCareerCameos(person, { mediaType: 'tv' });
+  const combined = backend.extractActorCameos(person);
   assert.deepEqual(movies.map((item) => item.id), [3, 2]);
   assert.deepEqual(series.map((item) => item.id), [7, 6]);
+  assert.deepEqual(combined.map((item) => item.id), [7, 3, 2, 6]);
   assert.equal(movies[1].releaseDate, '2020-01-01');
   assert.equal(movies[1].order, 8);
   assert.equal(series[1].firstAirDate, '2021-01-01');
   assert.equal(series[1].episodeCount, 2);
-  assert.deepEqual(calls, ['movie_credits', 'tv_credits']);
 });
 
-test('career cameos and media cameos enforce symmetric popularity threshold and explicit/self bypass', async () => {
+test('career cameos and media cameos enforce symmetric popularity threshold and explicit/self bypass', () => {
   const highPop = DEFAULT_CAMEO_MIN_POPULARITY + 1.12;
   const lowPop = Math.max(0, DEFAULT_CAMEO_MIN_POPULARITY - 0.8);
 
-  const highPopBackend = new CameoBackend({
-    getPersonDetails: async () => ({
-      id: 11824,
-      name: 'Tom Welling',
-      popularity: highPop,
-      movie_credits: { cast: [{ id: 500, title: 'Guest Movie', character: 'Guest', order: 8, popularity: 25 }] },
-      tv_credits: { cast: [{ id: 89247, name: 'Batwoman', character: 'Clark Kent', episode_count: 1, popularity: 18 }] }
-    })
+  const highPopPerson = new Person({
+    id: 11824,
+    name: 'Tom Welling',
+    popularity: highPop,
+    movie_credits: { cast: [{ id: 500, title: 'Guest Movie', character: 'Guest', order: 8, popularity: 25 }] },
+    tv_credits: { cast: [{ id: 89247, name: 'Batwoman', character: 'Clark Kent', episode_count: 1, popularity: 18 }] }
   });
-  const lowPopBackend = new CameoBackend({
-    getPersonDetails: async () => ({
-      id: 20001,
-      name: 'Background Actor',
-      popularity: lowPop,
-      movie_credits: { cast: [
-        { id: 500, title: 'Guest Movie', character: 'Waiter', order: 8, popularity: 25 },
-        { id: 501, title: 'Self Movie', character: 'Himself', order: 12, popularity: 10 }
-      ] },
-      tv_credits: { cast: [
-        { id: 89247, name: 'Batwoman', character: 'Guard', episode_count: 1, popularity: 18 },
-        { id: 89248, name: 'Meta Show', character: 'Himself', episode_count: 5, popularity: 12 }
-      ] }
-    })
+  const lowPopPerson = new Person({
+    id: 20001,
+    name: 'Background Actor',
+    popularity: lowPop,
+    movie_credits: { cast: [
+      { id: 500, title: 'Guest Movie', character: 'Waiter', order: 8, popularity: 25 },
+      { id: 501, title: 'Self Movie', character: 'Himself', order: 12, popularity: 10 }
+    ] },
+    tv_credits: { cast: [
+      { id: 89247, name: 'Batwoman', character: 'Guard', episode_count: 1, popularity: 18 },
+      { id: 89248, name: 'Meta Show', character: 'Himself', episode_count: 5, popularity: 12 }
+    ] }
   });
 
-  const [highMovies, highSeries, lowMovies, lowSeries] = await Promise.all([
-    highPopBackend.getActorMovieCameos({ personId: 11824 }),
-    highPopBackend.getActorCareerCameos({ personId: 11824 }),
-    lowPopBackend.getActorMovieCameos({ personId: 20001 }),
-    lowPopBackend.getActorCareerCameos({ personId: 20001 })
-  ]);
+  const highMovies = extractActorCareerCameos(highPopPerson, { mediaType: 'movie' });
+  const highSeries = extractActorCareerCameos(highPopPerson, { mediaType: 'tv' });
+  const lowMovies = extractActorCareerCameos(lowPopPerson, { mediaType: 'movie' });
+  const lowSeries = extractActorCareerCameos(lowPopPerson, { mediaType: 'tv' });
 
   const mediaMovie = extractCameosFromMovieCast({
     id: 500,
@@ -331,24 +326,23 @@ test('career cameos and media cameos enforce symmetric popularity threshold and 
   assert.deepEqual(metaSeries.map((item) => item.id), [20001]);
 });
 
-test('career cameos and series cameos deduplicate repeated TMDB credits per media or actor', async () => {
-  const backend = new CameoBackend({
-    getPersonDetails: async () => ({
-      id: 57755,
-      name: 'Woody Harrelson',
-      popularity: 6.93,
-      movie_credits: {
-        cast: [
-          { id: 1300968, title: "Hunger Games - L'alba sulla mietitura", character: 'Haymitch', order: 8, popularity: 373 },
-          { id: 1300968, title: "Hunger Games - L'alba sulla mietitura", character: 'Older Haymitch Abernathy', order: 42, popularity: 373 },
-          { id: 999, title: 'Lead Dual Role', character: 'Protagonist', order: 0, popularity: 50 },
-          { id: 999, title: 'Lead Dual Role', character: 'Minor Extra', order: 30, popularity: 50 }
-        ]
-      }
-    })
+test('career cameos and series cameos deduplicate repeated TMDB credits per media or actor', () => {
+  const backend = new CameoBackend();
+  const person = new Person({
+    id: 57755,
+    name: 'Woody Harrelson',
+    popularity: 6.93,
+    movie_credits: {
+      cast: [
+        { id: 1300968, title: "Hunger Games - L'alba sulla mietitura", character: 'Haymitch', order: 8, popularity: 373 },
+        { id: 1300968, title: "Hunger Games - L'alba sulla mietitura", character: 'Older Haymitch Abernathy', order: 42, popularity: 373 },
+        { id: 999, title: 'Lead Dual Role', character: 'Protagonist', order: 0, popularity: 50 },
+        { id: 999, title: 'Lead Dual Role', character: 'Minor Extra', order: 30, popularity: 50 }
+      ]
+    }
   });
 
-  const careerMovies = await backend.getActorMovieCameos({ personId: 57755 });
+  const careerMovies = backend.extractActorCameos(person);
   assert.deepEqual(careerMovies.map((c) => c.id), [1300968]);
   assert.equal(careerMovies[0].character, 'Older Haymitch Abernathy');
   assert.equal(careerMovies[0].order, 8);

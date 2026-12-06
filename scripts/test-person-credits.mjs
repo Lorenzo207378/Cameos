@@ -163,3 +163,43 @@ test('acting filmography deduplicates multiple cast credits for the same media a
   assert.equal(acting[0].order, 0);
   assert.equal(acting[1].character, 'Austin Powers / Dr. Evil');
 });
+
+test('PersonRepository.getPersonFilmography falls back offline to STORES.PERSONS strictly in the active language', async () => {
+  let profileCalls = 0;
+  const backend = new PersonBackend({
+    getPersonDetails: async () => {
+      profileCalls += 1;
+      return {
+        id: 77,
+        name: 'Cached Producer',
+        known_for_department: 'Production',
+        profile_path: '/portrait77.jpg',
+        movie_credits: {
+          cast: [{ id: 10, title: 'Film IT', character: 'Lead', popularity: 20, release_date: '2022-01-01' }],
+          crew: [{ id: 11, title: 'Directed IT', job: 'Director', popularity: 15 }]
+        },
+        tv_credits: { cast: [], crew: [] }
+      };
+    }
+  });
+  const storage = new IndexedDBService();
+  const repo = new PersonRepository(backend, storage);
+
+  // Populate only STORES.PERSONS via getPersonProfile (STORES.QUERIES remains empty)
+  const profile = await repo.getPersonProfile({ personId: 77, language: 'it-IT' });
+  assert.equal(profileCalls, 1);
+  assert.equal(profile.getProfileUrl('it', 'h632'), 'https://image.tmdb.org/t/p/h632/portrait77.jpg');
+  assert.equal(profile.getProfileUrl('it', 'w185'), 'https://image.tmdb.org/t/p/w185/portrait77.jpg');
+  assert.equal('careerCameos' in profile, false);
+  assert.equal((await storage.getAll(STORES.QUERIES)).length, 0);
+
+  // Offline in it-IT must derive filmography from STORES.PERSONS without network
+  repo.setOnlineOverride(false);
+  const offlineIt = await repo.getPersonFilmography({ personId: 77, language: 'it-IT' });
+  assert.equal(offlineIt.profile.id, 77);
+  assert.deepEqual(offlineIt.cast.map((c) => c.id), [10]);
+  assert.deepEqual(offlineIt.crew.map((c) => c.id), [11]);
+
+  // Offline in en-US must NOT fall back cross-language to it-IT
+  await assert.rejects(() => repo.getPersonFilmography({ personId: 77, language: 'en-US' }));
+});

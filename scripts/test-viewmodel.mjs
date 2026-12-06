@@ -162,13 +162,12 @@ async function main() {
   console.log(`CameoViewModel.getMovieCastAndCameos: ${endgameCameos.length} camei derivati per Avengers: Endgame`);
 
   const personVm = new PersonViewModel(personRepo, { language: 'it-IT' });
-  const actorAllCameos = await cameoVm.loadActorCameos(7624);
-  assert.ok(Array.isArray(actorAllCameos) && actorAllCameos.length > 0, 'actorAllCameos must be a non-empty array');
-  assert.equal(cameoVm.state.actorCameos.length, actorAllCameos.length, 'state.actorCameos must match returned list');
-  console.log(`CameoViewModel.loadActorCameos: ${actorAllCameos.length} camei caricati`);
   await personVm.loadPersonFilmography(7624);
   assert.ok(personVm.state.personProfile instanceof Person, 'personProfile must be Person instance');
   console.log(`PersonViewModel.personProfile: "${personVm.state.personProfile.name}" (${personVm.state.filmography.cast.length} crediti)`);
+  const actorAllCameos = cameoVm.extractActorCameos(personVm.state.personProfile);
+  assert.ok(Array.isArray(actorAllCameos) && actorAllCameos.length > 0, 'extractActorCameos must derive a non-empty array from loaded Person');
+  console.log(`CameoViewModel.extractActorCameos: ${actorAllCameos.length} camei derivati in memoria`);
 
   // 4. UserViewModel (Profilo, Preferenze Leggere, Risoluzione Media, Amicizie, Notifiche, Recensioni)
   divider('4. USER VIEWMODEL: Gestione Profilo, Rete Sociale, Notifiche e Recensioni');

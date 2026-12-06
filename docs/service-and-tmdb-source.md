@@ -134,7 +134,7 @@ Subito dopo `await response.json()` e `cloneApiPayload(rawData)`, `ApiService.fe
 
 ### Stadio 2 — Risoluzione della taglia nei Modelli (`resolveLocalizedImage`)
 
-Nei modelli (`Movie`, `Series`, `Season`, `Episode`, `Person`, `Cameo`), i getter `getPosterUrl(lang, size)`, `getBackdropUrl(lang, size)`, `getStillUrl(lang, size)` e `getProfileUrl(lang)` delegano a `resolveLocalizedImage` ([modelUtils.js](file:///C:/GitHub_Repositories/Cameos/src/models/utils/modelUtils.js#L106-L114)):
+Nei modelli (`Movie`, `Series`, `Season`, `Episode`, `Person`, `Cameo`), i getter `getPosterUrl(lang, size)`, `getBackdropUrl(lang, size)`, `getStillUrl(lang, size)` e `getProfileUrl(lang, size)` delegano a `resolveLocalizedImage` ([modelUtils.js](file:///C:/GitHub_Repositories/Cameos/src/models/utils/modelUtils.js#L106-L114)):
 - Gestisce direttamente le stringhe URL (e resta retrocompatibile con eventuali vecchie mappe `{ it, en }` già presenti in cache).
 - Quando la View passa un parametro `size` esplicito (es. `'w1280'` per il backdrop desktop), riscrive il segmento `/t/p/<oldSize>/` nell'URL TMDB senza toccare URL esterni né placeholder SVG.
 
