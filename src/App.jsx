@@ -18,20 +18,15 @@ import TVSeriesCategory from "./pages/TVSeriesCategory.jsx";
 import PageNotFound from "./pages/PageNotFound.jsx";
 import { APP_ROUTES } from "./utils/appRoutes.js";
 import { usePreventPinchZoom } from "./utils/domUtils.js";
-import { useTranslation } from "./contexts/LanguageContext.jsx";
 
 function App() {
     usePreventPinchZoom();
     const { pathname } = useLocation();
-    const { t } = useTranslation();
 
     return (
         <div className="app background-color d-flex flex-column w-100 min-vh-100">
-            <a href="#main-content" className="skip-to-content">
-                {t('nav.skipToContent')}
-            </a>
             <Navbar />
-            <main id="main-content" tabIndex={-1} className="flex-grow-1 d-flex flex-column w-100">
+            <main className="flex-grow-1 d-flex flex-column w-100">
                 <Routes>
                     {/* QUATTRO PAGINE PRINCIPALI: FILMS (DEFAULT), TV SERIES, PROFILE, FRIENDS */}
                     <Route path={APP_ROUTES.home} element={<Movies />} />
