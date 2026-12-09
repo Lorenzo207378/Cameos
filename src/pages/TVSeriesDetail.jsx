@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import CastCarousel from '../components/media/CastCarousel.jsx';
 import CameoCarousel from '../components/cameo/CameoCarousel.jsx';
+import MediaCarousel from '../components/media/MediaCarousel.jsx';
 import MediaOverview from '../components/media/MediaOverview.jsx';
 import MediaDetail from '../components/media/MediaDetail.jsx';
 import MediaProvidersSection from '../components/media/MediaProvidersSection.jsx';
@@ -267,6 +268,14 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
 
         {/* CAROUSEL CAMEO */}
         <CameoCarousel cameos={cameos} title={t('cameos.title')} />
+
+        {/* CAROUSEL CORRELATI: POTREBBE INTERESSARTI ANCHE */}
+        <MediaCarousel
+          key={`related-series-${series.id}`}
+          title={t('detail.relatedMedia')}
+          items={series.relatedMedia}
+          type="tv"
+        />
 
         {/* SEZIONE: RECENSIONI UTENTI SCROLLABILI & FORM */}
         <ReviewSection

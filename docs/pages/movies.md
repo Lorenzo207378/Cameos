@@ -37,8 +37,8 @@ Al mount, `Movies.jsx` attiva **due flussi dati indipendenti** orchestrati da `M
 ### 1.2 Layer ViewModel (`MovieViewModel`, `MediaCatalogViewModel`, `BaseViewModel`)
 
 La gerarchia rispetta il principio di *Single Responsibility*:
-- [BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/BaseViewModel.js) gestisce esclusivamente lo stato osservabile immutabile compatibile con `useSyncExternalStore`, la normalizzazione della lingua, lo stato di connettività e la guardia anti race-condition `runAsync`.
-- [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/MediaCatalogViewModel.js) estende `BaseViewModel` aggiungendo la logica condivisa di catalogo: `buildCategoryInitialState`, `_loadCategoryList`, `_loadMediaFeed`, `runSearch` e la paginazione unificata `loadPagination`.
+- [BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/BaseViewModel.js) gestisce esclusivamente lo stato osservabile immutabile compatibile con `useSyncExternalStore`, la normalizzazione della lingua, lo stato di connettività e la guardia anti race-condition `runAsync`.
+- [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/MediaCatalogViewModel.js) estende `BaseViewModel` aggiungendo la logica condivisa di catalogo: `mapPaginatedResult`, `_loadCategoryList`, `_loadMediaFeed` e la paginazione unificata `loadPagination` (delegata a [pagination.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/pagination.js)).
 - [MovieViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/movies/MovieViewModel.js) estende `MediaCatalogViewModel` mantenendo i soli metodi e stati del dominio Film.
 
 Punti chiave del flusso:

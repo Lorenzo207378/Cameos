@@ -1,4 +1,4 @@
-import { BaseViewModel } from '../BaseViewModel.js';
+import { BaseViewModel } from '../base/BaseViewModel.js';
 import { socialRepository as defaultSocialRepository } from '../../repository/social/SocialRepository.js';
 import { User, extractFriendUid } from '../../models/utils/index.js';
 

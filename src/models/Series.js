@@ -4,6 +4,7 @@ import { dedupeCast, selectCrewByRole, formatStatusLabel, formatWatchProviders, 
 import { Season } from './Season.js';
 import { Cameo } from './Cameo.js';
 import { IMAGE_PLACEHOLDERS, normalizeMediaArtwork, normalizeMediaMetrics, resolveLocalizedImage, normalizeTextFields, resolveLocalizedText, isMediaUpcoming } from './utils/modelUtils.js';
+import { extractRelatedMedia } from './utils/relatedMedia.js';
 
 /**
  * Series
@@ -34,6 +35,8 @@ export class Series {
   backdropUrl;
   /** @type {Array<{ key: string, label: string, badgeClass: string, items: Array<import('./WatchProvider.js').WatchProvider> }>} */
   watchProviders;
+  /** @type {Array<Series>} */
+  relatedMedia;
 
   /**
    * @param {Object} [data={}]
@@ -101,6 +104,9 @@ export class Series {
    * @param {Array<Object>|Object} [data.trailers] Normalized or raw trailer entries.
    * @param {Object<string, Array<Object>>} [data.videosByLanguage] Localized video entries by language.
    * @param {Array<Object>|{ results?: Array<Object> }} [data.videos] Video payload from TMDb.
+   * @param {{ results?: Array<Object> }|null} [data.recommendations]
+   * @param {{ results?: Array<Object> }|null} [data.similar]
+   * @param {Array<Object>} [data.relatedMedia]
    */
   constructor(data = {}) {
     this.id = data.id ?? null;
@@ -158,6 +164,14 @@ export class Series {
     this.cameos = (data.cameos || data.vipCameos || []).map((c) => (c instanceof Cameo ? c : new Cameo(c)));
     this.watchProviders = formatWatchProviders(data.watchProviders || data['watch/providers']?.results);
     this.trailers = formatTrailers(data.trailers || data.videosByLanguage || data.videos);
+
+    this.relatedMedia = (data.relatedMedia || data.recommendations || data.similar)
+      ? extractRelatedMedia(data, {
+          currentId: this.id,
+          genreIds: this.genreIds,
+          createModel: (item) => (item instanceof Series ? item : new Series(item))
+        })
+      : [];
   }
 
   /**

@@ -160,7 +160,7 @@ export class SeriesBackend extends MediaCatalogBackend {
     if (!seriesId) throw new Error('seriesId is required');
 
     const data = await this.apiService.getTvSeriesDetails(seriesId, {
-      append_to_response: appendAggregateCredits ? 'aggregate_credits,watch/providers,videos' : '',
+      append_to_response: appendAggregateCredits ? 'aggregate_credits,watch/providers,videos,recommendations,similar' : '',
       language
     });
 

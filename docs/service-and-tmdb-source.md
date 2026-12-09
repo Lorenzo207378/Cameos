@@ -70,7 +70,7 @@ flowchart LR
 | `searchMovie(params)` / `searchTv(params)` | `GET /search/movie` / `GET /search/tv` | `language=<lang>`, `query`, `page` | `BaseBackend._searchMedia` |
 | `searchMoviesByGenre({ genreId, ...rest })` / `searchSeriesByGenre(...)` | `GET /discover/movie` / `GET /discover/tv` | Estrae `genreId` e lo mappa in `with_genres=<genreId>` (senza inviare `genreId` a TMDB) | `BaseBackend._searchMedia` |
 | `searchPeople(params)` | `GET /search/person` | `language=<lang>`, `query`, `page` | `PersonBackend.searchPeople`, `BaseBackend._resolvePersonId` |
-| `getGenres(mediaType, params)` | `GET /genre/{movie\|tv}/list` | `language=<lang>` | `BaseBackend._getGenres`, `SearchViewModel` |
+| `getGenres(mediaType, params)` | `GET /genre/{movie\|tv}/list` | `language=<lang>` | `MediaCatalogBackend._getGenres`, `SearchViewModel` |
 | `getPersonMediaCredits(personId, mediaType, params)` | `GET /person/{id}/{movie\|tv}_credits` | `language=<lang>` | `BaseBackend._searchPersonCredits` |
 
 ### 2.2 Endpoint di dettaglio e arricchimento tramite `append_to_response`
@@ -79,8 +79,8 @@ Per evitare chiamate multiple in cascata quando si apre una scheda di dettaglio,
 
 | Metodo `ApiService` | Endpoint TMDB | `append_to_response` di default | `include_image_language` | `include_video_language` | Dati aggregati nella singola risposta |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| `getMovieDetails(id, params)` | `GET /movie/{id}` | `credits,watch/providers,videos,images` | `<langKey>,null` | `<langKey>,en,null` *(o `en,null` se EN)* | Metadati film, cast & crew (usati anche per derivare i camei in memoria senza altre GET), piattaforme streaming, trailer/teaser, galleria poster/backdrop localizzati |
-| `getTvSeriesDetails(id, params)` | `GET /tv/{id}` | `aggregate_credits,watch/providers,videos,images` | `<langKey>,null` | `<langKey>,en,null` *(o `en,null`)* | Metadati serie, elenco stagioni, cast & crew aggregati multi-stagione (usati per derivare i camei in memoria), piattaforme streaming, trailer, galleria immagini |
+| `getMovieDetails(id, params)` | `GET /movie/{id}` | `credits,watch/providers,videos,recommendations,similar,images` | `<langKey>,null` | `<langKey>,en,null` *(o `en,null` se EN)* | Metadati film, cast & crew (usati anche per derivare i camei in memoria senza altre GET), piattaforme streaming, trailer/teaser, pagina 1 correlati (`recommendations` + `similar`), galleria poster/backdrop localizzati |
+| `getTvSeriesDetails(id, params)` | `GET /tv/{id}` | `aggregate_credits,watch/providers,videos,recommendations,similar,images` | `<langKey>,null` | `<langKey>,en,null` *(o `en,null`)* | Metadati serie, elenco stagioni, cast & crew aggregati multi-stagione (usati per derivare i camei in memoria), piattaforme streaming, trailer, pagina 1 correlati (`recommendations` + `similar`), galleria immagini |
 | `getSeasonDetails(id, s, params)` | `GET /tv/{id}/season/{s}` | `aggregate_credits,videos,images` | `<langKey>,null` | `<langKey>,en,null` *(o `en,null`)* | Elenco completo episodi della stagione (con guest star), crediti aggregati, trailer stagione, galleria poster |
 | `getEpisodeDetails(id, s, e, params)` | `GET /tv/{id}/season/{s}/episode/{e}` | `credits,videos` *(da `SeriesBackend`, default `videos` in `ApiService`)* | *(non richiesto)* | `<langKey>,en,null` *(o `en,null`)* | Dettagli episodio, cast, crew, guest star (classificate in `cameos`), trailer episodio |
 | `getPersonDetails(id, params)` | `GET /person/{id}` | `tv_credits,movie_credits` *(passato da `PersonBackend`)* o `<type>_credits` *(da `CameoBackend`)* | *(non richiesto)* | *(non richiesto)* | Biografia e anagrafica persona + filmografia completa film/TV in una sola richiesta |

@@ -1,5 +1,5 @@
-import { isNetworkOnline } from '../utils/networkStatus.js';
-import { normalizeLanguage as normalizeLangTag } from '../utils/language/languages.js';
+import { isNetworkOnline } from '../../utils/networkStatus.js';
+import { normalizeLanguage as normalizeLangTag } from '../../utils/language/languages.js';
 
 /**
  * Validate that a numeric route/entity identifier is a finite integer (> 0 by default, or >= 0 with allowZero).
@@ -83,7 +83,7 @@ export class BaseViewModel {
 
   /**
    * Return current immutable state snapshot (used by React `useSyncExternalStore`)
-   * @returns {Object}
+   * @returns {Readonly<BaseViewModelState & Record<string, any>>}
    */
   getSnapshot = () => {
     return this._state;
@@ -91,7 +91,7 @@ export class BaseViewModel {
 
   /**
    * Convenience getter for current state
-   * @returns {Object}
+   * @returns {Readonly<BaseViewModelState & Record<string, any>>}
    */
   get state() {
     return this._state;
@@ -174,7 +174,7 @@ export class BaseViewModel {
    * @param {number|string|null|undefined} targetId
    * @returns {boolean}
    */
-  _isRouteEntityLoading(operationKey, requestedId, targetId) {
+  _isEntityDetailLoading(operationKey, requestedId, targetId) {
     if (!isValidNumericParam(targetId)) return false;
     return String(requestedId) !== String(targetId) || this._pendingOperations.has(operationKey);
   }

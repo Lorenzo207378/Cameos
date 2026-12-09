@@ -94,7 +94,7 @@ export class MovieBackend extends MediaCatalogBackend {
     if (!movieId) throw new Error('movieId is required');
 
     const data = await this.apiService.getMovieDetails(movieId, {
-      append_to_response: appendCredits ? 'credits,watch/providers,videos' : '',
+      append_to_response: appendCredits ? 'credits,watch/providers,videos,recommendations,similar' : '',
       language
     });
 

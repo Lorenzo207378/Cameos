@@ -1,5 +1,5 @@
-export * from './BaseViewModel.js';
-export * from './MediaCatalogViewModel.js';
+export * from './base/BaseViewModel.js';
+export * from './base/MediaCatalogViewModel.js';
 export * from './search/SearchViewModel.js';
 export * from './useViewModel.js';
 export * from './useProfileLoader.js';

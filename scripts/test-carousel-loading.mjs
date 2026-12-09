@@ -561,7 +561,31 @@ window.mountMovieDetailEdge = async (mode = 'error', initialEntry = '/movie/777'
       { id: 8, name: 'Co-star 8', character: 'Role 8', order: 7, popularity: 15 },
       { id: 99, name: 'Star Cameo', character: 'Himself (uncredited)', order: 12, popularity: 28 }
     ],
-    crew: [{ id: 20, name: 'Regista Test', job: 'Director', department: 'Directing' }]
+    crew: [{ id: 20, name: 'Regista Test', job: 'Director', department: 'Directing' }],
+    recommendations: {
+      page: 1,
+      total_pages: 2,
+      results: Array.from({ length: 15 }, (_, idx) => ({
+        id: 5000 + idx,
+        titles: { it: 'Film Correlato ' + (idx + 1) + ' IT', en: 'Related Movie ' + (idx + 1) + ' EN' },
+        release_date: '2023-04-01',
+        vote_average: 7.8,
+        genre_ids: [28, 878],
+        posterUrl: svgBg('#1f2937')
+      }))
+    },
+    similar: {
+      page: 1,
+      total_pages: 2,
+      results: Array.from({ length: 10 }, (_, idx) => ({
+        id: 6000 + idx,
+        titles: { it: 'Film Simile ' + (idx + 1) + ' IT', en: 'Similar Movie ' + (idx + 1) + ' EN' },
+        release_date: '2022-09-10',
+        vote_average: 7.4,
+        genre_ids: [28],
+        posterUrl: svgBg('#1f2937')
+      }))
+    }
   });
 
   vm.repository = {
@@ -659,7 +683,31 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
         { id: 77, name: 'Guest Star', total_episode_count: 1, popularity: 30, roles: [{ character: 'Himself (uncredited)' }] }
       ]
     },
-    created_by: [{ id: 5, name: 'Creator Test' }]
+    created_by: [{ id: 5, name: 'Creator Test' }],
+    recommendations: {
+      page: 1,
+      total_pages: 2,
+      results: Array.from({ length: 15 }, (_, idx) => ({
+        id: 8000 + idx,
+        names: { it: 'Serie Correlata ' + (idx + 1) + ' IT', en: 'Related Series ' + (idx + 1) + ' EN' },
+        first_air_date: '2023-02-01',
+        vote_average: 8.1,
+        genre_ids: [18, 10765],
+        posterUrl: svgBg('#1f2937')
+      }))
+    },
+    similar: {
+      page: 1,
+      total_pages: 2,
+      results: Array.from({ length: 10 }, (_, idx) => ({
+        id: 9000 + idx,
+        names: { it: 'Serie Simile ' + (idx + 1) + ' IT', en: 'Similar Series ' + (idx + 1) + ' EN' },
+        first_air_date: '2021-11-12',
+        vote_average: 7.7,
+        genre_ids: [18],
+        posterUrl: svgBg('#1f2937')
+      }))
+    }
   });
 
   vm.repository = {
@@ -1929,6 +1977,8 @@ try {
   await until('!document.querySelector(".cameos-loading-screen") && document.querySelectorAll(".main-page [role=alert] button").length === 1', 'Failed war category must offer local retry button');
   await evaluate('window.recoverMoviesSections(); document.querySelector(".main-page [role=alert] button").click()');
   await until('document.querySelectorAll(".main-page [role=alert]").length === 0 && [...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "war IT 100")', 'Retry button must recover failed war category');
+  // Let the newly mounted war Carousel finish its initial ResizeObserver/rAF scroll measurement before arming render spies.
+  await evaluate('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   // Verify loadMore on one movie carousel does not re-render any other Carousel, sibling MediaCard, or TrendingMediaCardSlider
   await evaluate(`(() => {
     window.__carouselRenders = {};
@@ -1985,6 +2035,8 @@ try {
   await until('!document.querySelector(".cameos-loading-screen") && document.querySelectorAll(".main-page [role=alert] button").length === 1', 'Failed soap category on TVSeries must offer local retry button');
   await evaluate('window.recoverSeriesSections(); document.querySelector(".main-page [role=alert] button").click()');
   await until('document.querySelectorAll(".main-page [role=alert]").length === 0 && [...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "soap IT 100")', 'Retry button on TVSeries must recover failed soap category');
+  // Let the newly mounted soap Carousel finish its initial ResizeObserver/rAF scroll measurement before arming render spies.
+  await evaluate('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   // Verify loadMore on one TV series carousel does not re-render any other Carousel, sibling MediaCard, or TrendingMediaCardSlider
   await evaluate(`(() => {
     window.__carouselRenders = {};
@@ -2060,9 +2112,15 @@ try {
     'CameoCarousel must show derived cameo and exclude top-8 main cast member even when playing Himself'
   );
   assert.ok(await evaluate('document.querySelector(".provider-name")?.textContent === "Netflix"'), 'Rehydrated IndexedDB watch providers must render cleanly without JSX model instantiation');
+  assert.deepEqual(
+    await evaluate('(() => { const related = document.querySelector(".media-carousel"); const cameo = [...document.querySelectorAll(".responsive-carousel")].find((el) => el.textContent.includes("Star Cameo")); const reviews = [...document.querySelectorAll("section")].find((el) => el.textContent.includes("Recensioni")); return { title: related?.querySelector("h2")?.textContent.trim(), count: related?.querySelectorAll(".media-carousel-item").length || 0, afterCameo: Boolean(cameo && related && (cameo.compareDocumentPosition(related) & Node.DOCUMENT_POSITION_FOLLOWING)), beforeReviews: Boolean(related && reviews && (related.compareDocumentPosition(reviews) & Node.DOCUMENT_POSITION_FOLLOWING)) }; })()'),
+    { title: 'Potrebbe interessarti anche', count: 25, afterCameo: true, beforeReviews: true },
+    'MovieDetail must show single-page related movies between CameoCarousel and ReviewSection with zero extra requests'
+  );
   const detailCallsBeforeSwitch = await evaluate('window.movieDetailEdgeStats.detailCalls.length');
   await evaluate('window.savedMovieDetailRoot = document.querySelector(".film-detail-page"); window.switchMovieDetailLanguage("en")');
   await until('document.querySelector(".film-detail-title")?.textContent === "Detail Movie EN"', 'Language switch on MovieDetail must load and translate live');
+  assert.equal(await evaluate('document.querySelector(".media-carousel h2")?.textContent.trim()'), 'You might also like', 'Related movies carousel title must translate live to EN');
   assert.equal(await evaluate('window.savedMovieDetailRoot.isConnected && !document.querySelector(".cameos-loading-screen")'), true, 'Language switch must keep MovieDetail mounted without LoadingScreen');
   assert.equal(await evaluate('window.movieDetailEdgeStats.detailCalls.length'), detailCallsBeforeSwitch + 1, 'Language switch must request the new language through MovieRepository');
   assert.equal(await evaluate('window.movieDetailEdgeStats.detailCalls.at(-1)?.language'), 'en-US', 'Language switch must request en-US from MovieRepository');
@@ -2135,12 +2193,18 @@ try {
   assert.equal(await evaluate('Boolean(document.querySelector(".media-preferences-bar .media-pref-like-btn, .media-preferences-bar .bi-heart, .media-preferences-bar .bi-heart-fill"))'), false, 'MediaPreferencesBar must not render any like button or heart icon');
   assert.ok((await evaluate('document.querySelector(".tv-episodes-container .tv-seasons-subtitle")?.textContent')).includes('1 Episodio'), 'Single-episode season must use singular Episodio label');
   assert.equal(await evaluate('document.querySelector(".tv-episode-card")?.hasAttribute("role")'), false, 'TVEpisodeCard outer container must not nest role=button around inner button and link');
+  assert.deepEqual(
+    await evaluate('(() => { const related = document.querySelector(".media-carousel"); const cameo = [...document.querySelectorAll(".responsive-carousel")].find((el) => el.textContent.includes("Guest Star")); const reviews = [...document.querySelectorAll("section")].find((el) => el.textContent.includes("Recensioni")); return { title: related?.querySelector("h2")?.textContent.trim(), count: related?.querySelectorAll(".media-carousel-item").length || 0, afterCameo: Boolean(cameo && related && (cameo.compareDocumentPosition(related) & Node.DOCUMENT_POSITION_FOLLOWING)), beforeReviews: Boolean(related && reviews && (related.compareDocumentPosition(reviews) & Node.DOCUMENT_POSITION_FOLLOWING)) }; })()'),
+    { title: 'Potrebbe interessarti anche', count: 25, afterCameo: true, beforeReviews: true },
+    'TVSeriesDetail must show single-page related series between CameoCarousel and ReviewSection with zero extra requests'
+  );
   await evaluate('window.savedSeriesDetailRoot = document.querySelector(".tv-series-detail-page"); window.savedEpCard = document.querySelector(".tv-episode-card"); document.querySelector(".tv-episode-collapse-btn").click()');
   await until('document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Pilota Arricchito IT" && document.querySelector(".tv-episode-card")?.classList.contains("is-expanded")', 'Expanding incomplete episode must display enriched localized title and details');
   const seriesCallsBeforeSwitch = await evaluate('window.seriesDetailEdgeStats.detailCalls.length');
   const seasonCallsBeforeSwitch = await evaluate('window.seriesDetailEdgeStats.seasonCalls.length');
   await evaluate('window.switchSeriesDetailLanguage("en")');
   await until('document.querySelector(".film-detail-title")?.textContent === "Detail Series EN" && document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Enriched Pilot EN"', 'Language switch on TVSeriesDetail must load and translate series, season and expanded episode live');
+  assert.equal(await evaluate('document.querySelector(".media-carousel h2")?.textContent.trim()'), 'You might also like', 'Related series carousel title must translate live to EN');
   assert.equal(await evaluate('window.savedSeriesDetailRoot.isConnected && window.savedEpCard.isConnected && window.savedEpCard.classList.contains("is-expanded") && !document.querySelector(".cameos-loading-screen")'), true, 'Language switch must keep TVSeriesDetail and expanded episode card mounted without LoadingScreen');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.detailCalls.length'), seriesCallsBeforeSwitch + 1, 'Language switch must request en-US series details via repository');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.detailCalls.at(-1)?.language'), 'en-US');

@@ -37,16 +37,16 @@ Al mount, `TVSeries.jsx` avvia **due flussi dati indipendenti** orchestrati da `
 ### 1.2 Layer ViewModel (`SeriesViewModel`, `MediaCatalogViewModel`, `BaseViewModel`)
 
 La gerarchia applica il principio di *Single Responsibility*:
-- [BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/BaseViewModel.js) gestisce lo stato osservabile immutabile compatibile con `useSyncExternalStore`, la lingua attiva, lo stato di rete e la protezione da race condition `runAsync`.
-- [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/MediaCatalogViewModel.js) fornisce le primitive di catalogo condivise (`buildCategoryInitialState`, `_loadCategoryList`, `_loadMediaFeed`, `runSearch`, `loadPagination`).
+- [BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/BaseViewModel.js) gestisce lo stato osservabile immutabile compatibile con `useSyncExternalStore`, la lingua attiva, lo stato di rete e la protezione da race condition `runAsync`.
+- [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/MediaCatalogViewModel.js) fornisce le primitive di catalogo condivise (`mapPaginatedResult`, `_loadCategoryList`, `_loadMediaFeed` e `loadPagination` delegata a [pagination.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/pagination.js)).
 - [SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js) estende `MediaCatalogViewModel` esponendo stato e azioni del dominio Serie TV (`trendingSeries`, `upcomingSeries`, `categorySeries`, `categoryPagination`, `feedLoaded`, `loadSeriesFeed`, `loadTrendingSeries`, `loadUpcomingSeries`, `loadSeriesFromCategory`).
 
 Meccanismi principali:
 - **Istanziazione condivisa**: `useSeriesViewModel({ language: normalizedLang })` restituisce il singleton di sessione `sharedSeriesVM` ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L60-L101)).
 - **Allineamento con `MovieViewModel`**:
   - `loadTrendingSeries` ([SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js#L136-L143)) applica `timeWindow: 'month'` e `onlyReleased: true` per default.
-  - `loadUpcomingSeries` ([SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js#L157-L168)) usa `loadPagination` con `paginationMapProp: 'categoryPagination'` e `groupedListProp: 'categorySeries'` senza filtri ridondanti (il filtro `isMediaUpcoming` avviene in Backend e Repository).
-- **Paginazione senza flash su rivisita**: `MediaCatalogViewModel.loadPagination` carica inizialmente `initialPages: 1`, mantiene tutte le pagine già sfogliate (`retainPages: true`) e non riporta `loading: true` quando la lingua non è cambiata e la categoria contiene già elementi in memoria (`hasRetainedItems`). Ogni categoria aggiorna la propria entry isolata in `categoryPagination[key]` tramite `mergeCategoryPatch`.
+  - `loadUpcomingSeries` ([SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js#L128-L138)) usa `loadPagination` con `listMapProp: 'categorySeries'` e `categoryPagination` senza filtri ridondanti (il filtro `isMediaUpcoming` avviene in Backend e Repository).
+- **Paginazione senza flash su rivisita**: `MediaCatalogViewModel.loadPagination` carica inizialmente `initialPages: 1`, mantiene tutte le pagine già sfogliate (`retainPages: true`) e non riporta `loading: true` quando la lingua non è cambiata e la categoria contiene già elementi in memoria (`hasRetainedItems`). Ogni categoria aggiorna la propria entry isolata in `categoryPagination[key]` al commit.
 
 ---
 

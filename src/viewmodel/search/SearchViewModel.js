@@ -1,4 +1,4 @@
-import { BaseViewModel } from '../BaseViewModel.js';
+import { BaseViewModel } from '../base/BaseViewModel.js';
 import { movieRepository, seriesRepository, personRepository } from '../../repository/index.js';
 import { normalizeSearchRequest, matchSearchGenres, MAX_SEARCH_PAGE_BATCH } from '../../utils/media/search.js';
 import { translate } from '../../utils/language/translations.js';
@@ -20,7 +20,7 @@ import { translate } from '../../utils/language/translations.js';
  */
 
 /**
- * @typedef {import('../BaseViewModel.js').BaseViewModelState & {
+ * @typedef {import('../base/BaseViewModel.js').BaseViewModelState & {
  * query: string, filter: string, searchedLanguage: string|null, sections: Array<SearchSection>,
  * hasSearched: boolean, hasResults: boolean, hasFailures: boolean
  * }} SearchViewModelState

@@ -1,4 +1,4 @@
-import { BaseViewModel } from '../BaseViewModel.js';
+import { BaseViewModel } from '../base/BaseViewModel.js';
 import { notificationRepository as defaultNotificationRepository } from '../../repository/notifications/NotificationRepository.js';
 
 /**

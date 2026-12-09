@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApiService } from '../src/service/ApiService.js';
 import { createApiRequest } from '../src/service/ApiServiceHelpers.js';
-import { BaseViewModel } from '../src/viewmodel/BaseViewModel.js';
-import { MediaCatalogViewModel } from '../src/viewmodel/MediaCatalogViewModel.js';
+import { BaseViewModel } from '../src/viewmodel/base/BaseViewModel.js';
+import { MediaCatalogViewModel } from '../src/viewmodel/base/MediaCatalogViewModel.js';
 import { BaseRepository } from '../src/repository/BaseRepository.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';
@@ -70,7 +70,7 @@ test('an older async response still resolves for its caller but cannot overwrite
 test('pagination replaces duplicate items in place and stops when reaching total_pages', async () => {
   const vm = new MediaCatalogViewModel({ categories: {}, categoryPagination: {} });
   const load = (params, response) => vm.loadPagination({
-    categoryKey: 'entries', listMapProp: 'categories', paginationMapProp: 'categoryPagination',
+    categoryKey: 'entries', listMapProp: 'categories',
     params, fetchPage: async () => response
   });
   await load({}, { results: [{ id: 1, title: 'first' }, { id: 2 }], total_pages: 2 });

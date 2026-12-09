@@ -1,4 +1,4 @@
-import { MediaCatalogViewModel, isValidNumericParam } from '../MediaCatalogViewModel.js';
+import { MediaCatalogViewModel, isValidNumericParam } from '../base/MediaCatalogViewModel.js';
 import { movieRepository as defaultMovieRepository } from '../../repository/movies/MovieRepository.js';
 import { MOVIE_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 
@@ -99,7 +99,6 @@ export class MovieViewModel extends MediaCatalogViewModel {
         return this.loadPagination({
             categoryKey: 'upcoming',
             listMapProp: 'categoryMovies',
-            paginationMapProp: 'categoryPagination',
             asyncKey: 'loadUpcomingMovies',
             fetchPage: (page) => this.repository.getUpcomingMovies({...params, page, language}),
             params
@@ -155,7 +154,6 @@ export class MovieViewModel extends MediaCatalogViewModel {
         return this.loadPagination({
             categoryKey,
             listMapProp: 'categoryMovies',
-            paginationMapProp: 'categoryPagination',
             asyncKey: `loadCategory_${categoryKey}`,
             fetchPage: (page) => this.repository.getMoviesByCategory(categoryKey, {...params, page, language}),
             params
@@ -229,7 +227,7 @@ export class MovieViewModel extends MediaCatalogViewModel {
     };
 
     /** Distinguish an unrequested route from a completed request without waiting for unrelated operations. */
-    isMovieLoading = (movieId) => this._isRouteEntityLoading('loadMovieDetails', this.state.requestedMovieId, movieId);
+    isMovieLoading = (movieId) => this._isEntityDetailLoading('loadMovieDetails', this.state.requestedMovieId, movieId);
 }
 
 export default MovieViewModel;

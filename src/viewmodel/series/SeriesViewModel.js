@@ -1,4 +1,4 @@
-import { MediaCatalogViewModel, isValidNumericParam } from '../MediaCatalogViewModel.js';
+import { MediaCatalogViewModel, isValidNumericParam } from '../base/MediaCatalogViewModel.js';
 import { seriesRepository as defaultSeriesRepository } from '../../repository/series/SeriesRepository.js';
 import { SERIES_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 
@@ -130,7 +130,6 @@ export class SeriesViewModel extends MediaCatalogViewModel {
     return this.loadPagination({
       categoryKey: 'upcoming',
       listMapProp: 'categorySeries',
-      paginationMapProp: 'categoryPagination',
       asyncKey: 'loadUpcomingSeries',
       fetchPage: (page) => this.repository.getUpcomingSeries({ ...params, page, language }),
       params
@@ -185,7 +184,6 @@ export class SeriesViewModel extends MediaCatalogViewModel {
     return this.loadPagination({
       categoryKey,
       listMapProp: 'categorySeries',
-      paginationMapProp: 'categoryPagination',
       asyncKey: `loadCategory_${categoryKey}`,
       fetchPage: (page) => this.repository.getSeriesByCategory(categoryKey, { ...options, page, language }),
       params: options
@@ -400,7 +398,7 @@ export class SeriesViewModel extends MediaCatalogViewModel {
   };
 
   /** Loading belongs to the requested route and operation, not to every request sharing this ViewModel. */
-  isSeriesLoading = (seriesId) => this._isRouteEntityLoading('loadSeriesDetails', this.state.requestedSeriesId, seriesId);
+  isSeriesLoading = (seriesId) => this._isEntityDetailLoading('loadSeriesDetails', this.state.requestedSeriesId, seriesId);
 
   isSeasonLoading = (seriesId, seasonNumber) => {
     if (!isValidSeasonRoute(seriesId, seasonNumber)) {

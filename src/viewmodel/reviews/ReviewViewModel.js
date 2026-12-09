@@ -1,4 +1,4 @@
-import { BaseViewModel } from '../BaseViewModel.js';
+import { BaseViewModel } from '../base/BaseViewModel.js';
 import { reviewRepository as defaultReviewRepository } from '../../repository/reviews/ReviewRepository.js';
 import { normalizeMediaReference } from '../../models/utils/index.js';
 

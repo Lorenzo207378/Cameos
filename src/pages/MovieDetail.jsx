@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import CastCarousel from '../components/media/CastCarousel.jsx';
 import CameoCarousel from '../components/cameo/CameoCarousel.jsx';
+import MediaCarousel from '../components/media/MediaCarousel.jsx';
 import MediaOverview from '../components/media/MediaOverview.jsx';
 import MediaDetail from '../components/media/MediaDetail.jsx';
 import MediaProvidersSection from '../components/media/MediaProvidersSection.jsx';
@@ -172,6 +173,14 @@ export default function MovieDetail() {
 
         {/* CAROUSEL CAMEO */}
         <CameoCarousel cameos={cameos} title={t('cameos.title')} />
+
+        {/* CAROUSEL CORRELATI: POTREBBE INTERESSARTI ANCHE */}
+        <MediaCarousel
+          key={`related-movie-${movie.id}`}
+          title={t('detail.relatedMedia')}
+          items={movie.relatedMedia}
+          type="movie"
+        />
 
         {/* SEZIONE: RECENSIONI UTENTI SCROLLABILI & FORM */}
         <ReviewSection

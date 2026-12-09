@@ -1,4 +1,4 @@
-import { BaseViewModel, isValidNumericParam } from '../BaseViewModel.js';
+import { BaseViewModel, isValidNumericParam } from '../base/BaseViewModel.js';
 import { personRepository as defaultPersonRepository } from '../../repository/person/PersonRepository.js';
 import { isExcludedMedia } from '../../models/utils/mediaLabels.js';
 import { selectPersonCredits } from '../../utils/formatters.js';
@@ -143,7 +143,7 @@ export class PersonViewModel extends BaseViewModel {
   };
 
   /** Distinguish an unrequested person route from a completed request without waiting for unrelated operations. */
-  isPersonLoading = (personId) => this._isRouteEntityLoading('loadPersonFilmography', this.state.requestedPersonId, personId);
+  isPersonLoading = (personId) => this._isEntityDetailLoading('loadPersonFilmography', this.state.requestedPersonId, personId);
 }
 
 export default PersonViewModel;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BaseViewModel } from '../src/viewmodel/BaseViewModel.js';
+import { BaseViewModel } from '../src/viewmodel/base/BaseViewModel.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { IndexedDBService } from '../src/storage/IndexedDBService.js';

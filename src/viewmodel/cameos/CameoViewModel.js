@@ -1,4 +1,4 @@
-import { BaseViewModel } from '../BaseViewModel.js';
+import { BaseViewModel } from '../base/BaseViewModel.js';
 import { cameoRepository as defaultCameoRepository } from '../../repository/cameos/CameoRepository.js';
 import { excludeCameosFromCast } from '../../utils/formatters.js';
 

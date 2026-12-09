@@ -1,4 +1,4 @@
-import { BaseViewModel } from '../BaseViewModel.js';
+import { BaseViewModel } from '../base/BaseViewModel.js';
 import { authRepository as defaultAuthRepository } from '../../repository/auth/AuthRepository.js';
 
 const AUTH_BOOTSTRAP_TIMEOUT_MS = 1500;

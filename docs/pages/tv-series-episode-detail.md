@@ -37,7 +37,7 @@ Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeries
 ### 1.2 Layer ViewModel (`SeriesViewModel`, `BaseViewModel`)
 
 - **Istanziazione e sottoscrizione**: `useSeriesViewModel({ language: normalizedLang })` sottoscrive il singleton di sessione `sharedSeriesVM` ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L54-L94)) tramite `useSyncExternalStore`. La pagina destruttura solo `requestedEpisode`, `isEpisodeLoading`, `loadEpisodeDetails` e `getEpisodeForRoute`.
-- **Validazione parametri numerici di route (`isValidNumericParam`, `isValidEpisodeRoute`)** ([BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/BaseViewModel.js#L10-L17), [SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js#L15-L30)):
+- **Validazione parametri numerici di route (`isValidNumericParam`, `isValidEpisodeRoute`)** ([BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/BaseViewModel.js#L10-L17), [SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js#L15-L30)):
   - `seriesId` deve essere un intero positivo (`> 0`).
   - `seasonNumber` e `episodeNumber` devono essere interi non negativi (`>= 0`, così da supportare gli *Specials* TMDB su stagione `0`).
   - Route malformate (es. `/series/888/season/abc/episode/1`) sono bloccate all'ingresso di `loadEpisodeDetails`, `isEpisodeLoading` e `getEpisodeForRoute`: restituiscono `null`/`false` con **0 chiamate al Repository** e impediscono il loop infinito di `<LoadingScreen />` dovuto al confronto `NaN !== NaN`.

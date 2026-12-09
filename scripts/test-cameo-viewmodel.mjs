@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BaseViewModel } from '../src/viewmodel/BaseViewModel.js';
-import { MediaCatalogViewModel } from '../src/viewmodel/MediaCatalogViewModel.js';
+import { BaseViewModel } from '../src/viewmodel/base/BaseViewModel.js';
+import { MediaCatalogViewModel } from '../src/viewmodel/base/MediaCatalogViewModel.js';
 import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
 import { CameoRepository } from '../src/repository/cameos/CameoRepository.js';
 import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';

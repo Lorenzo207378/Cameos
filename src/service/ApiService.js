@@ -335,7 +335,7 @@ export class ApiService {
    * @returns {Promise<any>}
    */
   getTvSeriesDetails(seriesId, params = {}) {
-    return this._fetchDetail(`/tv/${seriesId}`, 'aggregate_credits,watch/providers,videos', params);
+    return this._fetchDetail(`/tv/${seriesId}`, 'aggregate_credits,watch/providers,videos,recommendations,similar', params);
   }
 
   /**
@@ -345,7 +345,7 @@ export class ApiService {
    * @returns {Promise<any>}
    */
   getMovieDetails(movieId, params = {}) {
-    return this._fetchDetail(`/movie/${movieId}`, 'credits,watch/providers,videos', params);
+    return this._fetchDetail(`/movie/${movieId}`, 'credits,watch/providers,videos,recommendations,similar', params);
   }
 
   /**

@@ -19,7 +19,7 @@ import { ReviewViewModel } from './reviews/ReviewViewModel.js';
  * Ri-associa i selettori elencati in `vm.constructor.stateSelectors` ad ogni snapshot `state` per
  * compatibilità con React Compiler, mantenendo stabile l'identità referenziale delle azioni.
  *
- * @template {import('./BaseViewModel.js').BaseViewModel} T
+ * @template {import('./base/BaseViewModel.js').BaseViewModel} T
  * @param {() => T} createViewModel
  * @param {Object} [options={}]
  * @param {string} [options.language]
@@ -72,12 +72,12 @@ export function useViewModel(createViewModel, { language = undefined } = {}) {
 }
 
 // Registro unico per i ViewModel condivisi tra route sorelle (catalogo, ricerca, profilo proprio, recensioni).
-/** @type {Map<string, import('./BaseViewModel.js').BaseViewModel>} */
+/** @type {Map<string, import('./base/BaseViewModel.js').BaseViewModel>} */
 const sharedViewModels = new Map();
 
 /**
  * Restituisce (o crea al primo accesso) l'istanza ViewModel condivisa associata a `key`.
- * @template {import('./BaseViewModel.js').BaseViewModel} T
+ * @template {import('./base/BaseViewModel.js').BaseViewModel} T
  * @param {string} key
  * @param {() => T} create
  * @returns {T}

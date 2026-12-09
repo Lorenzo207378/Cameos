@@ -204,6 +204,7 @@ export const translations = {
         // Pagine di Dettaglio (MovieDetail, TVSeriesDetail, SeasonDetail, PersonDetail)
         detail: {
             goBack: 'Torna indietro',
+            relatedMedia: 'Potrebbe interessarti anche',
             alsoKnownAs: 'Noto anche come',
             backToSeries: 'Torna alla serie',
             seriesIdLabel: 'Serie ID: {id}',
@@ -735,6 +736,7 @@ export const translations = {
         // Detail Pages
         detail: {
             goBack: 'Go back',
+            relatedMedia: 'You might also like',
             alsoKnownAs: 'Also known as',
             backToSeries: 'Back to series',
             seriesIdLabel: 'Series ID: {id}',
