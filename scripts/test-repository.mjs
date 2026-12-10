@@ -530,16 +530,11 @@ async function main() {
   assert.ok(sentReq instanceof FriendRequest, 'sendFriendRequest must return FriendRequest instance');
   assert.equal(sentReq.id, 'uid_test_1_uid_friend_2');
 
-  // Duplicate request prevention (same direction or reverse pending)
+  // Duplicate request prevention
   await assert.rejects(
     () => userRepo.sendFriendRequest('uid_test_1', 'uid_friend_2'),
     /already pending/,
     'Duplicate friend request must be rejected'
-  );
-  await assert.rejects(
-    () => userRepo.sendFriendRequest('uid_friend_2', 'uid_test_1'),
-    /already sent you a pending/,
-    'Reverse duplicate friend request must be rejected'
   );
 
   const incomingForMarco = await userRepo.getIncomingFriendRequests('uid_friend_2');
@@ -565,9 +560,24 @@ async function main() {
     'Rejected request must be deleted from friend_requests collection'
   );
 
+  // Sending a request back accepts the pending incoming request
+  await userRepo.sendFriendRequest('uid_friend_3', 'uid_test_1');
+  const acceptedBySending = await userRepo.sendFriendRequest('uid_test_1', 'uid_friend_3');
+  assert.equal(acceptedBySending.accepted, true);
+  assert.equal(
+    mockFirestoreDocs.get('friend_requests:uid_friend_3_uid_test_1'),
+    undefined,
+    'Automatically accepted request must be deleted from friend_requests collection'
+  );
+  assert.equal(
+    (await userRepo.getIncomingFriendRequests('uid_test_1')).length,
+    0,
+    'Automatically accepted request must disappear from incoming requests'
+  );
+
   // Resolve friends UIDs to User domain profiles
   const friendsProfiles = await userRepo.getFriendsProfiles('uid_test_1');
-  assert.equal(friendsProfiles.length, 1);
+  assert.equal(friendsProfiles.length, 2);
   assert.ok(friendsProfiles[0] instanceof User);
   assert.equal(friendsProfiles[0].uid, 'uid_friend_2');
 
@@ -587,7 +597,7 @@ async function main() {
   assert.equal(searchedByUid[0].username, 'StanLeeFan');
   console.log('Flusso richieste amicizia (invio, blocco duplicati, accettazione, rifiuto, eliminazione pending) e ricerca online-only verificati.');
 
-  // Ratings and optional reviews are supported for movies and TV series.
+  // Ratings and optional reviews are supported for movies, TV series, seasons and episodes.
   const { review: movieReview } = await userRepo.saveReview('uid_test_1', {
     mediaType: 'movie',
     mediaId: 299534,
@@ -606,13 +616,23 @@ async function main() {
   });
   assert.equal(seriesReview.targetKey, 'tv:1418');
   assert.equal(seriesReview.text, '', 'A rating must be saved without requiring a comment');
-  await assert.rejects(userRepo.saveReview('uid_test_1', {
+
+  const { review: seasonReview } = await userRepo.saveReview('uid_test_1', {
+    mediaType: 'season',
+    mediaId: 1418,
+    seasonNumber: 3,
+    rating: 4
+  });
+  assert.equal(seasonReview.targetKey, 'season:1418:3');
+
+  const { review: episodeReview } = await userRepo.saveReview('uid_test_1', {
     mediaType: 'episode',
     mediaId: 1418,
     seasonNumber: 3,
     episodeNumber: 16,
     rating: 5
-  }), /only for movies and TV series/);
+  });
+  assert.equal(episodeReview.targetKey, 'episode:1418:3:16');
 
   // Friend likes user's review -> triggers notification to author
   const likedReview = await userRepo.toggleReviewLike(seriesReview.id, 'uid_friend_2');

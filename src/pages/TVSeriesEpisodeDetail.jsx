@@ -10,6 +10,7 @@ import MediaOverview from '../components/media/MediaOverview.jsx';
 import MediaDetail from '../components/media/MediaDetail.jsx';
 import MediaTrailerCard from '../components/media/MediaTrailerCard.jsx';
 import MediaPreferencesBar from '../components/media/MediaPreferencesBar.jsx';
+import ReviewSection from '../components/ReviewSection.jsx';
 import { DetailBackdrop, DetailNotFound } from '../components/media/MediaDetailLayout.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
@@ -40,7 +41,7 @@ export default function TVSeriesEpisodeDetail() {
  * @param {string} [props.episodeNumber]
  */
 function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined, episodeNumber = undefined }) {
-  const { t, langKey, normalizedLang } = useTranslation();
+  const { t, langKey, normalizedLang, formatTranslation } = useTranslation();
   const { isMobile } = useDevice();
 
   const {
@@ -176,6 +177,12 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
 
         {/* CAROUSEL CAMEO */}
         <CameoCarousel cameos={cameos} title={t('cameos.title')} />
+
+        <ReviewSection
+          targetKey={`episode:${id}:${seasonNumber}:${episodeNumber}`}
+          collapsible
+          title={`${t('reviews.sectionTitle')} - ${episodeTitle} (${formatTranslation(t('detail.seasonLabel'), { number: seasonNumber })}, ${formatTranslation(t('detail.episodeLabel'), { number: episodeNumber })})`}
+        />
       </div>
     </div>
   );

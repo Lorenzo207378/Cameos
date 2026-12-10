@@ -195,18 +195,19 @@ async function main() {
     'Auto-richiesta di amicizia deve essere respinta'
   );
 
-  await socialBackend.sendFriendRequest('user_1', 'user_2');
+  const pendingRequest = await socialBackend.sendFriendRequest('user_1', 'user_2');
   await assert.rejects(
     () => socialBackend.sendFriendRequest('user_1', 'user_2'),
     /Friend request already pending/,
     'Richiesta duplicata deve essere respinta'
   );
-  await assert.rejects(
-    () => socialBackend.sendFriendRequest('user_2', 'user_1'),
-    /already sent you a pending/,
-    'Richiesta inversa con pending attivo deve essere respinta'
-  );
-  console.log('✓ Validazioni anti-duplicato e auto-amicizia verificate con successo.');
+  const acceptedReverse = await socialBackend.sendFriendRequest('user_2', 'user_1');
+  assert.equal(acceptedReverse.accepted, true, 'La richiesta inversa deve accettare quella pendente');
+  assert.equal(acceptedReverse.requestId, pendingRequest.id);
+  assert.equal(mockFirestoreDocs.has(`friend_requests:${pendingRequest.id}`), false);
+  assert.ok(mockFirestoreDocs.get('users:user_1').friends.includes('user_2'));
+  assert.ok(mockFirestoreDocs.get('users:user_2').friends.includes('user_1'));
+  console.log('✓ Validazioni anti-duplicato, auto-amicizia e accettazione richiesta inversa verificate.');
 
   // 1.7 Ciclo di Vita Offline Write -> Sincronizzazione al Rientro Online
   divider('1.7 Situazione Limite: Modifiche Offline (pendingSync=true) e Riconnessione');

@@ -498,13 +498,21 @@ test('review persistence retains lightweight user references, ratings, likes and
   assert.equal(updated.stats.averageRating, 4);
   await assert.rejects(repository.saveReview('alice', { mediaType: 'movie', mediaId: 43 }), /rating from 1 to 5/);
   await assert.rejects(repository.saveReview('alice', { mediaType: 'movie', mediaId: 43, rating: 5.5 }), /rating from 1 to 5/);
-  await assert.rejects(repository.saveReview('alice', {
+  const seasonReview = await repository.saveReview('alice', {
+    mediaType: 'season',
+    mediaId: 42,
+    seasonNumber: 1,
+    rating: 4
+  });
+  assert.equal(seasonReview.review.targetKey, 'season:42:1');
+  const episodeReview = await repository.saveReview('alice', {
     mediaType: 'episode',
     mediaId: 42,
     seasonNumber: 1,
     episodeNumber: 2,
     rating: 4
-  }), /only for movies and TV series/);
+  });
+  assert.equal(episodeReview.review.targetKey, 'episode:42:1:2');
   const removed = await repository.removeReview('alice', review.id);
   assert.equal(removed.stats.ratingCount, 0);
 });

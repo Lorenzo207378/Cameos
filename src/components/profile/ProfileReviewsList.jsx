@@ -41,7 +41,7 @@ export default function ProfileReviewsList({
   onToggleCollapse = undefined
 }) {
   const { t, langKey } = useTranslation();
-  const [mediaTypeFilter, setMediaTypeFilter] = useState(/** @type {'all'|'movie'|'tv'} */ ('all'));
+  const [mediaTypeFilter, setMediaTypeFilter] = useState(/** @type {'all'|'movie'|'tv'|'season'|'episode'} */ ('all'));
   const filteredReviewItems = useMemo(
     () => mediaTypeFilter === 'all'
       ? reviewItems
@@ -60,12 +60,14 @@ export default function ProfileReviewsList({
           id="profile-reviews-media-filter"
           className="form-select form-select-sm profile-reviews-media-filter"
           value={mediaTypeFilter}
-          onChange={(event) => setMediaTypeFilter(/** @type {'all'|'movie'|'tv'} */ (event.target.value))}
+          onChange={(event) => setMediaTypeFilter(/** @type {'all'|'movie'|'tv'|'season'|'episode'} */ (event.target.value))}
           aria-label={t('profile.filterLabel')}
         >
           <option value="all">{t('profile.filterAll')}</option>
           <option value="movie">{t('profile.filterMovies')}</option>
           <option value="tv">{t('profile.filterSeries')}</option>
+          <option value="season">{t('profile.filterSeasons')}</option>
+          <option value="episode">{t('profile.filterEpisodes')}</option>
         </select>
         {onToggleCollapse && (
           <button

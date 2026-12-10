@@ -8,9 +8,11 @@ import SearchUsers from './SearchUsers.jsx';
 /**
  * FriendsSearchPanel
  * Pannello laterale fisso dedicato alla ricerca degli utenti nella pagina Amici.
+ * @param {Object} [props={}]
+ * @param {() => void} [props.onFriendshipAccepted]
  * @returns {import('react').ReactElement}
  */
-export default function FriendsSearchPanel() {
+export default function FriendsSearchPanel({ onFriendshipAccepted = undefined } = {}) {
   const { user, userProfile } = useAuth();
   const { isOffline } = useNetwork();
   const { t, normalizedLang } = useTranslation();
@@ -31,6 +33,7 @@ export default function FriendsSearchPanel() {
   } = socialVm;
   const [searchQuery, setSearchQuery] = useState('');
   const [actionError, setActionError] = useState('');
+  const [actionSuccess, setActionSuccess] = useState('');
 
   useEffect(() => {
     if (user?.uid && !isOffline) {
@@ -44,6 +47,7 @@ export default function FriendsSearchPanel() {
     }
 
     setActionError('');
+    setActionSuccess('');
     try {
       const request = await sendFriendRequest(user.uid, targetUid, {
         fromUsername: userProfile?.username || user.displayName || t('nav.user'),
@@ -53,7 +57,12 @@ export default function FriendsSearchPanel() {
       if (!request) {
         throw new Error(socialVm.viewModel.state.error || t('common.error'));
       }
+      if (request.accepted) {
+        setActionSuccess(t('social.requestAcceptedAndFriendsMsg'));
+        onFriendshipAccepted?.();
+      }
     } catch (error) {
+      setActionSuccess('');
       setActionError(error?.message || t('common.error'));
       throw error;
     }
@@ -103,6 +112,11 @@ export default function FriendsSearchPanel() {
         {actionError && (
           <div className="alert alert-danger py-2" role="alert">
             {actionError}
+          </div>
+        )}
+        {actionSuccess && (
+          <div className="alert alert-success py-2" role="status">
+            {actionSuccess}
           </div>
         )}
         <SearchUsers

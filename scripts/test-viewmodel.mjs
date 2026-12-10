@@ -327,6 +327,16 @@ async function main() {
   assert.equal(socialVm.state.friendsProfiles.some((f) => f.uid === 'uid_vm_1'), true);
   assert.equal(socialVm.state.incomingRequests.length, 0);
 
+  await userRepo.saveUser({ uid: 'uid_vm_4', email: 'fourth@cameos.app' }, 'fourth_user');
+  await userRepo.saveUser({ uid: 'uid_vm_5', email: 'fifth@cameos.app' }, 'fifth_user');
+  const reversePending = await socialVm.sendFriendRequest('uid_vm_4', 'uid_vm_5');
+  await socialVm.loadSocialData('uid_vm_5');
+  assert.equal(socialVm.state.incomingRequests.length, 1);
+  const acceptedBySending = await socialVm.sendFriendRequest('uid_vm_5', 'uid_vm_4');
+  assert.equal(acceptedBySending.accepted, true);
+  assert.equal(socialVm.state.incomingRequests.some((request) => request.id === reversePending.id), false);
+  assert.equal(socialVm.state.friendsProfiles.some((friend) => friend.uid === 'uid_vm_4'), true);
+
   // UserViewModel visitor mode keeps active UI language untouched
   const visitorVm = new UserViewModel(userRepo, { language: 'it-IT' });
   mockFirestoreDocs.set(docKey('users', 'uid_foreign_visitor'), {
@@ -378,19 +388,27 @@ async function main() {
     mediaType: 'movie',
     mediaId: 299535
   }), /rating from 1 to 5/);
-  assert.throws(() => reviewVm.saveReview('uid_vm_1', {
-    mediaType: 'episode',
-    mediaId: 1418,
-    seasonNumber: 3,
-    episodeNumber: 16,
-    rating: 4
-  }), /only for movies and TV series/);
   await reviewVm.saveReview('uid_vm_1', {
     mediaType: 'movie',
     mediaId: 299535,
     rating: 4.5,
     liked: true
   });
+  const seasonReview = await reviewVm.saveReview('uid_vm_1', {
+    mediaType: 'season',
+    mediaId: 1418,
+    seasonNumber: 3,
+    rating: 4
+  });
+  const episodeReview = await reviewVm.saveReview('uid_vm_1', {
+    mediaType: 'episode',
+    mediaId: 1418,
+    seasonNumber: 3,
+    episodeNumber: 16,
+    rating: 4.5
+  });
+  assert.equal(seasonReview?.review?.targetKey, 'season:1418:3');
+  assert.equal(episodeReview?.review?.targetKey, 'episode:1418:3:16');
   await reviewVm.loadMediaReviews({ mediaType: 'movie', mediaId: 299535 });
   assert.equal(reviewVm.state.mediaReviews.length, 1);
   assert.equal(reviewVm.state.mediaReviews[0].text, '');

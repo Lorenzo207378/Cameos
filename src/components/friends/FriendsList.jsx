@@ -18,9 +18,14 @@ export default function FriendsList({
 }) {
   const { t } = useTranslation();
 
-  if (friendsList.length === 0) {
-    return (
-      <section>
+  return (
+    <section>
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <h3 className="text-white fw-bold mb-0 friends-section-title">{t('social.friendsTab')}</h3>
+        <span className="text-white-50 friends-section-count">({friendsList.length})</span>
+      </div>
+
+      {friendsList.length === 0 ? (
         <div className="friends-editorial-empty">
           <div className="friends-empty-emblem d-inline-flex align-items-center justify-content-center mb-3" aria-hidden="true">
             <i className="bi bi-camera-reels" />
@@ -38,34 +43,25 @@ export default function FriendsList({
             </button>
           )}
         </div>
-      </section>
-    );
-  }
+      ) : (
+        <div className="row g-3">
+          {friendsList.map(/** @returns {import('react').JSX.Element} */ (f) => {
+            const label = f.username || f.email || f.uid || t('social.friendFallback');
 
-  return (
-    <section>
-      <div className="d-flex align-items-center gap-2 mb-3">
-        <h3 className="text-white fw-bold mb-0 friends-section-title">{t('social.friendsTab')}</h3>
-        <span className="text-white-50 friends-section-count">({friendsList.length})</span>
-      </div>
-
-      <div className="row g-3">
-        {friendsList.map(/** @returns {import('react').JSX.Element} */ (f) => {
-          const label = f.username || f.email || f.uid || t('social.friendFallback');
-
-          return (
-            <div className="col-12 col-md-6 col-xl-4" key={f.uid}>
-              <FriendCard
-                uid={f.uid}
-                name={label}
-                photoURL={f.photoURL}
-                subtitle={f.email}
-                onAction={() => handleRemoveFriend?.(f.uid)}
-              />
-            </div>
-          );
-        })}
-      </div>
+            return (
+              <div className="col-12 col-md-6 col-xl-4" key={f.uid}>
+                <FriendCard
+                  uid={f.uid}
+                  name={label}
+                  photoURL={f.photoURL}
+                  subtitle={f.email}
+                  onAction={() => handleRemoveFriend?.(f.uid)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

@@ -86,13 +86,19 @@ export class SocialRepository extends BaseRepository {
    * @param {string} fromUid
    * @param {string} toUid
    * @param {Object} [metadata={}]
-   * @returns {Promise<import('../../models/FriendRequest.js').FriendRequest>}
+   * @returns {Promise<import('../../models/FriendRequest.js').FriendRequest|import('../../backend/social/SocialBackend.js').AutoAcceptedFriendRequest>}
    */
   async sendFriendRequest(fromUid, toUid, metadata = {}) {
     return this._runOnline(
       `friend_requests:send:${fromUid}->${toUid}`,
       'inviare richieste di amicizia',
-      () => this.backend.sendFriendRequest(fromUid, toUid, metadata)
+      async () => {
+        const result = await this.backend.sendFriendRequest(fromUid, toUid, metadata);
+        if (result && 'accepted' in result && result.accepted) {
+          await this._syncLocalSelfFriends(fromUid, result.recipientFriends);
+        }
+        return result;
+      }
     );
   }
 

@@ -38,7 +38,7 @@ export default function TVSeriesDetail() {
  * @param {string|null} [props.seasonParam=null]
  */
 function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
-  const { t, langKey, normalizedLang } = useTranslation();
+  const { t, langKey, normalizedLang, formatTranslation } = useTranslation();
   const { isMobile } = useDevice();
 
   const seriesViewModel = useSeriesViewModel({ language: normalizedLang });
@@ -269,6 +269,12 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
           )}
           onRetry={handleRetrySeason}
           className="mb-5"
+        />
+
+        <ReviewSection
+          targetKey={`season:${series.id}:${activeSeasonNumber}`}
+          collapsible
+          title={`${t('reviews.sectionTitle')} - ${seriesTitle} - ${formatTranslation(t('detail.seasonLabel'), { number: activeSeasonNumber })}`}
         />
 
         {/* PORZIONE INFERIORE: CAROUSEL ATTORI */}

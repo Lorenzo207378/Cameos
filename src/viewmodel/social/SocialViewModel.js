@@ -60,7 +60,7 @@ export class SocialViewModel extends BaseViewModel {
   /**
    * Carica tutte le informazioni sociali dell'utente (richieste in entrata/uscita e profili amici)
    * @param {string} uid
-   * @returns {Promise<Object|null>}
+   * @returns {Promise<import('../../models/FriendRequest.js').FriendRequest|import('../../backend/social/SocialBackend.js').AutoAcceptedFriendRequest|null>}
    */
   loadSocialData = (uid) => {
     if (!uid) {
@@ -106,9 +106,24 @@ export class SocialViewModel extends BaseViewModel {
     return this.runAsync(
       'sendFriendRequest',
       () => this.repository.sendFriendRequest(fromUid, toUid, metadata),
-      (created) => ({
-        outgoingRequests: [...this.state.outgoingRequests.filter((r) => r.id !== created.id), created]
-      })
+      (created) => {
+        if (created && 'accepted' in created && created.accepted) {
+          const senderData = created.senderProfile;
+          const nextProfiles = senderData?.uid && !this.state.friendsProfiles.some((f) => f.uid === senderData.uid)
+            ? [...this.state.friendsProfiles, new User(senderData)]
+            : this.state.friendsProfiles;
+          return {
+            friends: created.recipientFriends || this.state.friends,
+            friendsProfiles: nextProfiles,
+            incomingRequests: this.state.incomingRequests.filter((r) => r.id !== created.requestId),
+            outgoingRequests: this.state.outgoingRequests.filter((r) => r.toUid !== toUid)
+          };
+        }
+
+        return {
+          outgoingRequests: [...this.state.outgoingRequests.filter((r) => r.id !== created.id), created]
+        };
+      }
     );
   };
 

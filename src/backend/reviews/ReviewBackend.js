@@ -99,7 +99,7 @@ export class ReviewBackend {
   }
 
   /**
-   * Crea o aggiorna una recensione/valutazione per un film o una serie TV
+   * Crea o aggiorna una recensione/valutazione per un film, una serie TV, una stagione o un episodio
    * @param {Object} reviewInput
    * @returns {Promise<{ review: Review, stats: MediaStats }>}
    */
@@ -110,8 +110,8 @@ export class ReviewBackend {
       ...reviewInput,
       text: typeof reviewInput.text === 'string' ? reviewInput.text.trim() : ''
     });
-    if (!['movie', 'tv'].includes(draft.mediaType)) {
-      throw new Error('Ratings are supported only for movies and TV series');
+    if (!Review.isSupportedMediaType(draft.mediaType)) {
+      throw new Error('Ratings are supported for movies, TV series, seasons, and episodes');
     }
     if (!Review.isValidRating(draft.rating)) {
       throw new Error('A rating from 1 to 5 in half-star increments is required');

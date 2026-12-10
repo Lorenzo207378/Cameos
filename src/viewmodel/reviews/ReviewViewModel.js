@@ -54,7 +54,7 @@ export class ReviewViewModel extends BaseViewModel {
   }
 
   /**
-   * Carica recensioni e statistiche di un film o una serie TV
+   * Carica recensioni e statistiche di un contenuto multimediale
    * @param {Object|string|number} targetInput
    * @returns {Promise<Object|null>}
    */
@@ -78,7 +78,7 @@ export class ReviewViewModel extends BaseViewModel {
   };
 
   /**
-   * Carica le recensioni di un film o una serie TV senza richiedere nuovamente le statistiche.
+   * Carica le recensioni di un contenuto senza richiedere nuovamente le statistiche.
    * @param {Object|string|number} targetInput
    * @returns {Promise<Array<import('../../models/Review.js').Review>|null>}
    */
@@ -159,8 +159,8 @@ export class ReviewViewModel extends BaseViewModel {
    */
   saveReview = (uid, reviewInput) => {
     const review = new Review(reviewInput);
-    if (!['movie', 'tv'].includes(review.mediaType)) {
-      throw new Error('Ratings are supported only for movies and TV series');
+    if (!Review.isSupportedMediaType(review.mediaType)) {
+      throw new Error('Ratings are supported for movies, TV series, seasons, and episodes');
     }
     if (!Review.isValidRating(review.rating)) {
       throw new Error('A rating from 1 to 5 in half-star increments is required');

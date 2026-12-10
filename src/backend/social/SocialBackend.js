@@ -6,6 +6,17 @@ const FRIEND_REQUESTS_COLLECTION = 'friend_requests';
 const USERS_COLLECTION = 'users';
 
 /**
+ * @typedef {Object} AutoAcceptedFriendRequest
+ * @property {true} accepted
+ * @property {string} requestId
+ * @property {string} recipientUid
+ * @property {string} senderUid
+ * @property {Array<string>} recipientFriends
+ * @property {Array<string>} senderFriends
+ * @property {Object} senderProfile
+ */
+
+/**
  * SocialBackend
  * Ambito: Gestione remota delle relazioni sociali (richieste di amicizia e lista amici) su Cloud Firestore.
  */
@@ -26,7 +37,7 @@ export class SocialBackend {
    * @param {string} fromUid
    * @param {string} toUid
    * @param {Object} [metadata={}]
-   * @returns {Promise<FriendRequest>}
+   * @returns {Promise<FriendRequest|AutoAcceptedFriendRequest>}
    */
   async sendFriendRequest(fromUid, toUid, metadata = {}) {
     const from = extractFriendUid(fromUid);
@@ -51,7 +62,8 @@ export class SocialBackend {
       throw new Error('Friend request already pending for this user');
     }
     if (reverseRequest) {
-      throw new Error('This user has already sent you a pending friend request');
+      const accepted = await this.acceptFriendRequest(reverseRequestId, from);
+      return { ...accepted, accepted: true, requestId: reverseRequestId };
     }
 
     const request = new FriendRequest({

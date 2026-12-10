@@ -11,7 +11,7 @@ import '../css/common/text.css';
 import '../css/components/reviewSection.css';
 
 /**
- * Community ratings and optional comments for one movie or TV series.
+ * Community ratings and optional comments for one media target.
  * @param {Object} props
  * @param {string} props.targetKey
  * @param {boolean} [props.isModalOpen=false]

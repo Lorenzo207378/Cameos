@@ -8,6 +8,15 @@ import { normalizeMediaReference, normalizeTimestamp, uniqueStrings } from './ut
  */
 export class Review {
   /**
+   * Check whether a media type can receive a community rating.
+   * @param {string} mediaType
+   * @returns {boolean}
+   */
+  static isSupportedMediaType(mediaType) {
+    return ['movie', 'tv', 'season', 'episode'].includes(mediaType);
+  }
+
+  /**
    * Check whether a rating uses the supported one-to-five half-star scale.
    * @param {*} value
    * @returns {boolean}
