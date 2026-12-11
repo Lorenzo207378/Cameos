@@ -84,14 +84,12 @@ export class MovieViewModel extends MediaCatalogViewModel {
 
     /**
      * Load upcoming movies whose release date is strictly in the future and status is not released.
-     * Handles both initial load (single or multi-page) and incremental pagination via { append: true }.
+     * Handles both initial page load and incremental pagination via { append: true }.
      * @param {Object} [params={}]
      * @param {number} [params.page]
-     * @param {number} [params.initialPages=1]
      * @param {boolean} [params.append=false]
      * @param {string} [params.language]
      * @param {boolean} [params.force=false]
-     * @param {boolean} [params.retainPages=false]
      * @returns {Promise<Array<import('../../models/Movie.js').Movie>>}
      */
     loadUpcomingMovies = async (params = {}) => {
@@ -108,22 +106,20 @@ export class MovieViewModel extends MediaCatalogViewModel {
     /**
      * Load media page feed in parallel: trending, upcoming and all major categories.
      * @param {Object} [options={}]
-     * @param {number} [options.initialPages=1]
      * @param {string} [options.language]
      * @param {boolean} [options.force=false]
      * @param {Array<string>} [options.categories]
      * @returns {Promise<Object|null>}
      */
     loadFilmsFeed = async ({
-                               initialPages = 1,
                                language = this.language,
                                force = false,
                                categories = movieCategoryKeys
                            } = {}) => {
         return this._loadMediaFeed('loadFilmsFeed', [
             this.loadTrendingMovies({timeWindow: 'month', onlyReleased: true, language, force}),
-            this.loadUpcomingMovies({initialPages, language, force, retainPages: !force}),
-            this.loadMoviesFromCategoryList(categories, {initialPages, language, force, retainPages: !force})
+            this.loadUpcomingMovies({language, force}),
+            this.loadMoviesFromCategoryList(categories, {language, force})
         ]);
     };
 
@@ -134,11 +130,9 @@ export class MovieViewModel extends MediaCatalogViewModel {
      * @param {string} categoryKey
      * @param {Object} [params={}]
      * @param {number} [params.page]
-     * @param {number} [params.initialPages=1]
      * @param {boolean} [params.append=false]
      * @param {string} [params.language]
      * @param {boolean} [params.force=false]
-     * @param {boolean} [params.retainPages=false]
      * @returns {Promise<Array<import('../../models/Movie.js').Movie>>}
      */
     loadMoviesFromCategory = async (categoryKey, params = {}) => {

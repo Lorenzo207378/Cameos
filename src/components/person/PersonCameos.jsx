@@ -42,7 +42,6 @@ export default function PersonCameos({ cameos = [] }) {
       className="actor-cameos"
       trackClassName="actor-cameos-track carousel-edge-track pb-1"
       itemCount={cameoCards.length}
-      scrollDistance="page"
       header={<CarouselHeading as="h2" title={t('detail.memorableCameos')} />}
     >
       {cameoCards.map(({ type, media, role, isUncredited }, index) => (

@@ -33,42 +33,28 @@ export default function MovieCategory() {
 
   const movies = isValidCategory ? (categoryMovies?.[categoryKey] || EMPTY_MOVIES) : EMPTY_MOVIES;
   const pagination = isValidCategory ? categoryPagination?.[categoryKey] : undefined;
-  const hasMore = isValidCategory ? (pagination?.hasMore ?? (movies.length >= 20)) : false;
+  const hasMore = isValidCategory && Boolean(pagination?.hasMore);
   const isLoadingMore = Boolean(pagination?.loadingMore);
+  const isWrongLanguage = Boolean(pagination?.language && pagination.language !== normalizedLang);
   const initialLoading = isValidCategory && movies.length === 0 && (!pagination || pagination.loading);
 
   useScrollToTop(categoryKey, !initialLoading);
 
   useEffect(() => {
-    if (!isValidCategory || pagination?.loading || pagination?.error) return;
-    const isWrongLanguage = Boolean(pagination?.language && pagination.language !== normalizedLang);
-    const isUnloaded = movies.length === 0 && !pagination?.page;
-    if (isUnloaded || isWrongLanguage) {
-      const pagesToLoad = isWrongLanguage ? Math.max(1, pagination?.page || 1) : 1;
-      void loadMoviesFromCategory(categoryKey, {
-        page: 1,
-        initialPages: pagesToLoad,
-        language: normalizedLang
-      });
-    }
-  }, [
-    categoryKey,
-    isValidCategory,
-    normalizedLang,
-    movies.length,
-    pagination?.loading,
-    pagination?.error,
-    pagination?.page,
-    pagination?.language,
-    loadMoviesFromCategory
-  ]);
+    if (!isValidCategory) return;
+    void loadMoviesFromCategory(categoryKey, { page: 1, language: normalizedLang });
+  }, [categoryKey, isValidCategory, normalizedLang, loadMoviesFromCategory]);
 
   const goBack = useGoBack(APP_ROUTES.movies);
 
   const handleLoadMore = useCallback(async () => {
     if (!isValidCategory || isLoadingMore || !hasMore) return;
+    if (isWrongLanguage) {
+      await loadMoviesFromCategory(categoryKey, { page: 1, language: normalizedLang, force: true });
+      return;
+    }
     await loadMoviesFromCategory(categoryKey, { append: true, language: normalizedLang });
-  }, [categoryKey, hasMore, isLoadingMore, isValidCategory, loadMoviesFromCategory, normalizedLang]);
+  }, [categoryKey, hasMore, isLoadingMore, isValidCategory, isWrongLanguage, loadMoviesFromCategory, normalizedLang]);
 
   const handleRetry = useCallback(() => {
     if (!isValidCategory) return;

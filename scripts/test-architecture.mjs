@@ -16,6 +16,7 @@ import {
 import { Person } from '../src/models/Person.js';
 import { SeriesBackend } from '../src/backend/series/SeriesBackend.js';
 import { PersonBackend } from '../src/backend/person/PersonBackend.js';
+import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
 import { UserBackend } from '../src/backend/user/UserBackend.js';
 import { SocialBackend } from '../src/backend/social/SocialBackend.js';
 import { NotificationBackend } from '../src/backend/notifications/NotificationBackend.js';
@@ -370,15 +371,19 @@ test('filmography retains TV-first ties, exclusions, field projection and sortin
       { id: 3, title: 'Documentary', genreIds: [99], popularity: 100 }
     ], crew: [{ id: 4, title: 'Crew movie' }] }
   }) });
-  const all = await backend.getPersonFilmography({ personId: 42 });
+  const profile = await backend.getPersonProfile({ personId: 42 });
+  const all = buildPersonFilmography(profile);
   assert.deepEqual(all.cast.map((item) => item.id), [1, 2]);
-  assert.equal(all.cast[1].name, 'Movie');
-  assert.equal(all.cast[1].media_type, 'movie');
+  assert.equal(all.cast[1].title, 'Movie');
+  assert.equal(all.cast[1].mediaType, 'movie');
+  assert.equal(all.cast[1].releaseDate, '2022-01-01');
+  assert.equal(all.cast[1].firstAirDate, '2022-01-01');
   assert.equal(all.crew[0].mediaType, 'movie');
-  const movies = await backend.getPersonFilmography({ personId: 42, mediaType: 'movie' });
+  const movies = buildPersonFilmography(profile, { mediaType: 'movie' });
   assert.deepEqual(movies.cast.map((item) => item.id), [2]);
-  const dated = await backend.getPersonFilmography({ personId: 42, sortBy: 'date' });
+  const dated = buildPersonFilmography(profile, { sortBy: 'date' });
   assert.deepEqual(dated.cast.map((item) => item.id), [2, 1]);
+  assert.deepEqual(buildPersonFilmography(null), { profile: null, cast: [], crew: [] });
 });
 
 function socialFixture() {

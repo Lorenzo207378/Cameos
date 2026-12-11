@@ -33,42 +33,28 @@ export default function TVSeriesCategory() {
 
   const series = isValidCategory ? (categorySeries?.[categoryKey] || EMPTY_SERIES) : EMPTY_SERIES;
   const pagination = isValidCategory ? categoryPagination?.[categoryKey] : undefined;
-  const hasMore = isValidCategory ? (pagination?.hasMore ?? (series.length >= 20)) : false;
+  const hasMore = isValidCategory && Boolean(pagination?.hasMore);
   const isLoadingMore = Boolean(pagination?.loadingMore);
+  const isWrongLanguage = Boolean(pagination?.language && pagination.language !== normalizedLang);
   const initialLoading = isValidCategory && series.length === 0 && (!pagination || pagination.loading);
 
   useScrollToTop(categoryKey, !initialLoading);
 
   useEffect(() => {
-    if (!isValidCategory || pagination?.loading || pagination?.error) return;
-    const isWrongLanguage = Boolean(pagination?.language && pagination.language !== normalizedLang);
-    const isUnloaded = series.length === 0 && !pagination?.page;
-    if (isUnloaded || isWrongLanguage) {
-      const pagesToLoad = isWrongLanguage ? Math.max(1, pagination?.page || 1) : 1;
-      void loadSeriesFromCategory(categoryKey, {
-        page: 1,
-        initialPages: pagesToLoad,
-        language: normalizedLang
-      });
-    }
-  }, [
-    categoryKey,
-    isValidCategory,
-    normalizedLang,
-    series.length,
-    pagination?.loading,
-    pagination?.error,
-    pagination?.page,
-    pagination?.language,
-    loadSeriesFromCategory
-  ]);
+    if (!isValidCategory) return;
+    void loadSeriesFromCategory(categoryKey, { page: 1, language: normalizedLang });
+  }, [categoryKey, isValidCategory, normalizedLang, loadSeriesFromCategory]);
 
   const goBack = useGoBack(APP_ROUTES.series);
 
   const handleLoadMore = useCallback(async () => {
     if (!isValidCategory || isLoadingMore || !hasMore) return;
+    if (isWrongLanguage) {
+      await loadSeriesFromCategory(categoryKey, { page: 1, language: normalizedLang, force: true });
+      return;
+    }
     await loadSeriesFromCategory(categoryKey, { append: true, language: normalizedLang });
-  }, [categoryKey, hasMore, isLoadingMore, isValidCategory, loadSeriesFromCategory, normalizedLang]);
+  }, [categoryKey, hasMore, isLoadingMore, isValidCategory, isWrongLanguage, loadSeriesFromCategory, normalizedLang]);
 
   const handleRetry = useCallback(() => {
     if (!isValidCategory) return;

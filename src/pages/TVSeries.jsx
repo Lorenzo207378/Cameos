@@ -40,7 +40,7 @@ export default function TVSeries() {
 
   // Fetch feed serie TV (trending + upcoming + categories) from ViewModel on mount
   useEffect(() => {
-    void loadSeriesFeed({ initialPages: 1, language: normalizedLang });
+    void loadSeriesFeed({ language: normalizedLang });
   }, [loadSeriesFeed, normalizedLang]);
 
   const tvReviews = useMemo(
@@ -69,14 +69,14 @@ export default function TVSeries() {
     const handlers = {};
     for (const key of SERIES_CATEGORY_KEYS) {
       handlers[key] = key === 'upcoming'
-        ? () => { void loadUpcomingSeries({ initialPages: 1, language: normalizedLang }); }
-        : () => { void loadSeriesFromCategory(key, { initialPages: 1, language: normalizedLang }); };
+        ? () => { void loadUpcomingSeries({ language: normalizedLang, force: true }); }
+        : () => { void loadSeriesFromCategory(key, { language: normalizedLang, force: true }); };
     }
     return handlers;
   }, [loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]);
 
   const handleRetryTrending = useCallback(() => {
-    void loadTrendingSeries({ timeWindow: 'month', onlyReleased: true, language: normalizedLang });
+    void loadTrendingSeries({ timeWindow: 'month', onlyReleased: true, language: normalizedLang, force: true });
   }, [loadTrendingSeries, normalizedLang]);
 
   return (

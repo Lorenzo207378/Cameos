@@ -54,15 +54,15 @@ test('combined actor cameos retain movie and TV cameos with the same numeric med
 test('loadPersonFilmography: changing person ignores obsolete results', async () => {
   const old = deferred(), latest = deferred();
   const vm = new PersonViewModel(/** @type {any} */ ({
-    getPersonFilmography: ({ personId }) => (Number(personId) === 1 ? old.promise : latest.promise)
+    getPersonProfile: ({ personId }) => (Number(personId) === 1 ? old.promise : latest.promise)
   }));
   const a = vm.loadPersonFilmography(1);
   const b = vm.loadPersonFilmography(2);
   const p2 = new Person({ id: 2, name: 'Latest Person' });
-  latest.resolve({ profile: p2, cast: [], crew: [] });
+  latest.resolve(p2);
   await b;
   const p1 = new Person({ id: 1, name: 'Stale Person' });
-  old.resolve({ profile: p1, cast: [], crew: [] });
+  old.resolve(p1);
   await a;
   assert.equal(vm.state.personProfile?.id, 2);
   assert.equal(vm.state.requestedPersonId, 2);

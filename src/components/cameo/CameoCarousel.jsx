@@ -39,7 +39,6 @@ export default function CameoCarousel({
       trackClassName="cast-carousel-track carousel-edge-track"
       previousLabel={t('cameos.scrollPrevious') || t('cast.scrollPrevious')}
       nextLabel={t('cameos.scrollNext') || t('cast.scrollNext')}
-      scrollDistance="page"
       itemCount={cameos.length}
       onLoadMore={onLoadMore}
       hasMore={hasMore}

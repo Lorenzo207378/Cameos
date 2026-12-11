@@ -47,8 +47,6 @@ function PersonProfile({ id = undefined }) {
     if (id) {
       void loadPersonFilmography({
         personId: id,
-        mediaType: 'all',
-        sortBy: 'popularity',
         language: normalizedLang
       });
     }
@@ -58,8 +56,6 @@ function PersonProfile({ id = undefined }) {
     if (!id) return;
     void loadPersonFilmography({
       personId: id,
-      mediaType: 'all',
-      sortBy: 'popularity',
       language: normalizedLang,
       force: true
     });

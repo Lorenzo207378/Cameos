@@ -24,77 +24,30 @@
 /**
  * @typedef {Object} PaginationParams
  * @property {number} [page]
- * @property {number} [initialPages]
  * @property {boolean} [append]
  * @property {string} [language]
- * @property {boolean} [retainPages]
+ * @property {boolean} [force]
  */
 
-/** @type {CategoryPaginationState} */
-const DEFAULT_PAGINATION = {
-  page: 1,
-  totalPages: 1,
-  hasMore: true,
-  loadingMore: false
-};
-
 /**
- * Calcola la lista delle pagine da richiedere (pagina successiva in append o blocco iniziale).
- * @param {boolean} isAppend
- * @param {number|undefined} requestedPage
- * @param {number} pagesToLoad
- * @param {number} currentPage
- * @returns {Array<number>}
- */
-function buildPageNumbers(isAppend, requestedPage, pagesToLoad, currentPage) {
-  if (isAppend) {
-    const nextPage = requestedPage || currentPage + 1;
-    return [nextPage];
-  }
-
-  const startPage = requestedPage || 1;
-  const pages = [];
-  for (let i = 0; i < pagesToLoad; i += 1) {
-    pages.push(startPage + i);
-  }
-  return pages;
-}
-
-/**
- * Unisce gli elementi delle pagine scaricate evitando duplicati e calcola il nuovo stato di paginazione.
- * @param {Array<{ results?: Array<any>, total_pages?: number }>} responses
- * @param {Array<number>} pages
- * @param {number} fallbackTotalPages
+ * Unisce gli elementi della nuova pagina evitando duplicati (in caso di append) e calcola il nuovo stato di paginazione.
+ * @param {{ results?: Array<any>, total_pages?: number }|null|undefined} response
+ * @param {number} page
  * @param {Array<any>} existingItems
+ * @param {number} fallbackTotalPages
  */
-function combinePages(responses, pages, fallbackTotalPages, existingItems) {
+function mergePage(response, page, existingItems, fallbackTotalPages) {
   const itemsByKey = new Map();
 
   // Mantiene prima gli elementi gia' caricati (in caso di append) preservandone l'ordine.
   for (const item of existingItems) {
-    const key = item.id ?? `${item.title || item.name}`;
-    itemsByKey.set(key, item);
+    itemsByKey.set(item.id ?? `${item.title || item.name}`, item);
+  }
+  for (const item of response?.results || []) {
+    itemsByKey.set(item.id ?? `${item.title || item.name}`, item);
   }
 
-  let maxTotalPages = null;
-  for (const response of responses) {
-    const results = response?.results || [];
-    for (const item of results) {
-      const key = item.id ?? `${item.title || item.name}`;
-      itemsByKey.set(key, item);
-    }
-
-    const total = response?.total_pages;
-    if (total !== null && total !== undefined) {
-      if (maxTotalPages === null || total > maxTotalPages) {
-        maxTotalPages = total;
-      }
-    }
-  }
-
-  const totalPages = maxTotalPages !== null ? maxTotalPages : (fallbackTotalPages || 1);
-  const page = pages[pages.length - 1] || 1;
-
+  const totalPages = response?.total_pages ?? fallbackTotalPages;
   return {
     items: Array.from(itemsByKey.values()),
     pagination: {
@@ -107,35 +60,12 @@ function combinePages(responses, pages, fallbackTotalPages, existingItems) {
 }
 
 /**
- * Aggiorna lo stato di caricamento prima del fetch senza flash di skeleton su rivisita nella stessa lingua.
- * @param {(next: CategoryPaginationState) => void} setCategoryPagination
- * @param {CategoryPaginationState} current
- * @param {boolean} isAppend
- * @param {boolean} hasRetainedItems
- */
-function applyLoadingState(setCategoryPagination, current, isAppend, hasRetainedItems) {
-  if (isAppend) {
-    setCategoryPagination({ ...current, loadingMore: true, error: null });
-    return;
-  }
-
-  if (!hasRetainedItems) {
-    setCategoryPagination({ ...current, loading: true, loadingMore: false, error: null });
-    return;
-  }
-
-  if (current.loading || current.loadingMore || current.error) {
-    setCategoryPagination({ ...current, loading: false, loadingMore: false, error: null });
-  }
-}
-
-/**
- * Gestisce il caricamento paginato di una categoria (caricamento iniziale, cambio lingua o append).
+ * Gestisce il caricamento di una singola pagina di categoria (iniziale, cambio lingua, retry o append).
  * @param {PaginatedViewModel} vm
  * @param {Object} options
  * @param {string} options.categoryKey - Key identifier (e.g. 'upcoming', 'action')
  * @param {string} options.listMapProp - State map property holding category arrays (e.g. 'categoryMovies', 'categorySeries')
- * @param {string} [options.asyncKey] - Operation key for runAsync
+ * @param {string} [options.asyncKey] - Sequence counter key for stale-response protection
  * @param {(page: number) => Promise<{ results?: Array<any>, total_pages?: number }>} options.fetchPage
  * @param {PaginationParams} [options.params={}]
  * @returns {Promise<Array<any>>}
@@ -148,98 +78,89 @@ export async function loadCategoryPagination(vm, {
   params = {}
 }) {
   const isAppend = Boolean(params.append);
-  const current = vm.state.categoryPagination?.[categoryKey] || DEFAULT_PAGINATION;
-  const language = params.language || vm.language;
+  const language = vm.normalizeLanguage(params.language || vm.language);
+  const current = vm.state.categoryPagination?.[categoryKey];
   const currentItems = vm.state[listMapProp]?.[categoryKey] || [];
 
-  // Evita richieste append duplicate se la categoria e' gia' in caricamento o ha esaurito le pagine.
+  // In append: blocca se la categoria non e' pronta, sta gia' caricando, ha cambiato lingua o ha finito le pagine.
   if (isAppend) {
-    const alreadyLoading = current.loadingMore || vm._pendingOperations.has(asyncKey);
-    if (alreadyLoading || current.hasMore === false) {
+    if (!current || current.page < 1 || current.loading || current.loadingMore || !current.hasMore || current.language !== language) {
       return currentItems;
     }
+  } else if (!params.force && current && current.page > 0 && current.language === language && !current.loading && !current.loadingMore && !current.error) {
+    // Categoria gia' caricata in memoria nella stessa lingua: evita richieste e flash superflui su back-nav.
+    return currentItems;
   }
 
-  const keepSameLanguage = Boolean(params.retainPages && current.language === language);
-  const hasRetainedItems = keepSameLanguage && currentItems.length > 0;
-  let pagesToLoad = params.initialPages || 1;
-  if (keepSameLanguage && (current.page || 1) > pagesToLoad) {
-    pagesToLoad = current.page || 1;
-  }
-  if (pagesToLoad < 1) {
-    pagesToLoad = 1;
-  }
+  const targetPage = isAppend ? (params.page || (current?.page || 0) + 1) : (params.page || 1);
 
-  const pages = buildPageNumbers(isAppend, params.page, pagesToLoad, current.page || 1);
-
-  const setCategoryPagination = (nextPagination) => {
+  /** @param {(prev: CategoryPaginationState|undefined) => CategoryPaginationState} updater */
+  const updateCategoryPagination = (updater) => {
     vm.setState((prev) => {
       /** @type {CatalogPaginationState} */
       const prevState = prev;
       return {
         categoryPagination: {
           ...prevState.categoryPagination,
-          [categoryKey]: nextPagination
+          [categoryKey]: updater(prevState.categoryPagination?.[categoryKey])
         }
       };
     });
   };
 
-  applyLoadingState(setCategoryPagination, current, isAppend, hasRetainedItems);
-
-  // Token sequenziale per scartare risposte obsolete se parte un nuovo refresh della stessa categoria.
-  const baseSeq = vm._requestCounters.get(asyncKey) || 0;
-  const requestSeq = isAppend ? baseSeq : baseSeq + 1;
+  // Token sequenziale: un nuovo refresh invalida eventuali append o refresh precedenti ancora in volo.
+  const prevSeq = vm._requestCounters.get(asyncKey) || 0;
+  const requestSeq = isAppend ? prevSeq : prevSeq + 1;
+  if (!isAppend) {
+    vm._requestCounters.set(asyncKey, requestSeq);
+  }
   const isCurrentRequest = () => (vm._requestCounters.get(asyncKey) || 0) === requestSeq;
 
-  const fetchPages = async () => {
-    const responses = await Promise.all(pages.map((pageNumber) => fetchPage(pageNumber)));
+  updateCategoryPagination((prev) => ({
+    page: prev?.page ?? 0,
+    totalPages: prev?.totalPages ?? 0,
+    hasMore: prev?.hasMore ?? false,
+    ...(prev?.language ? { language: prev.language } : {}),
+    loading: !isAppend,
+    loadingMore: isAppend,
+    error: null
+  }));
+
+  try {
+    const response = await fetchPage(targetPage);
+    if (!isCurrentRequest()) {
+      return vm.state[listMapProp]?.[categoryKey] || [];
+    }
+
     const existing = isAppend ? (vm.state[listMapProp]?.[categoryKey] || []) : [];
-    const fallbackTotal = isAppend ? (current.totalPages || 1) : 1;
-    return combinePages(responses, pages, fallbackTotal, existing);
-  };
+    const fallbackTotal = isAppend ? (current?.totalPages || 1) : 1;
+    const { items, pagination } = mergePage(response, targetPage, existing, fallbackTotal);
 
-  const buildCommitPatch = ({ items, pagination }) => ({
-    [listMapProp]: { ...vm.state[listMapProp], [categoryKey]: items },
-    categoryPagination: {
-      ...vm.state.categoryPagination,
-      [categoryKey]: { ...pagination, language, loading: false, error: null }
+    vm.setState((prev) => {
+      /** @type {CatalogPaginationState} */
+      const prevState = prev;
+      return {
+        [listMapProp]: { ...prevState[listMapProp], [categoryKey]: items },
+        categoryPagination: {
+          ...prevState.categoryPagination,
+          [categoryKey]: { ...pagination, language, loading: false, error: null }
+        }
+      };
+    });
+  } catch (error) {
+    console.error(`[MediaCatalogViewModel] Error loading pagination for ${categoryKey}:`, error);
+    if (isCurrentRequest()) {
+      const message = error instanceof Error ? error.message : String(error);
+      updateCategoryPagination((prev) => ({
+        page: prev?.page ?? 0,
+        totalPages: prev?.totalPages ?? 0,
+        hasMore: prev?.hasMore ?? false,
+        ...(prev?.language ? { language: prev.language } : {}),
+        loading: false,
+        loadingMore: false,
+        error: message
+      }));
     }
-  });
-
-  if (isAppend) {
-    try {
-      const loaded = await fetchPages();
-      if (isCurrentRequest()) {
-        vm.setState(buildCommitPatch(loaded));
-      }
-    } catch (error) {
-      console.error(`[MediaCatalogViewModel] Error loading pagination for ${categoryKey}:`, error);
-      if (isCurrentRequest()) {
-        const message = error instanceof Error ? error.message : String(error);
-        setCategoryPagination({ ...current, loadingMore: false, error: message });
-      }
-    }
-    return vm.state[listMapProp]?.[categoryKey] || [];
-  }
-
-  /** @type {string|null} */
-  let requestError = null;
-  const result = await vm.runAsync(
-    asyncKey,
-    async () => {
-      try {
-        return await fetchPages();
-      } catch (error) {
-        requestError = error instanceof Error ? error.message : String(error);
-        throw error;
-      }
-    },
-    buildCommitPatch
-  );
-
-  if (result === null && isCurrentRequest() && requestError !== null) {
-    setCategoryPagination({ ...current, loading: false, loadingMore: false, error: requestError });
   }
 
   return vm.state[listMapProp]?.[categoryKey] || [];

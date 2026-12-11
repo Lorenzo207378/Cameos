@@ -115,14 +115,12 @@ export class SeriesViewModel extends MediaCatalogViewModel {
 
   /**
    * Load upcoming TV series whose first air date is strictly in the future.
-   * Handles both initial load (single or multi-page) and incremental pagination via { append: true }.
+   * Handles both initial page load and incremental pagination via { append: true }.
    * @param {Object} [params={}]
    * @param {number} [params.page]
-   * @param {number} [params.initialPages=1]
    * @param {boolean} [params.append=false]
    * @param {string} [params.language]
    * @param {boolean} [params.force=false]
-   * @param {boolean} [params.retainPages=false]
    * @returns {Promise<Array<import('../../models/Series.js').Series>>}
    */
   loadUpcomingSeries = async (params = {}) => {
@@ -139,22 +137,20 @@ export class SeriesViewModel extends MediaCatalogViewModel {
   /**
    * Load TV series page feed in parallel: trending, upcoming and all major categories.
    * @param {Object} [options={}]
-   * @param {number} [options.initialPages=1]
    * @param {string} [options.language]
    * @param {boolean} [options.force=false]
    * @param {Array<string>} [options.categories]
    * @returns {Promise<Object|null>}
    */
   loadSeriesFeed = async ({
-    initialPages = 1,
     language = this.language,
     force = false,
     categories = seriesCategoryKeys
   } = {}) => {
     return this._loadMediaFeed('loadSeriesFeed', [
       this.loadTrendingSeries({ timeWindow: 'month', onlyReleased: true, language, force }),
-      this.loadUpcomingSeries({ initialPages, language, force, retainPages: !force }),
-      this.loadSeriesFromCategoryList(categories, { initialPages, language, force, retainPages: !force })
+      this.loadUpcomingSeries({ language, force }),
+      this.loadSeriesFromCategoryList(categories, { language, force })
     ]);
   };
 
@@ -164,11 +160,9 @@ export class SeriesViewModel extends MediaCatalogViewModel {
    * @param {string} categoryKey
    * @param {Object} [options={}]
    * @param {number} [options.page]
-   * @param {number} [options.initialPages=1]
    * @param {boolean} [options.append=false]
    * @param {string} [options.language]
    * @param {boolean} [options.force=false]
-   * @param {boolean} [options.retainPages=false]
    * @returns {Promise<Array<import('../../models/Series.js').Series>>}
    */
   loadSeriesFromCategory = async (categoryKey, options = {}) => {

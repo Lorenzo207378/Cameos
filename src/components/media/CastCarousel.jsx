@@ -104,7 +104,6 @@ export default function CastCarousel({
       trackClassName="cast-carousel-track carousel-edge-track"
       previousLabel={t('cast.scrollPrevious')}
       nextLabel={t('cast.scrollNext')}
-      scrollDistance="page"
       itemCount={visibleCast.length}
       onLoadMore={canLoadMoreLocally ? handleLocalLoadMore : onLoadMore}
       hasMore={canLoadMoreLocally || hasMore}

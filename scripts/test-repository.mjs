@@ -25,6 +25,7 @@ import {
   NotificationBackend,
   ReviewBackend
 } from '../src/backend/index.js';
+import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
 import {
   User,
   Series,
@@ -318,8 +319,8 @@ async function main() {
   assert.equal(offlinePerson.name, 'Stan Lee');
   console.log(`Offline Person recuperato: "${offlinePerson.name}" (${offlinePerson.getProfileUrl('it')})`);
 
-  const offlineFilmography = await personRepo.getPersonFilmography({ personId: 7624, language: 'it-IT' });
-  assert.ok(offlineFilmography.profile instanceof Person && offlineFilmography.cast.length > 0, 'Offline getPersonFilmography must fall back to STORES.PERSONS');
+  const offlineFilmography = buildPersonFilmography(offlinePerson);
+  assert.ok(offlineFilmography.profile instanceof Person && offlineFilmography.cast.length > 0, 'Offline filmography must be derived from cached Person in STORES.PERSONS');
 
   const offlineCameos = cameoRepo.extractActorCameos(offlinePerson);
   assert.ok(Array.isArray(offlineCameos) && offlineCameos.length > 0, 'Offline extractActorCameos must derive cameos from cached Person');

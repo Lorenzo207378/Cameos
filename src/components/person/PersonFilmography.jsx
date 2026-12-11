@@ -66,7 +66,6 @@ export default function PersonFilmography({ credits = [], title = undefined, row
       className="actor-filmography"
       trackClassName={`${rows === 1 ? 'actor-filmography-track-single-row' : 'actor-filmography-track'} carousel-edge-track pb-3`}
       itemCount={cards.length}
-      scrollDistance="page"
       header={<CarouselHeading as="h2" title={title || t('detail.filmography')} />}
     >
       {cards.map(({ item, type, media, role }, index) => (

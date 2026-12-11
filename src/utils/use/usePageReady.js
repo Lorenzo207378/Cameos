@@ -49,7 +49,7 @@ export function usePageReady(contentRef, mediaState) {
       ]);
       if (!active) return;
 
-      // Allow carousel auto-fill and text measurements to commit before the first visible frame.
+      // Allow layout and text measurements to commit before the first visible frame.
       frame = requestAnimationFrame(() => {
         if (active) setReady(true);
       });

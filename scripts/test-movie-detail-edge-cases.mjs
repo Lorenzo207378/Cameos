@@ -106,10 +106,10 @@ test('PersonViewModel.loadPersonFilmography supports options+force, validates nu
   const calls = [];
   let shouldFail = false;
   const repo = {
-    async getPersonFilmography(params) {
+    async getPersonProfile(params) {
       calls.push(params);
       if (shouldFail) throw new Error('Network unavailable');
-      return { profile: new Person({ id: Number(params.personId), name: 'Stan Lee' }), cast: [], crew: [] };
+      return new Person({ id: Number(params.personId), name: 'Stan Lee' });
     }
   };
 
@@ -141,11 +141,11 @@ test('PersonViewModel.loadPersonFilmography supports options+force, validates nu
   const slowFirst = deferred();
   let attempt = 0;
   const raceVm = new PersonViewModel(/** @type {any} */ ({
-    getPersonFilmography: ({ personId }) => {
+    getPersonProfile: ({ personId }) => {
       attempt += 1;
       return attempt === 1
         ? slowFirst.promise
-        : Promise.resolve({ profile: new Person({ id: Number(personId), name: 'Recovered' }), cast: [], crew: [] });
+        : Promise.resolve(new Person({ id: Number(personId), name: 'Recovered' }));
     }
   }));
   const pendingFirst = raceVm.loadPersonFilmography({ personId: 200 });

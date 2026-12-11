@@ -160,46 +160,6 @@ export function useSingleLineFit(containerRef, textRef, deps = [], reserve = 0) 
   }, [containerRef, textRef, reserve, ...deps]);
 }
 
-/** Measure loaded cards without treating a loading indicator as navigable content.
- * @param {HTMLDivElement} track
- * @param {number} itemCount
- */
-export function getCardMetrics(track, itemCount) {
-  // Measure actual cards: scrollWidth is at least clientWidth even when the row is mostly empty.
-  // The loading indicator follows the itemCount cards and must not count towards their width.
-  const first = track.firstElementChild;
-  const last = track.children[itemCount - 1];
-  if (!first || !last) return null;
-  const style = getComputedStyle(track);
-  const firstRect = first.getBoundingClientRect();
-  const lastRect = last.getBoundingClientRect();
-  const paddingLeft = parseFloat(style.paddingLeft) || 0;
-  const paddingRight = parseFloat(style.paddingRight) || 0;
-  return {
-    availableWidth: track.clientWidth - paddingLeft - paddingRight,
-    contentWidth: lastRect.right - firstRect.left,
-    cardStep: firstRect.width + (parseFloat(style.columnGap) || 0),
-    maxScroll: Math.max(0, lastRect.right - track.getBoundingClientRect().left - track.clientLeft + track.scrollLeft + paddingRight - track.clientWidth)
-  };
-}
-
-/** Resolve a configured scroll step against the current track width.
- * @param {HTMLDivElement} track
- * @param {'page'|number|((track: HTMLDivElement) => number)} scrollDistance
- */
-export function getCarouselScrollDistance(track, scrollDistance) {
-  if (typeof scrollDistance === 'function') {
-    return scrollDistance(track);
-  }
-  if (scrollDistance === 'page') {
-    return track.clientWidth;
-  }
-  if (typeof scrollDistance === 'number' && scrollDistance > 0) {
-    return scrollDistance;
-  }
-  return track.clientWidth || 400;
-}
-
 /**
  * Track single-finger horizontal touch swipes and invoke the matching direction callback.
  * @param {Object} options

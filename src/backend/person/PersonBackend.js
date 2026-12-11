@@ -1,62 +1,10 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
-import { Person, isMediaUpcoming, isExcludedMedia, normalizeMediaMetrics } from '../../models/utils/index.js';
-
-/** Proietta un credito di filmografia in un formato uniforme preservando i campi originali. */
-function mapFilmographyCredit(item, mediaType) {
-  const isMovie = mediaType === 'movie';
-  const releaseDate = item.releaseDate || item.release_date || null;
-  const firstAirDate = item.firstAirDate || (isMovie ? releaseDate : item.first_air_date) || null;
-
-  return {
-    ...item,
-    ...normalizeMediaMetrics(item),
-    ...(isMovie ? { name: item.title, first_air_date: item.release_date } : {}),
-    media_type: mediaType,
-    mediaType,
-    releaseDate,
-    firstAirDate,
-    posterUrl: item.posterUrl || null,
-    upcoming: isMediaUpcoming(item)
-  };
-}
-
-/**
- * Proietta e ordina la filmografia di una persona dal modello `Person` gia' caricato,
- * escludendo media non narrativi (documentari, talk show, reality, news).
- * @param {Person} profile
- * @param {Object} [options={}]
- * @param {string} [options.mediaType='all']
- * @param {string} [options.sortBy='popularity']
- * @returns {{ profile: Person, cast: Array<Object>, crew: Array<Object> }}
- */
-export function buildPersonFilmography(profile, { mediaType = 'all', sortBy = 'popularity' } = {}) {
-  const cast = [];
-  const crew = [];
-
-  for (const [type, credits] of [['tv', profile.tvCredits], ['movie', profile.movieCredits]]) {
-    if (mediaType !== 'all' && mediaType !== type) continue;
-    const mapCredits = (items = []) => items
-      .filter((item) => !isExcludedMedia(item))
-      .map((item) => mapFilmographyCredit(item, type));
-    cast.push(...mapCredits(credits?.cast || []));
-    crew.push(...mapCredits(credits?.crew || []));
-  }
-
-  const comparator =
-    sortBy === 'date'
-      ? (a, b) => (b.firstAirDate || b.first_air_date || b.release_date || '').localeCompare(a.firstAirDate || a.first_air_date || a.release_date || '')
-      : (a, b) => (b.popularity || 0) - (a.popularity || 0);
-
-  cast.sort(comparator);
-  crew.sort(comparator);
-
-  return { profile, cast, crew };
-}
+import { Person } from '../../models/Person.js';
 
 /**
  * PersonBackend
- * Scope: Handles actor profiles, biographies, career filmography, and voice acting credits.
- * Transforms UI parameters into TMDB Person API calls via ApiService and returns typed domain models (Person).
+ * Scope: Handles TMDB person search and profile retrieval with appended TV & Movie credits.
+ * Transforms parameters into TMDB Person API calls via ApiService and returns typed Person domain models.
  */
 export class PersonBackend {
   /**
@@ -88,7 +36,7 @@ export class PersonBackend {
   }
 
   /**
-   * Get person details (biography, birthday, profile image) + complete TV & Movie credits as domain Model
+   * Get person details (biography, birthday, profile image) + complete TV & Movie credits as domain Model.
    * @param {Object} [params={}]
    * @param {number|string} [params.personId]
    * @param {boolean} [params.appendCredits=true]
@@ -104,21 +52,6 @@ export class PersonBackend {
     });
 
     return new Person(data);
-  }
-
-  /**
-   * Get person filmography sorted by popularity or release date.
-   * Automatically excludes non-narrative media (documentaries, talk shows, reality, news) to keep only scripted fiction.
-   * @param {Object} [params={}]
-   * @param {number|string} [params.personId]
-   * @param {string} [params.mediaType='all']
-   * @param {string} [params.sortBy='popularity']
-   * @param {string} [params.language]
-   * @returns {Promise<{ profile: Person, cast: Array<Object>, crew: Array<Object> }>}
-   */
-  async getPersonFilmography({ personId, mediaType = 'all', sortBy = 'popularity', language } = {}) {
-    const profile = await this.getPersonProfile({ personId, appendCredits: true, language });
-    return buildPersonFilmography(profile, { mediaType, sortBy });
   }
 }
 

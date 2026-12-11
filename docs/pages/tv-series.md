@@ -46,7 +46,7 @@ Meccanismi principali:
 - **Allineamento con `MovieViewModel`**:
   - `loadTrendingSeries` ([SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js#L136-L143)) applica `timeWindow: 'month'` e `onlyReleased: true` per default.
   - `loadUpcomingSeries` ([SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js#L128-L138)) usa `loadPagination` con `listMapProp: 'categorySeries'` e `categoryPagination` senza filtri ridondanti (il filtro `isMediaUpcoming` avviene in Backend e Repository).
-- **Paginazione senza flash su rivisita**: `MediaCatalogViewModel.loadPagination` carica inizialmente `initialPages: 1`, mantiene tutte le pagine già sfogliate (`retainPages: true`) e non riporta `loading: true` quando la lingua non è cambiata e la categoria contiene già elementi in memoria (`hasRetainedItems`). Ogni categoria aggiorna la propria entry isolata in `categoryPagination[key]` al commit.
+- **Paginazione senza flash su rivisita**: `MediaCatalogViewModel.loadPagination` carica sempre 1 pagina per chiamata; quando la lingua non è cambiata e la categoria è già caricata in memoria senza errori (`!force`), mantiene tutte le pagine già sfogliate con `0` richieste e senza riportare `loading: true`. Ogni categoria aggiorna la propria entry isolata in `categoryPagination[key]` senza toccare lo stato di errore globale.
 
 ---
 
@@ -117,8 +117,7 @@ Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositori
 | Parametro | Layer / Chiamata | Valore in `TVSeries.jsx` | Motivazione tecnica |
 | :--- | :--- | :--- | :--- |
 | `language` / `normalizedLang` | Hook → VM → Repo → Backend → API | `'it-IT'` o `'en-US'` | Determina la lingua della singola GET TMDB e partiziona chiavi e TTL in `STORES.QUERIES` e `STORES.SERIES`. |
-| `initialPages` | `loadSeriesFeed`, `retryByCategory` | `1` | Scarica 1 pagina iniziale per carosello riducendo le richieste TMDB al mount e il DOM iniziale; eventuali righe sparse (`upcoming`) attivano l'auto-fill automatico di `useCarouselNavigation`. |
-| `retainPages` | `loadSeriesFeed` → `loadPagination` | `!force` (`true`) | Al ritorno su `/tv-series` nella stessa lingua preserva le pagine già caricate dall'utente ed evita il flash del loader skeleton. |
+| `force` | `retryByCategory`, `handleRetryTrending` | `true` (solo su Retry) | Forza il refresh bypassando stato in-sessione e TTL di 5 minuti se online, mantenendo il fallback IndexedDB se offline. |
 | `append` | `loadMoreByCategory` | `true` | Richiede `currentPage + 1` accodando i nuovi elementi con `loadingMore: true` senza azzerare la lista visibile. |
 | `timeWindow` | `loadTrendingSeries` | `'month'` | Interroga le serie popolari degli ultimi 30 giorni per uno slider Hero stabile e aggiornato. |
 | `onlyReleased` | `loadTrendingSeries` | `true` | Esclude dallo slider Hero serie non ancora trasmesse, lasciandole nel carosello `upcoming`. |
@@ -177,7 +176,7 @@ flowchart TD
 | Stato | `TrendingMediaCardSlider` | `MediaCarousel` (13 categorie) |
 | :--- | :--- | :--- |
 | **Loading iniziale** (`items=[]`, `loading=true`) | Box Hero shimmer con `data-catalog-loading="true"` e `role="status"` | `CarouselHeading` + 8 skeleton poster (`catalog-placeholder-track`) con `data-catalog-loading="true"` |
-| **Successo** (`items.length > 0`) | Card centrale + 2 anteprime laterali (desktop) + controlli/dot + swipe | `Carousel` scrollabile orizzontalmente con `MediaCard` (`type="tv"`) + auto-fill viewport |
+| **Successo** (`items.length > 0`) | Card centrale + 2 anteprime laterali (desktop) + controlli/dot + swipe | `Carousel` scrollabile orizzontalmente con `MediaCard` (`type="tv"`) |
 | **Caricamento pagina successiva** (`isLoadingMore=true`) | N/A | Spinner compatto in coda alla track (`.carousel-loading`) |
 | **Errore senza dati** (`items=[]`, `error!=null`) | Box errore `role="alert"` + pulsante `common.retry` (`onRetry`) | `CarouselHeading` + alert `role="alert"` + pulsante `common.retry` (`onRetry`) |
 | **Vuoto senza errori** (`items=[]`, `loading=false`, `error=null`) | Ritorna `null` | Ritorna `null` |
@@ -195,15 +194,15 @@ flowchart TD
 | `useRef(null)` | `contentRef` | Riferimento al contenitore `.main-page` passato a `usePageReady` per limitare l'attesa ai soli caroselli nel viewport iniziale. |
 | `usePageReady(contentRef, seriesState)` | [usePageReady.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/usePageReady.js) (`useState` + `useEffect` + `requestAnimationFrame` + `preloadImages`) | Attende il completamento dei loader `[data-catalog-loading="true"]` e `.carousel-loading` nel viewport iniziale, pre-decodifica le relative immagini (`timeoutMs: 1200`) e `document.fonts.ready`, poi rivela la pagina. |
 | `useScrollToTop('tv-series', isPageReady)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Disabilita il ripristino automatico dello scroll del browser (con cleanup allo smontaggio) e porta la vista a `(0, 0)` quando `isPageReady` diventa `true`. |
-| `useEffect` (fetch iniziale) | Deps: `[loadSeriesFeed, normalizedLang]` | Avvia il caricamento del feed Serie TV (`initialPages: 1`) al mount e al cambio lingua. Le azioni sono metodi bound del ViewModel e restano stabili tra render. |
+| `useEffect` (fetch iniziale) | Deps: `[loadSeriesFeed, normalizedLang]` | Avvia il caricamento del feed Serie TV (1 pagina per categoria; no-op su rivisita nella stessa lingua) al mount e al cambio lingua. Le azioni sono metodi bound del ViewModel e restano stabili tra render. |
 | `useMemo` (`carouselSections`) | Deps: `[upcomingSeries, categorySeries, t]` | Costruisce le 13 sezioni ordinate tramite [getSeriesCarouselSections](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js#L95-L177) passando solo `{ upcomingSeries, categorySeries }`, evitando ricalcoli quando variano `trendingSeries`, `categoryPagination` o `loading`. |
 | `useMemo` (`loadMoreByCategory`) | Deps: `[loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]` | Genera la mappa `{ [key]: () => void }` per le 13 chiavi statiche `SERIES_CATEGORY_KEYS` passando esplicitamente `language: normalizedLang`. Usa `useMemo` invece di `useCallback` perché produce un dizionario di callback fuori dal ciclo `.map()` nel rispetto delle Rules of Hooks. |
-| `useMemo` (`retryByCategory`) | Deps: `[loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]` | Genera la mappa di retry (`initialPages: 1`) per tutte le 13 categorie, coerente con `loadMoreByCategory`, aggiornandosi solo al cambio lingua. |
+| `useMemo` (`retryByCategory`) | Deps: `[loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]` | Genera la mappa di retry (`force: true`) per tutte le 13 categorie, coerente con `loadMoreByCategory`, aggiornandosi solo al cambio lingua. |
 | `useCallback` (`handleRetryTrending`) | Deps: `[loadTrendingSeries, normalizedLang]` | Callback stabile passata come `onRetry` allo slider Hero. |
 
 #### Hook chiave nei componenti figli di `TVSeries.jsx`
 
-- **`useCarouselNavigation`** ([useCarouselNavigation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/useCarouselNavigation.js)): gestisce navigazione a frecce, `ResizeObserver`, prefetch allo scroll (`shouldTriggerLoadMore`), click rapidi con destinazione unica e auto-fill controllato delle righe sparse usando `useEffectEvent` (React 19).
+- **`useCarouselNavigation`** ([useCarouselNavigation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/useCarouselNavigation.js)): gestisce navigazione a frecce, `ResizeObserver` sul track, prefetch allo scroll (`shouldTriggerLoadMore`) e caricamento singolo a fine riga usando `useEffectEvent` (React 19).
 - **`useSingleLineFit`** ([domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L137-L161)): scala i titoli dei caroselli su una riga singola in `useLayoutEffect` + `ResizeObserver` prima del paint.
 - **`useDevice`** (`DeviceContext`): adatta il layout di `TrendingMediaCardMain` tra mobile e desktop.
 
@@ -252,6 +251,6 @@ Slider Hero con rotazione automatica ogni 7 s (pausa su hover, `onFocus`/`onBlur
 | `error` | `Error \| string \| object \| null` | `null` | Mostra blocco errore `role="alert"` quando `items` è vuoto |
 
 - **Figli interni e isolamento render (React Compiler)**: grazie a **React Compiler** ([react-compiler.md](file:///C:/GitHub_Repositories/Cameos/docs/react-compiler.md)) e alla costante `EMPTY_ITEMS` condivisa in [mediaCategoryPresentation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js), `MediaCarousel`, `MediaCard` e `TrendingMediaCardSlider` mantengono il normale `export default function` senza wrapper `React.memo` manuali: il `loadMore` di una categoria ri-renderizza solo il `Carousel` e le card interessate, con `0` re-render sugli altri 12 `Carousel`, sulle loro `MediaCard` e sullo slider Hero.
-  - `Carousel` ([Carousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/Carousel.jsx)): props `{ header, children, itemCount, className, headerClassName, trackClassName, previousLabel, nextLabel, scrollDistance='page', onLoadMore, hasMore, isLoadingMore }`.
+  - `Carousel` ([Carousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/Carousel.jsx)): props `{ header, children, itemCount, className, headerClassName, trackClassName, previousLabel, nextLabel, onLoadMore, hasMore, isLoadingMore }`.
   - `CarouselHeading` ([CarouselHeading.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/CarouselHeading.jsx)): props `{ title, subtitle, as='h3', className, subtitleClassName='text-success', titleLink }`.
   - `MediaCard` ([MediaCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCard.jsx)): props `{ item, type='movie', upcoming=false, showType=false, variant='default', role=null }`. Con `type="tv"` risolve `names`/`posterUrl` nella lingua attiva con `srcSet` responsive (`buildTmdbSrcSet`: `w185`/`w342`/`w500` per poster o `w185`/`w300`/`w780` per still), mostra `numberOfSeasons` o anno di `firstAirDate` e — per le serie di ritorno nel carosello `upcoming` (`upcomingSeason.seasonNumber > 1`) — renderizza il badge `.media-card-upcoming-season` usando il titolo stagione personalizzato se presente oppure `formatTranslation(t('detail.seasonLabel'), { number: upcomingSeason.seasonNumber })` quando `upcomingSeason.name` è `null`.

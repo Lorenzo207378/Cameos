@@ -26,6 +26,7 @@ import {
   NotificationBackend,
   ReviewBackend
 } from '../src/backend/index.js';
+import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
 
 import {
   MovieViewModel,
@@ -353,7 +354,7 @@ async function main() {
 
   // 2.4 Contratto Scheda Attore e Filmografia
   const personProfile = await personRepo.getPersonProfile({ personId: 7624, language: 'it-IT' });
-  const filmography = await personRepo.getPersonFilmography({ personId: 7624, mediaType: 'all', language: 'it-IT' });
+  const filmography = buildPersonFilmography(personProfile);
 
   printContract('Person (Scheda Attore)', {
     id: personProfile.id,
@@ -369,8 +370,8 @@ async function main() {
     sampleRole: {
       name: filmography.cast[0]?.name || filmography.cast[0]?.title,
       character: filmography.cast[0]?.character,
-      media_type: filmography.cast[0]?.media_type,
-      first_air_date: filmography.cast[0]?.first_air_date
+      mediaType: filmography.cast[0]?.mediaType,
+      firstAirDate: filmography.cast[0]?.firstAirDate
     }
   });
 

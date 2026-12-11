@@ -65,11 +65,11 @@ export class MediaCatalogViewModel extends BaseViewModel {
   }
 
   /**
-   * Common pagination handler for category lists (initial multi-page or incremental append).
+   * Common pagination handler for category lists (single page load or incremental append).
    * @param {Object} options
    * @param {string} options.categoryKey - Key identifier (e.g. 'upcoming', 'action')
    * @param {string} options.listMapProp - State map property holding category arrays (e.g. 'categoryMovies', 'categorySeries')
-   * @param {string} [options.asyncKey] - Operation key for runAsync
+   * @param {string} [options.asyncKey] - Sequence counter key for stale-response protection
    * @param {(page: number) => Promise<{ results?: Array<any>, total_pages?: number }>} options.fetchPage
    * @param {import('./pagination.js').PaginationParams} [options.params={}]
    * @returns {Promise<Array<any>>}

@@ -60,4 +60,35 @@ for (const [kind,ViewModel,method,repositoryMethod,category,mapProp] of [
     assert.equal(vm.state.categoryPagination[category].error,null);
     assert.deepEqual(vm.state[mapProp][category],[{id:1}]);
   });
+
+  test(`${kind}: cold-load failure keeps page:0/hasMore:false and blocks append from skipping page 1`, async () => {
+    const requestedPages = [];
+    let failOnce = true;
+    const vm = new ViewModel({[repositoryMethod]:async (_cat, { page }) => {
+      requestedPages.push(page);
+      if (failOnce) { failOnce = false; throw new Error('Cold offline'); }
+      return {page, results:[{id:page}], total_pages:3};
+    }});
+    await vm[method](category, { language: 'it-IT' });
+    assert.equal(vm.state.categoryPagination[category].page, 0);
+    assert.equal(vm.state.categoryPagination[category].totalPages, 0);
+    assert.equal(vm.state.categoryPagination[category].hasMore, false);
+    assert.equal(vm.state.categoryPagination[category].error, 'Cold offline');
+    await vm[method](category, { append: true, language: 'it-IT' });
+    assert.deepEqual(requestedPages, [1], 'Append after failed cold load must not skip page 1');
+  });
+
+  test(`${kind}: append rejects mismatched language and normalizes short language tags`, async () => {
+    const calls = [];
+    const vm = new ViewModel({[repositoryMethod]:async (_cat, { page, language }) => {
+      calls.push({ page, language });
+      return { page, results: [{ id: page * 10 + (language === 'it-IT' ? 1 : 2) }], total_pages: 5 };
+    }}, { language: 'it-IT' });
+    await vm[method](category, { language: 'it' });
+    assert.equal(vm.state.categoryPagination[category].language, 'it-IT');
+    await vm[method](category, { append: true, language: 'en-US' });
+    assert.equal(calls.length, 1, 'Cross-language append must be ignored rather than mixing IT and EN items');
+    assert.equal(vm.state.categoryPagination[category].language, 'it-IT');
+    assert.equal(vm.state[mapProp][category].length, 1);
+  });
 }

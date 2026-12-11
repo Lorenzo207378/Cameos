@@ -33,79 +33,75 @@ test('MOVIE_CATEGORY_CONFIG fetch order matches getMovieCarouselSections visual 
   assert.deepEqual(sectionsFromSlice[2].items, []);
 });
 
-test('BaseViewModel.loadPagination: revisit with retainPages never flashes loading:true and preserves items on revalidation failure', async () => {
+test('MediaCatalogViewModel.loadPagination: single-page load, same-language revisit without flash, error preservation and language switch', async () => {
   let shouldFail = false;
   let version = 1;
+  let calls = 0;
   const repo = {
     async getMoviesByCategory(_categoryKey, { page = 1 }) {
-      if (shouldFail) throw new Error('Revalidation offline');
-      return { page, total_pages: 5, results: [new Movie({ id: page, title: `Film v${version}` })] };
+      calls += 1;
+      if (shouldFail) throw new Error('Refresh offline');
+      return { page, total_pages: 5, results: [new Movie({ id: page, title: `Film v${version} P${page}` })] };
     }
   };
   const vm = new MovieViewModel(/** @type {any} */ (repo), { language: 'it-IT' });
 
-  // Cold load MUST transition through loading:true -> loading:false
+  // Cold load MUST transition through loading:true -> loading:false and fetch 1 page
   const coldStates = [];
   const unsubCold = vm.subscribe(() => {
     coldStates.push(vm.state.categoryPagination.action?.loading);
   });
-  await vm.loadMoviesFromCategory('action', { initialPages: 2, language: 'it-IT', retainPages: true });
+  await vm.loadMoviesFromCategory('action', { language: 'it-IT' });
   unsubCold();
   assert.ok(coldStates.includes(true), 'Initial empty load must set loading:true');
   assert.equal(vm.state.categoryPagination.action.loading, false);
-  assert.equal(vm.state.categoryMovies.action.length, 2);
+  assert.equal(vm.state.categoryMovies.action.length, 1);
 
-  // Revisit in same language with existing items MUST NOT flash loading:true
+  // Append fetches 1 additional page
+  await vm.loadMoviesFromCategory('action', { append: true, language: 'it-IT' });
+  assert.equal(vm.state.categoryMovies.action.length, 2);
+  assert.equal(vm.state.categoryPagination.action.page, 2);
+
+  // Revisit in same language without force returns cached in-memory items with 0 calls and no loading flash
+  const callsBeforeRevisit = calls;
   const revisitLoadingStates = [];
   const unsubRevisit = vm.subscribe(() => {
     revisitLoadingStates.push(vm.state.categoryPagination.action?.loading);
   });
-  version = 2;
-  await vm.loadMoviesFromCategory('action', { initialPages: 2, language: 'it-IT', retainPages: true });
+  await vm.loadMoviesFromCategory('action', { language: 'it-IT' });
   unsubRevisit();
-  assert.ok(revisitLoadingStates.every((flag) => flag === false), 'Revisit with retained items must never flash loading:true');
-  assert.equal(vm.state.categoryMovies.action[0].title, 'Film v2');
+  assert.equal(calls, callsBeforeRevisit);
+  assert.equal(revisitLoadingStates.length, 0);
+  assert.equal(vm.state.categoryMovies.action.length, 2);
 
-  // Revisit with stale append error clears error without flashing loading:true
-  vm.setState({
-    categoryPagination: {
-      ...vm.state.categoryPagination,
-      action: { ...vm.state.categoryPagination.action, error: 'Transient append error' }
-    }
-  });
-  const clearErrorLoadingStates = [];
-  const unsubClear = vm.subscribe(() => {
-    clearErrorLoadingStates.push(vm.state.categoryPagination.action?.loading);
-  });
-  await vm.loadMoviesFromCategory('action', { initialPages: 2, language: 'it-IT', retainPages: true });
-  unsubClear();
-  assert.ok(clearErrorLoadingStates.every((flag) => flag === false));
-  assert.equal(vm.state.categoryPagination.action.error, null);
-
-  // Failed background revalidation keeps existing items visible and records the error without hanging in loading
+  // Failed forced refresh keeps existing items visible and records the error without hanging in loading
   shouldFail = true;
-  await vm.loadMoviesFromCategory('action', { initialPages: 2, language: 'it-IT', retainPages: true });
-  assert.equal(vm.state.categoryMovies.action.length, 2, 'Displayed items must survive a failed background revalidation');
+  await vm.loadMoviesFromCategory('action', { language: 'it-IT', force: true });
+  assert.equal(vm.state.categoryMovies.action.length, 2, 'Displayed items must survive a failed refresh');
   assert.equal(vm.state.categoryPagination.action.loading, false);
-  assert.equal(vm.state.categoryPagination.action.error, 'Revalidation offline');
+  assert.equal(vm.state.categoryPagination.action.error, 'Refresh offline');
 
-  // Language change MUST still trigger loading:true even when retainPages is true
+  // Language change MUST trigger loading:true and reset cleanly to page 1 in the new language
   shouldFail = false;
+  version = 2;
   const langSwitchStates = [];
   const unsubLang = vm.subscribe(() => {
     langSwitchStates.push(vm.state.categoryPagination.action?.loading);
   });
-  await vm.loadMoviesFromCategory('action', { initialPages: 2, language: 'en-US', retainPages: true });
+  await vm.loadMoviesFromCategory('action', { language: 'en-US' });
   unsubLang();
   assert.ok(langSwitchStates.includes(true), 'Language switch must set loading:true');
   assert.equal(vm.state.categoryPagination.action.language, 'en-US');
+  assert.equal(vm.state.categoryPagination.action.page, 1);
+  assert.equal(vm.state.categoryMovies.action.length, 1);
+  assert.equal(vm.state.categoryMovies.action[0].title, 'Film v2 P1');
 
-  // Forced refresh (retainPages: false) MUST still trigger loading:true
+  // Forced refresh (force: true) MUST trigger loading:true even in the same language
   const forceStates = [];
   const unsubForce = vm.subscribe(() => {
     forceStates.push(vm.state.categoryPagination.action?.loading);
   });
-  await vm.loadMoviesFromCategory('action', { initialPages: 2, language: 'en-US', retainPages: false });
+  await vm.loadMoviesFromCategory('action', { language: 'en-US', force: true });
   unsubForce();
   assert.ok(forceStates.includes(true), 'Forced refresh must set loading:true');
 });

@@ -9,6 +9,7 @@ import { seriesBackend } from '../src/backend/series/SeriesBackend.js';
 import { movieBackend } from '../src/backend/movies/MovieBackend.js';
 import { cameoBackend } from '../src/backend/cameos/CameoBackend.js';
 import { personBackend } from '../src/backend/person/PersonBackend.js';
+import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
 
 function divider(title) {
   console.log('\n' + '='.repeat(70));
@@ -70,10 +71,11 @@ async function main() {
 
   // 5. Person Scope: Stan Lee con TV e Film
   divider('5. SCOPE PERSON: Stan Lee (Filmografia Completa TV + Film)');
-  const filmography = await personBackend.getPersonFilmography({ personId: 7624, mediaType: 'all' });
+  const profile = await personBackend.getPersonProfile({ personId: 7624 });
+  const filmography = buildPersonFilmography(profile);
   console.log(`Filmografia totale Stan Lee: ${filmography.cast.length} crediti recitativi.`);
 
-  const careerCameosStan = cameoBackend.extractActorCameos(filmography.profile);
+  const careerCameosStan = cameoBackend.extractActorCameos(profile);
   console.log(`Camei di carriera di Stan Lee (Opzione 1A): ${careerCameosStan.length} titoli. Primi 4:`, careerCameosStan.slice(0, 4).map(m => ({
     titolo: m.title,
     ruolo: m.character,

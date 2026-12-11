@@ -157,7 +157,7 @@ Renderizza le sezioni `movie`, `tv` e `genre-*` (`type="mixed"` con badge icona 
 | `title` | `string` *(req)* | `sectionTitle` | Titolo `CarouselHeading` della sezione carosello |
 | `items` | `Array<Object>` | `section.items` | Modelli `Movie`/`Series` (o proiezioni `_mediaItem` con `mediaType` per sezioni `mixed`) |
 | `type` | `'movie' \| 'tv' \| 'mixed'` | `section.type` | Determina rotta dettaglio, `showType` su `mixed` e chiavi delle card |
-| `onLoadMore` | `() => Promise<void>` | `section.onLoadMore` | Invoca `SearchViewModel.loadMore(section.id)` su scroll/auto-fill/freccia |
+| `onLoadMore` | `() => Promise<void>` | `section.onLoadMore` | Invoca `SearchViewModel.loadMore(section.id)` su scroll/freccia |
 | `hasMore` | `boolean` | `section.hasMore` | Abilita caricamento incrementale e freccia avanti oltre il viewport corrente |
 | `isLoadingMore` | `boolean` | `section.isLoadingMore` | Mostra lo spinner `.carousel-loading` in coda al track e blocca richieste duplicate |
 
@@ -171,9 +171,9 @@ Renderizza le sezioni `actor` e `director` tramite [PersonCard](file:///C:/GitHu
 | `limit` | `number` | `section.items.length` | Espone tutte le persone caricate nelle pagine accumulate senza troncare al default `20` |
 | `showRoles` | `boolean` | `false` | Nasconde il ruolo/personaggio sotto il nome persona nei risultati di ricerca |
 | `onLoadMore` | `() => Promise<void>` | `section.onLoadMore` | Invoca `SearchViewModel.loadMore(section.id)` condividendo la pagina persone |
-| `hasMore` | `boolean` | `section.hasMore` | Abilita paginazione orizzontale e riempimento viewport su pagine sparse |
+| `hasMore` | `boolean` | `section.hasMore` | Abilita paginazione orizzontale su scroll e freccia destra |
 | `isLoadingMore` | `boolean` | `section.isLoadingMore` | Mostra lo spinner `.carousel-loading` in coda al track durante il caricamento |
 
 #### 4. Componenti condivisi di supporto
-- **`Carousel`** ([Carousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/Carousel.jsx)): contenitore orizzontale condiviso (`<section className="responsive-carousel">`) con `useCarouselNavigation` e auto-fill controllato per pagine sparse.
+- **`Carousel`** ([Carousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/Carousel.jsx)): contenitore orizzontale condiviso (`<section className="responsive-carousel">`) con `useCarouselNavigation` per navigazione a frecce e prefetch su scroll.
 - **`LoadingScreen`** ([LoadingScreen.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx)): velo di caricamento full-screen mostrato solo durante una nuova ricerca in corso (`isLoading`).

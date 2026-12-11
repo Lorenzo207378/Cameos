@@ -60,15 +60,17 @@ test('SERIES_CATEGORY_CONFIG fetch order matches getSeriesCarouselSections visua
   }
 });
 
-test('SeriesViewModel: loadTrendingSeries defaults to onlyReleased:true and revisit with retainPages never flashes loading:true', async () => {
+test('SeriesViewModel: loadTrendingSeries defaults to onlyReleased:true and revisit in same language never flashes loading:true', async () => {
   const trendingCalls = [];
   let shouldFail = false;
+  let categoryCalls = 0;
   const repo = {
     async getTrendingSeries(params) {
       trendingCalls.push(params);
       return { page: 1, total_pages: 1, total_results: 1, results: [new Series({ id: 10, name: 'Trending' })] };
     },
     async getSeriesByCategory(_key, { page = 1 }) {
+      categoryCalls += 1;
       if (shouldFail) throw new Error('Series category offline');
       return { page, total_pages: 5, results: [new Series({ id: page, name: `Crime ${page}` })] };
     }
@@ -83,18 +85,21 @@ test('SeriesViewModel: loadTrendingSeries defaults to onlyReleased:true and revi
   assert.equal(trendingCalls[0].onlyReleased, true);
   assert.equal(trendingCalls[0].language, 'it-IT');
 
-  // Revisit with retainPages:true in same language never flashes loading:true
-  await vm.loadSeriesFromCategory('crime', { initialPages: 2, language: 'it-IT', retainPages: true });
+  // Revisit in same language preserves appended pages with 0 calls and never flashes loading:true
+  await vm.loadSeriesFromCategory('crime', { language: 'it-IT' });
+  await vm.loadSeriesFromCategory('crime', { append: true, language: 'it-IT' });
   assert.equal(vm.state.categorySeries.crime.length, 2);
+  const callsBeforeRevisit = categoryCalls;
   const revisitLoading = [];
   const unsub = vm.subscribe(() => revisitLoading.push(vm.state.categoryPagination.crime?.loading));
-  await vm.loadSeriesFromCategory('crime', { initialPages: 2, language: 'it-IT', retainPages: true });
+  await vm.loadSeriesFromCategory('crime', { language: 'it-IT' });
   unsub();
-  assert.ok(revisitLoading.every((flag) => flag === false), 'Series revisit with retained items must never flash loading:true');
+  assert.equal(categoryCalls, callsBeforeRevisit);
+  assert.equal(revisitLoading.length, 0, 'Series revisit with loaded items must never flash loading:true');
 
-  // Failed background revalidation preserves existing items and clears loading
+  // Failed forced refresh preserves existing items and clears loading
   shouldFail = true;
-  await vm.loadSeriesFromCategory('crime', { initialPages: 2, language: 'it-IT', retainPages: true });
+  await vm.loadSeriesFromCategory('crime', { language: 'it-IT', force: true });
   assert.equal(vm.state.categorySeries.crime.length, 2);
   assert.equal(vm.state.categoryPagination.crime.loading, false);
   assert.equal(vm.state.categoryPagination.crime.error, 'Series category offline');

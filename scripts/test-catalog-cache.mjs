@@ -75,7 +75,7 @@ for (const catalog of catalogs) {
     assert.equal(calls, 12);
   });
 
-  test(`${ViewModel.name}: revisits preserve pagination and refresh expired data`, async t => {
+  test(`${ViewModel.name}: revisits preserve pagination in session, force refreshes page 1, and language switch resets cleanly`, async t => {
     let now = 1_000_000;
     t.mock.method(Date, 'now', () => now);
     let calls = 0;
@@ -94,15 +94,15 @@ for (const catalog of catalogs) {
     const previous = vm.state[mapKey].drama;
     const initialCalls = calls;
     const revisit = vm[feed]({ categories: ['drama'] });
-    assert.equal(vm.state[mapKey].drama, previous, 'refresh keeps displayed content');
+    assert.equal(vm.state[mapKey].drama, previous, 'revisit keeps displayed content without flash');
     await revisit;
     assert.equal(calls, initialCalls);
     assert.deepEqual(vm.state[mapKey].drama.map(item => item.id), [1, 2]);
     now += CATALOG_CACHE_TTL_MS;
     version = 2;
-    await vm[feed]({ categories: ['drama'] });
-    assert.equal(calls, initialCalls + 4, 'all loaded pages revalidate even when feedLoaded is true');
-    assert.equal(vm.state.categoryPagination.drama.page, 2);
+    await vm[feed]({ categories: ['drama'], force: true });
+    assert.equal(calls, initialCalls + 3, 'explicit force refresh reloads single page 1 for trending, upcoming and category');
+    assert.equal(vm.state.categoryPagination.drama.page, 1);
     const first = vm.state[mapKey].drama[0];
     assert.equal(Model === Movie ? first.getTitle('it') : first.getName('it'), 'Version 2');
     await vm[feed]({ categories: ['drama'], language: 'en-US' });

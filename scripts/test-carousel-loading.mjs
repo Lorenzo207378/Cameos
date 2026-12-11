@@ -862,13 +862,11 @@ window.mountPersonDetailEdge = async (mode = 'error', initialEntry = '/person/76
   const [
     { default: PersonDetail },
     viewModels,
-    { Person },
-    { buildPersonFilmography }
+    { Person }
   ] = await Promise.all([
     import('/src/pages/PersonDetail.jsx'),
     import('/src/viewmodel/useViewModel.js'),
-    import('/src/models/Person.js'),
-    import('/src/backend/person/PersonBackend.js')
+    import('/src/models/Person.js')
   ]);
   viewModels.resetSharedViewModels();
   const vm = viewModels.getSharedPersonViewModel();
@@ -884,7 +882,7 @@ window.mountPersonDetailEdge = async (mode = 'error', initialEntry = '/person/76
 
   const buildPersonResult = (params) => {
     const isEn = String(params.language || '').startsWith('en');
-    const profile = new Person({
+    return new Person({
       id: Number(params.personId),
       name: 'Stan Producer',
       known_for_department: 'Production',
@@ -907,7 +905,6 @@ window.mountPersonDetailEdge = async (mode = 'error', initialEntry = '/person/76
       },
       tv_credits: { cast: [], crew: [] }
     });
-    return buildPersonFilmography(profile, { mediaType: params.mediaType, sortBy: params.sortBy });
   };
 
   // Preload portrait immediately without network flakiness while keeping career posters untouched
@@ -924,7 +921,7 @@ window.mountPersonDetailEdge = async (mode = 'error', initialEntry = '/person/76
   };
 
   vm.repository = {
-    getPersonFilmography: async (params) => {
+    getPersonProfile: async (params) => {
       window.personDetailEdgeStats.calls.push(params);
       if (currentMode === 'error') throw new Error('Person network offline');
       if (currentMode === 'not-found') return null;
@@ -1525,31 +1522,30 @@ try {
   await until(`typeof window.mountFixture === 'function'`, 'React harness must load');
 
   await mount(1600, { initial: 5, batch: 2, media: true });
-  await until('window.snapshot().calls === 3 && window.snapshot().inFlight === 0', 'Sparse media carousel must fetch enough cards');
   let state = await stable();
-  assert.equal(state.count, 11);
-  assert.ok(state.occupied >= state.available);
-  assert.equal(state.maxInFlight, 1, 'StrictMode and resize notifications must not duplicate requests');
-  assert.equal(state.scrollLeft, 0, 'Automatic fill must preserve the scroll position');
-  assert.deepEqual(state.labels.map(label => label.split('\n').find(line => line.startsWith('Film '))), Array.from({ length: 11 }, (_, i) => `Film ${i + 1}`));
-  console.log('PASS sparse MediaCarousel fills available width and preserves order/position');
-
-  await mount(2048, { initial: 1, batch: 1, cast: true, showRoles: false });
-  await until('window.snapshot().occupied >= window.snapshot().available && window.snapshot().inFlight === 0', 'Sparse director results must fill the viewport even when each page adds only one person');
-  state = await stable();
-  assert.ok(state.calls > 3);
-  assert.equal(state.maxInFlight, 1);
+  assert.equal(state.calls, 0, 'Initial mount must not trigger automatic multi-fetch');
+  assert.equal(state.count, 5);
   assert.equal(state.scrollLeft, 0);
-  assert.equal(await evaluate(`document.querySelectorAll('.cast-card-character, .cast-card-roles-toggle').length`), 0);
-  assert.deepEqual(state.labels.map(label => label.split('\n')[0]), Array.from({ length: state.count }, (_, i) => `Person ${i + 1}`));
-  console.log('PASS sparse director CastCarousel continues beyond three loads and preserves order');
-
+  assert.equal(state.nextEnabled, true, 'Next button stays enabled when more remote pages exist');
   await next();
-  await until('window.snapshot().scrollLeft >= window.snapshot().available * 0.75 && window.snapshot().inFlight === 0', 'The first next click must reach a full new viewport after sparse pagination');
+  await until('window.snapshot().calls === 1 && window.snapshot().inFlight === 0', 'Clicking next on an underfilled row loads one page');
   state = await stable();
+  assert.equal(state.count, 7);
+  assert.equal(state.maxInFlight, 1, 'StrictMode and resize notifications must not duplicate requests');
+  assert.deepEqual(state.labels.map(label => label.split('\n').find(line => line.startsWith('Film '))), Array.from({ length: 7 }, (_, i) => `Film ${i + 1}`));
+  console.log('PASS MediaCarousel loads one page on next click without automatic multi-fetch');
+
+  await mount(1000, { initial: 2, batch: 2, cast: true, showRoles: false });
+  state = await stable();
+  assert.equal(state.calls, 0);
+  assert.equal(await evaluate(`document.querySelectorAll('.cast-card-character, .cast-card-roles-toggle').length`), 0);
+  await next();
+  await until('window.snapshot().calls === 1 && window.snapshot().inFlight === 0', 'Director carousel loads one batch on manual next click');
+  state = await stable();
+  assert.equal(state.count, 4);
   assert.equal(state.maxInFlight, 1);
-  assert.ok(state.scrollLeft < state.available * 1.25, 'Loading more results must not advance multiple viewports');
-  console.log('PASS first next click advances a full viewport with sparse director pages');
+  assert.deepEqual(state.labels.map(label => label.split('\n')[0]), Array.from({ length: 4 }, (_, i) => `Person ${i + 1}`));
+  console.log('PASS CastCarousel search results hide roles and paginate one batch per next click');
 
   await viewport(1000);
   await evaluate(`window.mountFixture(${JSON.stringify({ initial: 45, cast: true, localPagination: true })})`);
@@ -1572,25 +1568,29 @@ try {
   await stable();
   await next();
   await next();
-  await until('window.snapshot().scrollLeft >= window.snapshot().available * 0.75 && window.snapshot().inFlight === 0', 'Repeated clicks while loading must keep the first destination');
+  await until('window.snapshot().calls === 1 && window.snapshot().count === 17 && window.snapshot().inFlight === 0', 'Repeated clicks while loading must trigger only one fetch');
   state = await stable();
   assert.equal(state.calls, 1);
-  assert.ok(state.scrollLeft < state.available * 1.25);
-  console.log('PASS repeated next clicks keep one pending destination and request');
+  assert.equal(state.maxInFlight, 1);
+  assert.ok(state.scrollLeft > 0);
+  console.log('PASS repeated next clicks keep a single fetch and advance cleanly');
 
   await mount(1000, { initial: 7, batch: 10, loading: true });
-  assert.equal((await stable()).nextEnabled, true);
   await next();
-  assert.equal((await stable()).calls, 0, 'Navigation must wait for the existing request');
+  assert.equal((await stable()).calls, 0, 'Navigation must not duplicate an existing in-flight load');
   await evaluate('window.finishLoading()');
-  await until('window.snapshot().scrollLeft >= window.snapshot().available * 0.75 && window.snapshot().inFlight === 0', 'Navigation must resume after the existing load');
+  await stable();
+  await next();
+  await until('window.snapshot().calls === 1 && window.snapshot().inFlight === 0', 'Next click fetches once the previous load finishes');
   assert.equal((await stable()).calls, 1);
-  console.log('PASS next click waits for an existing in-flight load');
+  console.log('PASS next click respects an existing in-flight load');
 
   await mount(1000, { initial: 7, batch: 2, maxLoads: 1 });
   await stable();
   await next();
-  await until('window.snapshot().scrollLeft > 100 && window.snapshot().inFlight === 0 && !window.snapshot().nextEnabled', 'An exhausted source must show its remaining tail');
+  await until('window.snapshot().count === 9 && window.snapshot().inFlight === 0', 'Exhausted source loads its final batch');
+  await next();
+  await until('window.snapshot().scrollLeft > 100 && !window.snapshot().nextEnabled', 'An exhausted source reaches its remaining tail and disables Next');
   assert.equal((await stable()).calls, 1);
   console.log('PASS final partial viewport stops at the real end of the list');
 
@@ -1602,25 +1602,15 @@ try {
   await mount(375, { initial: 5, batch: 2 });
   assert.equal((await stable()).calls, 0, 'Mobile overflow needs no automatic fetch');
   await viewport(1200);
-  await until('window.snapshot().calls === 2 && window.snapshot().inFlight === 0', 'Widening must fill the new viewport');
-  state = await stable();
-  assert.ok(state.occupied >= state.available);
+  assert.equal((await stable()).calls, 0, 'Widening viewport needs no automatic multi-fetch');
   await viewport(375);
-  assert.equal((await stable()).calls, 2, 'Narrowing needs no new results');
-  console.log('PASS mobile overflow and responsive resizing');
-
-  await mount(2400, { initial: 1 });
-  await until('window.snapshot().calls === 14 && window.snapshot().inFlight === 0', 'Automatic loading must fill the missing visible slots');
-  state = await stable();
-  assert.equal(state.calls, 14, 'Automatic loading must stop once the viewport is filled');
-  assert.equal(state.count, 15);
-  assert.ok(state.nextEnabled, 'The user can continue after automatic filling');
-  await next();
-  await until('window.snapshot().calls > 14 && window.snapshot().inFlight === 0', 'Manual navigation must remain available');
-  console.log('PASS bounded viewport filling and manual continuation');
+  assert.equal((await stable()).calls, 0, 'Narrowing needs no new results');
+  console.log('PASS responsive resizing triggers zero automatic fetches');
 
   await mount(1200, { initial: 2, noProgress: true });
-  await until('window.snapshot().calls === 1 && window.snapshot().inFlight === 0', 'An empty or failed page must settle');
+  assert.equal((await stable()).calls, 0);
+  await next();
+  await until('window.snapshot().calls === 1 && window.snapshot().inFlight === 0', 'An empty or failed manual load settles');
   state = await stable();
   assert.equal(state.calls, 1, 'No progress must not cause automatic retries');
   assert.equal(state.count, 2);
@@ -1634,22 +1624,12 @@ try {
   assert.equal(state.calls, 0);
   assert.equal(state.nextEnabled, false);
   await mount(1200, { initial: 2, batch: 1, maxLoads: 1 });
-  await until('window.snapshot().calls === 1 && window.snapshot().inFlight === 0', 'The last page must load');
+  await next();
+  await until('window.snapshot().calls === 1 && window.snapshot().inFlight === 0', 'The last page loads on demand');
   state = await stable();
   assert.equal(state.calls, 1);
   assert.equal(state.nextEnabled, false);
-  console.log('PASS exhausted pages stop automatic loading');
-
-  await mount(1200, { initial: 2, batch: 10, loading: true });
-  assert.equal((await stable()).calls, 0);
-  await evaluate('window.finishLoading()');
-  await until('window.snapshot().calls === 1 && window.snapshot().inFlight === 0', 'Fill must resume after an existing load');
-  assert.equal((await stable()).calls, 1);
-  await mount(374, { initial: 2 });
-  state = await stable();
-  assert.equal(state.occupied, state.available);
-  assert.equal(state.calls, 0, 'An exactly filled row must not fetch more');
-  console.log('PASS in-flight loading and exact fit');
+  console.log('PASS exhausted pages disable Next without extra requests');
 
   const swipe = (selector, from, to) => evaluate(`(()=>{const target=document.querySelector(${JSON.stringify(selector)});for(const [type,point] of [['touchstart',${JSON.stringify(from)}],['touchmove',${JSON.stringify(to)}],['touchend',null]]){const event=new Event(type,{bubbles:true});Object.defineProperty(event,'touches',{value:point?[{clientX:point[0],clientY:point[1]}]:[]});target.dispatchEvent(event);}})()`);
   await viewport(375);
@@ -1923,9 +1903,6 @@ try {
     await until('window.homeStats.initialCalls > 0 && Boolean(document.querySelector(".cameos-loading-screen"))', 'Home starts with the loading screen');
     assert.equal(await evaluate('getComputedStyle(document.querySelector(".main-page")).visibility'), 'hidden');
     assert.ok(await evaluate('Boolean(document.querySelector(".main-page[inert][aria-hidden=true]"))'), 'Preparing content is not interactive');
-    await until('window.homeStats.fillCalls > 0', 'Visible sparse rows fill behind the loading screen');
-    assert.ok(await evaluate('Boolean(document.querySelector(".cameos-loading-screen"))'), 'Visible holes keep the loader');
-    await evaluate('window.finishHomeFill()');
     await until('window.homeStats.imageCalls > 0', 'Visible images are prepared before reveal');
     assert.ok(await evaluate('Boolean(document.querySelector(".cameos-loading-screen"))'), 'Visible image decoding keeps the loader');
     await evaluate('window.finishHomeImages()');
@@ -1941,19 +1918,18 @@ try {
     }
     await evaluate('window.finishHomeCategory()');
     await until('!document.querySelector(".catalog-placeholder-track")', 'Ready categories replace their placeholders independently');
-    await evaluate('window.finishHomeFill(); window.finishHomeImages()');
-    await until('!document.querySelector(".carousel-loading")', 'Automatic fill settles');
-    await until('(()=>{const track=document.querySelector(".media-carousel-track");const cards=[...track.querySelectorAll(".media-carousel-item")];return cards.at(-1).getBoundingClientRect().right-cards[0].getBoundingClientRect().left>=track.clientWidth-parseFloat(getComputedStyle(track).paddingLeft)-1;})()', 'Sparse rows still fill their viewport');
+    assert.equal(await evaluate('window.homeStats.fillCalls'), 0, 'Initial home load does not run automatic multi-fetch');
     await evaluate('document.querySelector(".media-carousel .carousel-navigation button:last-child").click()');
-    await sleep(20);
+    await evaluate('window.finishHomeFill()');
+    await until('window.homeStats.fillCalls === 1 && !document.querySelector(".carousel-loading")', 'Manual next click loads page 2');
     assert.equal(await evaluate('Boolean(document.querySelector(".cameos-loading-screen"))'), false);
     await evaluate('window.restoreHome()');
-    console.log('PASS initial viewport loading screen: '+kind+' at '+width+'px, including visible images, fill and offscreen requests');
+    console.log('PASS initial viewport loading screen: '+kind+' at '+width+'px, including visible images, manual next and offscreen requests');
   }
 
   await viewport(393);
   await evaluate('window.mountHome("movie",false,"animation")');
-  await until('window.homeStats.fillCalls > 0', 'Visible category fixture starts');
+  await until('window.homeStats.initialCalls > 0', 'Visible category fixture starts');
   await evaluate('window.finishHomeFill(); window.finishHomeImages()');
   await sleep(300);
   assert.ok(await evaluate('Boolean(document.querySelector(".cameos-loading-screen"))'), 'An initial visible category must finish before reveal');
@@ -2407,17 +2383,28 @@ try {
   await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'Load More must append page 2');
   const categoryCallsBeforeSwitch = await evaluate('window.movieCategoryEdgeStats.calls.length');
   await evaluate('window.switchMovieCategoryLanguage("en")');
-  await until('document.querySelector(".category-title")?.textContent === "Action" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Movie 1 EN|Movie 2 EN"', 'Language switch on MovieCategory must load en-US while keeping all loaded pages');
-  assert.equal(await evaluate('window.movieCategoryEdgeStats.calls.length'), categoryCallsBeforeSwitch + 2, 'Language switch on MovieCategory must request all loaded pages in en-US via repository');
-  assert.deepEqual(await evaluate('window.movieCategoryEdgeStats.calls.slice(-2).map(c => c.language)'), ['en-US', 'en-US']);
-  assert.ok((await evaluate('document.querySelector(".count-pill")?.textContent || ""')).includes('2 Movies'), 'Derived countLabel must translate live to EN');
+  await until('document.querySelector(".category-title")?.textContent === "Action" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Movie 1 EN"', 'Language switch on MovieCategory must reload clean page 1 in en-US');
+  assert.equal(await evaluate('window.movieCategoryEdgeStats.calls.length'), categoryCallsBeforeSwitch + 1, 'Language switch on MovieCategory must request single page 1 in en-US via repository');
+  assert.equal(await evaluate('window.movieCategoryEdgeStats.calls.at(-1)?.language'), 'en-US');
+  assert.ok((await evaluate('document.querySelector(".count-pill")?.textContent || ""')).includes('1 Film') === false && (await evaluate('document.querySelector(".count-pill")?.textContent || ""')).includes('1 Movies'), 'Derived countLabel must translate live to EN');
   await evaluate('window.switchMovieCategoryLanguage("it")');
-  await until('document.querySelector(".category-title")?.textContent === "Azione" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Film 1 IT|Film 2 IT"', 'Restoring Italian reloads MovieCategory pages in IT');
+  await until('document.querySelector(".category-title")?.textContent === "Azione" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Film 1 IT"', 'Restoring Italian reloads MovieCategory page 1 in IT');
+  await evaluate('document.querySelector(".load-more-btn").click()');
+  await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'Load More in IT appends page 2 before testing page 3 failure');
   await evaluate('window.setMovieCategoryMode("error-page3"); document.querySelector(".load-more-btn").click()');
   await until('Boolean(document.querySelector(".media-category-page [role=alert]")) && document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'Append error must show role=alert while keeping existing grid items visible');
   assert.equal(await evaluate('document.querySelector(".load-more-btn")?.textContent.trim()'), 'Riprova', 'Load More button must switch to Retry label on append error');
   await evaluate('window.setMovieCategoryMode("ok"); document.querySelector(".load-more-btn").click()');
   await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 3 && !document.querySelector(".media-category-page [role=alert]")', 'Retrying failed append must recover page 3 and clear alert');
+  // Regression BUG-1: switching language while an append error is active must still reload cleanly in the new language
+  await evaluate('window.switchMovieCategoryLanguage("en")');
+  await until('Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Movie 1 EN"', 'Reset to EN page 1');
+  await evaluate('document.querySelector(".load-more-btn").click()');
+  await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'EN page 2 loaded');
+  await evaluate('window.setMovieCategoryMode("error-page3"); document.querySelector(".load-more-btn").click()');
+  await until('Boolean(document.querySelector(".media-category-page [role=alert]"))', 'EN page 3 append error active');
+  await evaluate('window.setMovieCategoryMode("ok"); window.switchMovieCategoryLanguage("it")');
+  await until('!document.querySelector(".media-category-page [role=alert]") && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Film 1 IT"', 'Language switch after append error must cleanly reload IT without mixing languages');
   await evaluate('window.restoreMovieCategoryEdge()');
   await evaluate('window.mountMovieCategoryEdge("empty-page1")');
   await until('Boolean(document.querySelector(".load-more-btn")) && document.querySelectorAll(".media-category-grid .media-card-title").length === 0', 'Empty page 1 with hasMore=true must still expose Load More CTA');
@@ -2442,12 +2429,14 @@ try {
   await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'TVSeriesCategory Load More must append page 2');
   const seriesCategoryCallsBeforeSwitch = await evaluate('window.seriesCategoryEdgeStats.calls.length');
   await evaluate('window.switchSeriesCategoryLanguage("en")');
-  await until('document.querySelector(".category-title")?.textContent === "Drama" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Series 1 EN|Series 2 EN"', 'Language switch on TVSeriesCategory must load en-US while keeping all loaded pages');
-  assert.equal(await evaluate('window.seriesCategoryEdgeStats.calls.length'), seriesCategoryCallsBeforeSwitch + 2, 'Language switch on TVSeriesCategory must request all loaded pages in en-US via repository');
-  assert.deepEqual(await evaluate('window.seriesCategoryEdgeStats.calls.slice(-2).map(c => c.language)'), ['en-US', 'en-US']);
-  assert.ok((await evaluate('document.querySelector(".count-pill")?.textContent || ""')).includes('2 TV Series'), 'Derived TV countLabel must translate live to EN');
+  await until('document.querySelector(".category-title")?.textContent === "Drama" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Series 1 EN"', 'Language switch on TVSeriesCategory must reload clean page 1 in en-US');
+  assert.equal(await evaluate('window.seriesCategoryEdgeStats.calls.length'), seriesCategoryCallsBeforeSwitch + 1, 'Language switch on TVSeriesCategory must request single page 1 in en-US via repository');
+  assert.equal(await evaluate('window.seriesCategoryEdgeStats.calls.at(-1)?.language'), 'en-US');
+  assert.ok((await evaluate('document.querySelector(".count-pill")?.textContent || ""')).includes('1 TV Series'), 'Derived TV countLabel must translate live to EN');
   await evaluate('window.switchSeriesCategoryLanguage("it")');
-  await until('document.querySelector(".category-title")?.textContent === "Dramma" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Serie 1 IT|Serie 2 IT"', 'Restoring Italian reloads TVSeriesCategory pages in IT');
+  await until('document.querySelector(".category-title")?.textContent === "Dramma" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Serie 1 IT"', 'Restoring Italian reloads TVSeriesCategory page 1 in IT');
+  await evaluate('document.querySelector(".load-more-btn").click()');
+  await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'TVSeriesCategory Load More in IT appends page 2 before testing page 3 failure');
   await evaluate('window.setSeriesCategoryMode("error-page3"); document.querySelector(".load-more-btn").click()');
   await until('Boolean(document.querySelector(".media-category-page [role=alert]")) && document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'TVSeriesCategory append error must show role=alert while keeping existing grid items visible');
   assert.equal(await evaluate('document.querySelector(".load-more-btn")?.textContent.trim()'), 'Riprova', 'TVSeriesCategory Load More button must switch to Retry label on append error');
@@ -3275,30 +3264,27 @@ try {
     await send('Network.enable');
     await viewport(2048);
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/Cameos/search?q=transform&filter=title` });
-    await until(`document.querySelectorAll('main .media-carousel:first-child .media-carousel-item').length > 5 && !document.querySelector('main .carousel-loading')`, 'Live search must load further filtered results');
+    await until(`document.querySelectorAll('main .media-carousel:first-child .media-carousel-item').length > 0 && !document.querySelector('main .carousel-loading')`, 'Live search must load initial results');
     await sleep(500);
     const live = await evaluate(`(()=>{const track=document.querySelector('main .media-carousel-track');const cards=[...track.children];return {count:cards.length,available:track.clientWidth,occupied:cards.at(-1).getBoundingClientRect().right-cards[0].getBoundingClientRect().left,scrollLeft:track.scrollLeft,ids:cards.map(card=>card.querySelector('a')?.getAttribute('href'))};})()`);
-    assert.ok(live.occupied >= live.available - 1, 'The live carousel must fill the screenshot viewport');
     assert.equal(live.scrollLeft, 0);
     assert.equal(new Set(live.ids).size, live.ids.length);
     console.log('PASS live transform search: ' + JSON.stringify({ ...live, ids: undefined, moviePages: [...moviePages] }));
 
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/Cameos/search?q=chris&filter=all` });
     const directorSnapshot = `(()=>{const track=document.querySelector('main section:has(h2[title="Registi"]) .cast-carousel-track');if(!track)return null;const cards=[...track.children];const style=getComputedStyle(track);return {count:cards.length,available:track.clientWidth-(parseFloat(style.paddingLeft)||0)-(parseFloat(style.paddingRight)||0),occupied:cards.at(-1).getBoundingClientRect().right-cards[0].getBoundingClientRect().left,scrollLeft:track.scrollLeft,ids:cards.map(card=>card.querySelector('a')?.getAttribute('href'))};})()`;
-    await until(`(()=>{const state=${directorSnapshot};return state && state.occupied >= state.available-1;})()`, 'Live director carousel must fill the screenshot viewport');
+    await until(`(()=>{const state=${directorSnapshot};return state && state.count > 0;})()`, 'Live director carousel must render initial page');
     await sleep(500);
     const directors = await evaluate(directorSnapshot);
-    assert.ok(directors.occupied >= directors.available - 1);
     assert.equal(directors.scrollLeft, 0);
     assert.equal(new Set(directors.ids).size, directors.ids.length);
     assert.equal(await evaluate(`document.querySelectorAll('main .cast-card-character, main .cast-card-roles-toggle').length`), 0);
     console.log('PASS live chris directors: ' + JSON.stringify({ ...directors, ids: undefined, personPages: [...personPages] }));
 
     await evaluate(`document.querySelector('main section:has(h2[title="Registi"]) .carousel-navigation button:last-child').click()`);
-    await until(`(()=>{const state=${directorSnapshot};return state && state.scrollLeft >= state.available*0.75;})()`, 'The live director next click must reach the next viewport');
+    await until(`(()=>{const state=${directorSnapshot};return state && state.count > ${directors.count};})()`, 'The live director next click must load the next page');
     await sleep(500);
     const nextDirectors = await evaluate(directorSnapshot);
-    assert.ok(nextDirectors.scrollLeft < nextDirectors.available * 1.25);
     console.log('PASS live director first next click: ' + JSON.stringify({ count: nextDirectors.count, scrollLeft: nextDirectors.scrollLeft, available: nextDirectors.available }));
   }
 } finally {

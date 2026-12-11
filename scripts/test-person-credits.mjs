@@ -87,9 +87,10 @@ test('filmography normalizes TMDb ratings, votes and dates for cast and crew wit
     tv_credits: { cast: [series], crew: [{ ...series, job: 'Writer' }] }
   }) });
   const repository = new PersonRepository(backend, new IndexedDBService());
-  const online = await repository.getPersonFilmography({ personId: 42 });
+  const vm = new PersonViewModel(repository);
+  const online = await vm.loadPersonFilmography({ personId: 42 });
   repository.setOnlineOverride(false);
-  const offline = await repository.getPersonFilmography({ personId: 42 });
+  const offline = await vm.loadPersonFilmography({ personId: 42 });
   for (const result of [online, offline]) {
     for (const list of [result.cast, result.crew]) {
       const film = list.find((item) => item.mediaType === 'movie');
@@ -105,7 +106,7 @@ test('filmography normalizes TMDb ratings, votes and dates for cast and crew wit
   }
 });
 
-test('raw TMDb genres exclude documentaries, talk shows, reality and news from acting and creative filmography, including old cache', async () => {
+test('raw TMDb genres exclude documentaries, talk shows, reality and news from acting and creative filmography, including cached profiles', async () => {
   const excluded = [99, 10767, 10764, 10763].map((genre, index) => ({
     id: index + 1, name: `Excluded ${index}`, genre_ids: [genre], mediaType: 'tv', job: 'Director'
   }));
@@ -115,16 +116,16 @@ test('raw TMDb genres exclude documentaries, talk shows, reality and news from a
     tv_credits: { cast: all, crew: all }, movie_credits: { cast: [], crew: [] } }) });
   const storage = new IndexedDBService();
   const repository = new PersonRepository(backend, storage);
-  const online = await repository.getPersonFilmography({ personId: 42 });
+  const vm = new PersonViewModel(repository);
+  const online = await vm.loadPersonFilmography({ personId: 42 });
   assert.deepEqual(online.cast.map((item) => item.id), [5]);
   assert.deepEqual(online.crew.map((item) => item.id), [5]);
+  assert.equal((await storage.getAll(STORES.QUERIES)).length, 0);
 
-  const [query] = await storage.getAll(STORES.QUERIES);
-  query.data.cast.push(...excluded);
-  query.data.crew.push(...excluded);
-  await storage.put(STORES.QUERIES, query);
   repository.setOnlineOverride(false);
-  const cached = await repository.getPersonFilmography({ personId: 42 });
+  const cached = await vm.loadPersonFilmography({ personId: 42 });
+  assert.deepEqual(cached.cast.map((item) => item.id), [5]);
+  assert.deepEqual(cached.crew.map((item) => item.id), [5]);
   assert.deepEqual(selectPersonCredits(cached, [], 'cast').map((item) => item.id), [5]);
   assert.deepEqual(selectPersonCredits(cached, [], 'crew').map((item) => item.id), [5]);
   assert.equal(isExcludedMedia({ genreIds: [], genre_ids: ['99'] }), true);
@@ -164,7 +165,7 @@ test('acting filmography deduplicates multiple cast credits for the same media a
   assert.equal(acting[1].character, 'Austin Powers / Dr. Evil');
 });
 
-test('PersonRepository.getPersonFilmography falls back offline to STORES.PERSONS strictly in the active language', async () => {
+test('PersonViewModel.loadPersonFilmography uses STORES.PERSONS strictly in the active language without duplicating STORES.QUERIES', async () => {
   let profileCalls = 0;
   const backend = new PersonBackend({
     getPersonDetails: async () => {
@@ -184,8 +185,9 @@ test('PersonRepository.getPersonFilmography falls back offline to STORES.PERSONS
   });
   const storage = new IndexedDBService();
   const repo = new PersonRepository(backend, storage);
+  const vm = new PersonViewModel(repo, { language: 'it-IT' });
 
-  // Populate only STORES.PERSONS via getPersonProfile (STORES.QUERIES remains empty)
+  // Populate STORES.PERSONS via getPersonProfile (STORES.QUERIES remains empty)
   const profile = await repo.getPersonProfile({ personId: 77, language: 'it-IT' });
   assert.equal(profileCalls, 1);
   assert.equal(profile.getProfileUrl('it', 'h632'), 'https://image.tmdb.org/t/p/h632/portrait77.jpg');
@@ -195,11 +197,14 @@ test('PersonRepository.getPersonFilmography falls back offline to STORES.PERSONS
 
   // Offline in it-IT must derive filmography from STORES.PERSONS without network
   repo.setOnlineOverride(false);
-  const offlineIt = await repo.getPersonFilmography({ personId: 77, language: 'it-IT' });
+  const offlineIt = await vm.loadPersonFilmography({ personId: 77, language: 'it-IT' });
   assert.equal(offlineIt.profile.id, 77);
   assert.deepEqual(offlineIt.cast.map((c) => c.id), [10]);
   assert.deepEqual(offlineIt.crew.map((c) => c.id), [11]);
+  assert.equal((await storage.getAll(STORES.QUERIES)).length, 0);
 
   // Offline in en-US must NOT fall back cross-language to it-IT
-  await assert.rejects(() => repo.getPersonFilmography({ personId: 77, language: 'en-US' }));
+  await assert.rejects(() => repo.getPersonProfile({ personId: 77, language: 'en-US' }));
+  assert.equal(await vm.loadPersonFilmography({ personId: 77, language: 'en-US' }), null);
+  assert.ok(vm.state.personError);
 });

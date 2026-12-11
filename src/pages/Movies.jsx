@@ -40,7 +40,7 @@ export default function Movies() {
 
   // Fetch feed film (trending + upcoming + categories) from ViewModel on mount
   useEffect(() => {
-    void loadFilmsFeed({ initialPages: 1, language: normalizedLang });
+    void loadFilmsFeed({ language: normalizedLang });
   }, [loadFilmsFeed, normalizedLang]);
 
   const movieReviews = useMemo(
@@ -69,14 +69,14 @@ export default function Movies() {
     const handlers = {};
     for (const key of MOVIE_CATEGORY_KEYS) {
       handlers[key] = key === 'upcoming'
-        ? () => { void loadUpcomingMovies({ initialPages: 1, language: normalizedLang }); }
-        : () => { void loadMoviesFromCategory(key, { initialPages: 1, language: normalizedLang }); };
+        ? () => { void loadUpcomingMovies({ language: normalizedLang, force: true }); }
+        : () => { void loadMoviesFromCategory(key, { language: normalizedLang, force: true }); };
     }
     return handlers;
   }, [loadMoviesFromCategory, loadUpcomingMovies, normalizedLang]);
 
   const handleRetryTrending = useCallback(() => {
-    void loadTrendingMovies({ timeWindow: 'month', onlyReleased: true, language: normalizedLang });
+    void loadTrendingMovies({ timeWindow: 'month', onlyReleased: true, language: normalizedLang, force: true });
   }, [loadTrendingMovies, normalizedLang]);
 
   return (

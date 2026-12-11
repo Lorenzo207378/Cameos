@@ -34,7 +34,7 @@ for (const type of ['movie', 'tv']) {
   const storage = new IndexedDBService();
   const repo = type==='movie'? new MovieRepository(new MovieBackend(api),storage):new SeriesRepository(new SeriesBackend(api),storage);
   const vm = type==='movie'?new MovieViewModel(repo):new SeriesViewModel(repo);
-  const load = ()=> type==='movie'?vm.loadFilmsFeed({initialPages:1}):vm.loadSeriesFeed({initialPages:1});
+  const load = ()=> type==='movie'?vm.loadFilmsFeed():vm.loadSeriesFeed();
   let heroMs;
   const unsub = vm.subscribe(()=>{if(heroMs===undefined && (vm.state.trendingMovies?.length||vm.state.trendingSeries?.length))heroMs=Math.round(performance.now()-start)});
   await load();

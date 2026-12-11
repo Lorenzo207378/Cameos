@@ -4,6 +4,7 @@ import { Movie } from '../src/models/Movie.js';
 import { isVideoMedia, isExcludedMedia } from '../src/models/utils/index.js';
 import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
 import { PersonBackend } from '../src/backend/person/PersonBackend.js';
+import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { SearchViewModel } from '../src/viewmodel/search/SearchViewModel.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
@@ -69,7 +70,8 @@ test('query cache rehydration and local title fallback exclude known videos whil
 test('filmography applies the same rule to cast, crew and cached creative credits', async () => {
   const backend = new PersonBackend({ getPersonDetails: async () => ({ id: 42,
     movie_credits: { cast: records, crew: records.map((item) => ({ ...item, job: 'Director' })) } }) });
-  const result = await backend.getPersonFilmography({ personId: 42 });
+  const profile = await backend.getPersonProfile({ personId: 42 });
+  const result = buildPersonFilmography(profile);
   assert.deepEqual(result.cast.map((item) => item.id), [2, 3]);
   assert.deepEqual(result.crew.map((item) => item.id), [2, 3]);
   const cached = { cast: records, crew: records.map((item) => ({ ...item, job: 'Writer' })) };

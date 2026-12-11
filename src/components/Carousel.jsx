@@ -6,7 +6,6 @@ import '../css/common/text.css';
 
 /**
  * Shared layout, scrolling and navigation for horizontal carousels.
- * Underfilled rows allow at most one additional load per missing visible card, per container width.
  * @param {Object} props
  * @param {import('react').ReactNode} [props.header]
  * @param {import('react').ReactNode} props.children
@@ -16,7 +15,6 @@ import '../css/common/text.css';
  * @param {string} [props.trackClassName]
  * @param {string} [props.previousLabel]
  * @param {string} [props.nextLabel]
- * @param {'page'|number|((track: HTMLDivElement) => number)} [props.scrollDistance='page']
  * @param {() => *} [props.onLoadMore]
  * @param {boolean} [props.hasMore=false]
  * @param {boolean} [props.isLoadingMore=false]
@@ -28,16 +26,15 @@ export default function Carousel({
   className = '',
   headerClassName = 'align-items-center mb-3',
   trackClassName = '',
-  previousLabel,
-  nextLabel,
-  scrollDistance = 'page',
-  onLoadMore,
+  previousLabel = undefined,
+  nextLabel = undefined,
+  onLoadMore = undefined,
   hasMore = false,
   isLoadingMore = false
 }) {
   const { t } = useTranslation();
-  const { scrollRef, canScrollLeft, canScrollRight, canLoadMore, handleNavClick, checkLoadMore } = useCarouselNavigation({
-    itemCount, scrollDistance, onLoadMore, hasMore, isLoadingMore
+  const { scrollRef, canScrollLeft, canScrollRight, canLoadMore, handleNavClick } = useCarouselNavigation({
+    itemCount, onLoadMore, hasMore, isLoadingMore
   });
 
   if (!itemCount) return null;
@@ -72,7 +69,6 @@ export default function Carousel({
 
       <div
         ref={scrollRef}
-        onScroll={(event) => checkLoadMore(event.currentTarget)}
         className={`carousel-track d-flex overflow-x-auto scrollbar-none ${trackClassName}`}
       >
         {children}
@@ -98,11 +94,6 @@ Carousel.propTypes = {
   trackClassName: PropTypes.string,
   previousLabel: PropTypes.string,
   nextLabel: PropTypes.string,
-  scrollDistance: PropTypes.oneOfType([
-    PropTypes.oneOf(['page']),
-    PropTypes.number,
-    PropTypes.func
-  ]),
   onLoadMore: PropTypes.func,
   hasMore: PropTypes.bool,
   isLoadingMore: PropTypes.bool
