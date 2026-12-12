@@ -2,7 +2,7 @@ import PropTypes from 'prop-types';
 import { useState, useId, useRef, useEffect } from 'react';
 import { Modal, Button } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { useReviewViewModel } from '../viewmodel/index.js';
+import { useReviewViewModel } from '../viewmodel/useViewModel.js';
 import { Review } from '../models/Review.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import CountUp from './reactbits/CountUp/CountUp.jsx';

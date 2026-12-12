@@ -9,6 +9,17 @@ import { isExcludedMedia } from '../models/utils/mediaLabels.js';
  */
 export class MediaCatalogRepository extends BaseRepository {
   /**
+   * @param {any} backend
+   * @param {import('../storage/IndexedDBService.js').IndexedDBService} [storage]
+   * @param {'movie'|'tv'} [mediaType='movie']
+   */
+  constructor(backend, storage = undefined, mediaType = 'movie') {
+    super(storage);
+    /** @type {any} */
+    this.backend = backend;
+    this.mediaType = mediaType;
+  }
+  /**
    * Centralize catalog pagination queries (discover, upcoming, category, trending).
    * @protected
    * @template T
@@ -42,22 +53,20 @@ export class MediaCatalogRepository extends BaseRepository {
   }
 
   /**
-   * Cache localized genre registries using the unified TTL + Network-First policy.
-   * @protected
-   * @param {string} mediaType
-   * @param {string|undefined} language
-   * @param {Function} fetchRemote
-   * @param {boolean} [force=false]
+   * Get localized genres list cached using the unified TTL + Network-First policy.
+   * @param {Object} [options={}]
+   * @param {string} [options.language]
+   * @param {boolean} [options.force=false]
    * @returns {Promise<{ genres: Array<{ id: number, name: string }> }>}
    */
-  async _getGenres(mediaType, language, fetchRemote, force = false) {
+  async getGenresList({ language = undefined, force = false } = {}) {
     const lang = this.normalizeLanguage(language);
-    const cacheKey = this.buildCacheKey(`genres_${mediaType}`, { language: lang });
+    const cacheKey = this.buildCacheKey(`genres_${this.mediaType}`, { language: lang });
     return this.executeCatalogQuery({
       storeName: STORES.QUERIES,
       force,
       context: cacheKey,
-      fetchRemote: () => fetchRemote({ language: lang }),
+      fetchRemote: () => this.backend.getGenresList({ language: lang }),
       saveLocal: (data) => this.storage.put(STORES.QUERIES, { cacheKey, cachedAt: Date.now(), data }),
       getLocal: async (prefetchedRecord) => (
         prefetchedRecord !== undefined
@@ -146,4 +155,3 @@ export class MediaCatalogRepository extends BaseRepository {
 }
 
 export { STORES };
-export default MediaCatalogRepository;

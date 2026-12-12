@@ -9,7 +9,7 @@ import { translations } from '../src/utils/language/translations.js';
 function createFixture() {
   const calls = [];
   const makeMedia = (type, Model) => ({
-    getGenres: async (params = {}) => {
+    getGenresList: async (params = {}) => {
       calls.push({ kind: 'genres', type, ...params });
       return { genres: [{ id: 18, name: 'Dramma' }] };
     },

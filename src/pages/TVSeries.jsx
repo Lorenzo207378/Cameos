@@ -3,13 +3,13 @@ import TrendingMediaCardSlider from '../components/media/TrendingMediaCardSlider
 import MediaCarousel from '../components/media/MediaCarousel.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import { usePageReady } from '../utils/use/usePageReady.js';
-import { useScrollToTop } from '../utils/domUtils.js';
+import { useScrollToTop } from '../utils/dom/domUtils.js';
 import ReviewSection from '../components/ReviewSection.jsx';
 import { INITIAL_COMMUNITY_REVIEWS } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { SERIES_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
 import { getSeriesCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
-import { useSeriesViewModel } from '../viewmodel/index.js';
+import { useSeriesViewModel } from '../viewmodel/useViewModel.js';
 import '../css/common/carouselControls.css';
 import '../css/common/text.css';
 import '../css/common/moviesAndSeries.css';

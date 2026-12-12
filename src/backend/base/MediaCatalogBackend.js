@@ -1,6 +1,6 @@
-import { apiService as defaultApiService } from '../service/ApiService.js';
-import { normalizeMediaSearch, emptySearchPage } from '../utils/media/search.js';
-import { isExcludedMedia } from '../models/utils/mediaLabels.js';
+import { apiService as defaultApiService } from '../../service/ApiService.js';
+import { normalizeMediaSearch, emptySearchPage } from '../../utils/media/search.js';
+import { isExcludedMedia } from '../../models/utils/mediaLabels.js';
 
 /**
  * MediaCatalogBackend
@@ -8,14 +8,21 @@ import { isExcludedMedia } from '../models/utils/mediaLabels.js';
  * categorie, trending, generi e ricerca per titolo o genere.
  */
 export class MediaCatalogBackend {
-  /** @param {import('../service/ApiService.js').ApiService} [apiService] */
-  constructor(apiService = defaultApiService) {
+  /**
+   * @param {import('../../service/ApiService.js').ApiService} [apiService]
+   * @param {'movie'|'tv'} [mediaType='movie']
+   */
+  constructor(apiService = defaultApiService, mediaType = 'movie') {
     this.apiService = apiService;
+    this.mediaType = mediaType;
   }
 
-  /** Recupera l'elenco localizzato dei generi per film o serie TV. */
-  _getGenres(mediaType, params = {}) {
-    return this.apiService.getGenres(mediaType, params);
+  /**
+   * Recupera l'elenco localizzato dei generi per il tipo di media del backend (`movie` o `tv`).
+   * @param {Record<string, any>} [params={}]
+   */
+  async getGenresList(params = {}) {
+    return this.apiService.getGenres(this.mediaType, params);
   }
 
   /**
@@ -116,7 +123,7 @@ export class MediaCatalogBackend {
    * Ricerca remota condivisa tra MovieBackend e SeriesBackend (titolo o genere).
    * @template T
    * @param {'movie'|'tv'} mediaType
-   * @param {import('../utils/media/search.js').MediaSearchParams} params
+   * @param {import('../../utils/media/search.js').MediaSearchParams} params
    * @param {function(new:T, Object)} ModelClass
    */
   async _searchMedia(mediaType, params, ModelClass) {
@@ -133,7 +140,7 @@ export class MediaCatalogBackend {
       // Se manca `genreId`, risolve il nome genere localizzato interrogando il registro generi TMDB.
       let genreId = search.genreId;
       if (!genreId) {
-        const genresData = await this.apiService.getGenres(mediaType, { language });
+        const genresData = await this.getGenresList({ language });
         const targetGenre = query.toLowerCase();
         genreId = genresData.genres?.find((genre) => genre.name.toLowerCase() === targetGenre)?.id;
         if (!genreId) return emptySearchPage(page);
@@ -153,5 +160,3 @@ export class MediaCatalogBackend {
     return { ...data, results };
   }
 }
-
-export default MediaCatalogBackend;

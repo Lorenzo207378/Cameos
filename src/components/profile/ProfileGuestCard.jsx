@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { useGoBack } from '../../utils/domUtils.js';
+import { useGoBack } from '../../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import SpotlightCard from '../reactbits/SpotlightCard.jsx';
 

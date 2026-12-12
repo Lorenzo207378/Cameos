@@ -5,8 +5,8 @@ import {
   useEffect,
   useMemo
 } from "react";
-import { useAuthViewModel } from "../viewmodel/index.js";
-import { subscribeNetworkStatus } from "../utils/networkStatus.js";
+import { useAuthViewModel } from "../viewmodel/useViewModel.js";
+import { subscribeNetworkStatus } from "../utils/network/networkStatus.js";
 
 /**
  * @typedef {Object} AuthContextValue

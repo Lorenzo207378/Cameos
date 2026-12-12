@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Movie } from '../src/models/Movie.js';
-import { isVideoMedia, isExcludedMedia } from '../src/models/utils/index.js';
+import { isVideoMedia, isExcludedMedia } from '../src/models/utils/mediaLabels.js';
 import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
 import { PersonBackend } from '../src/backend/person/PersonBackend.js';
 import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';

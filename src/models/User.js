@@ -21,5 +21,3 @@ export class User {
     this.updatedAt = data.updatedAt || null;
   }
 }
-
-export default User;

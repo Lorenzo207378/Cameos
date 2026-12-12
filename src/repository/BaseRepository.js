@@ -5,7 +5,7 @@ import {
   // ** FUNZIONI DI TEST **
   getOnlineOverride,
   setOnlineOverride
-} from '../utils/networkStatus.js';
+} from '../utils/network/networkStatus.js';
 import { isCatalogCacheFresh, CATALOG_CACHE_TTL_MS } from './catalogCache.js';
 
 /**
@@ -42,6 +42,9 @@ export class BaseRepository {
     return isNetworkOnline();
   }
 
+
+
+
   // ** FUNZIONI DI TEST **
   /**
    * Set global connectivity override for all repositories (pass null to restore browser state)
@@ -67,6 +70,9 @@ export class BaseRepository {
     this._onlineOverride = isOnline;
   }
   // ** FINE FUNZIONI DI TEST **
+
+
+
 
   /**
    * Normalize language tag ('it'|'it-IT' -> 'it-IT', 'en'|'en-US' -> 'en-US')
@@ -397,4 +403,3 @@ export class BaseRepository {
 }
 
 export { STORES };
-export default BaseRepository;

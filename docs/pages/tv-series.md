@@ -54,7 +54,7 @@ Meccanismi principali:
 
 La Repository centralizza **TTL, deduplicazione delle richieste concorrenti, persistenza IndexedDB e fallback offline**:
 - [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js) gestisce `executeCatalogQuery`, `executeWithFallback` e `_cacheEntitiesFromList`.
-- [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js) fornisce `_executeMediaCatalogPage`, `_getGenres`, `_executeMediaSearch` e `_searchLocalEntities`.
+- [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js) fornisce `_executeMediaCatalogPage`, `getGenresList`, `_executeMediaSearch` e `_searchLocalEntities`.
 - [SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js) estende `MediaCatalogRepository`.
 
 #### Politica di esecuzione (`executeCatalogQuery` + `executeWithFallback`)

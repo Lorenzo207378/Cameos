@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import { useRef } from 'react';
-import { useSingleLineFit } from '../utils/domUtils.js';
+import { useSingleLineFit } from '../utils/dom/domUtils.js';
 import { Link } from 'react-router-dom';
 import '../css/common/text.css';
 

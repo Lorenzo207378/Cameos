@@ -7,8 +7,8 @@ import MediaTrailerCard from '../media/MediaTrailerCard.jsx';
 import MediaPreferencesBar from '../media/MediaPreferencesBar.jsx';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useDevice } from '../../contexts/DeviceContext.jsx';
-import { useSeriesViewModel } from '../../viewmodel/index.js';
-import { getDetailBackdropSize } from '../../utils/imageUtils.js';
+import { useSeriesViewModel } from '../../viewmodel/useViewModel.js';
+import { getDetailBackdropSize } from '../../utils/dom/imageUtils.js';
 import '../../css/tv/tvSeasonsSection.css';
 
 /**

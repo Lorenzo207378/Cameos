@@ -282,5 +282,3 @@ export class Series {
     return isMediaUpcoming(this, today);
   }
 }
-
-export default Series;

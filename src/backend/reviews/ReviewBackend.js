@@ -1,6 +1,9 @@
 import { defaultDb, defaultFirestoreAdapter } from '../firestoreAdapter.js';
 import { notificationBackend as defaultNotificationBackend } from '../notifications/NotificationBackend.js';
-import { Review, MediaStats, NOTIFICATION_TYPES, normalizeMediaReference, uniqueStrings } from '../../models/utils/index.js';
+import { Review } from '../../models/Review.js';
+import { MediaStats } from '../../models/MediaStats.js';
+import { NOTIFICATION_TYPES } from '../../models/Notification.js';
+import { normalizeMediaReference, uniqueStrings } from '../../models/utils/modelUtils.js';
 
 const REVIEWS_COLLECTION = 'media_reviews';
 const MEDIA_STATS_COLLECTION = 'media_stats';
@@ -50,7 +53,7 @@ export class ReviewBackend {
    * @param {Function} updateFn
    * @returns {Promise<MediaStats>}
    */
-  async updateMediaStats(targetInput, updateFn) {
+  async _updateMediaStats(targetInput, updateFn) {
     const stats = await this.getMediaStats(targetInput);
     const updated = new MediaStats({
       ...stats,
@@ -91,7 +94,7 @@ export class ReviewBackend {
 
     const ratings = reviews.map((r) => Number(r.rating)).filter((r) => r > 0);
 
-    return this.updateMediaStats(target, (stats) => ({
+    return this._updateMediaStats(target, (stats) => ({
       ratingCount: ratings.length,
       ratingSum: ratings.reduce((sum, val) => sum + val, 0),
       ...(savedReview ? { likedBy: toggleListMember(stats.likedBy, savedReview.uid, savedReview.liked) } : {})
@@ -212,7 +215,7 @@ export class ReviewBackend {
    */
   async toggleMediaLike(uid, targetInput) {
     if (!uid) throw new Error('uid is required');
-    return this.updateMediaStats(targetInput, (stats) => ({
+    return this._updateMediaStats(targetInput, (stats) => ({
       likedBy: toggleListMember(stats.likedBy, uid, !stats.likedBy.includes(uid))
     }));
   }
@@ -230,11 +233,10 @@ export class ReviewBackend {
     const statsField = STATS_FIELD_BY_LIST[listName];
     if (!statsField) throw new Error(`Unknown preference list "${listName}"`);
 
-    return this.updateMediaStats(targetInput, (stats) => ({
+    return this._updateMediaStats(targetInput, (stats) => ({
       [statsField]: toggleListMember(stats[statsField], uid, isAdded)
     }));
   }
 }
 
 export const reviewBackend = new ReviewBackend();
-export default ReviewBackend;

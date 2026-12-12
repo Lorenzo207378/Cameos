@@ -426,5 +426,3 @@ export class SeriesViewModel extends MediaCatalogViewModel {
       && Number(episode.episodeNumber) === Number(episodeNumber) ? episode : null;
   };
 }
-
-export default SeriesViewModel;

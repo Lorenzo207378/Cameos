@@ -7,7 +7,7 @@ import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { BaseRepository } from '../src/repository/BaseRepository.js';
 import { IndexedDBService } from '../src/storage/IndexedDBService.js';
-import { isNetworkOnline, subscribeNetworkStatus } from '../src/utils/networkStatus.js';
+import { isNetworkOnline, subscribeNetworkStatus } from '../src/utils/network/networkStatus.js';
 import { Movie } from '../src/models/Movie.js';
 import { Series } from '../src/models/Series.js';
 import { Season } from '../src/models/Season.js';

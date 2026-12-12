@@ -6,13 +6,13 @@ import { BaseViewModel } from '../src/viewmodel/base/BaseViewModel.js';
 import { MediaCatalogViewModel } from '../src/viewmodel/base/MediaCatalogViewModel.js';
 import { BaseRepository } from '../src/repository/BaseRepository.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
-import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';
 import {
+  CameoViewModel,
   DEFAULT_CAMEO_MIN_POPULARITY,
   extractCameosFromMovieCast,
   extractCameosFromSeriesCast,
   extractActorCareerCameos
-} from '../src/backend/cameos/cameoClassification.js';
+} from '../src/viewmodel/cameos/CameoViewModel.js';
 import { Person } from '../src/models/Person.js';
 import { SeriesBackend } from '../src/backend/series/SeriesBackend.js';
 import { PersonBackend } from '../src/backend/person/PersonBackend.js';
@@ -224,7 +224,7 @@ test('upcoming series retain premiere, returning-season and failure fallbacks', 
 });
 
 test('career cameos preserve movie billing thresholds, TV episode limits, explicit roles and exclusions', () => {
-  const backend = new CameoBackend();
+  const cameoVm = new CameoViewModel();
   const person = new Person({
     id: 42,
     name: 'Actor',
@@ -244,7 +244,7 @@ test('career cameos preserve movie billing thresholds, TV episode limits, explic
   });
   const movies = extractActorCareerCameos(person, { mediaType: 'movie' });
   const series = extractActorCareerCameos(person, { mediaType: 'tv' });
-  const combined = backend.extractActorCameos(person);
+  const combined = cameoVm.extractActorCameos(person);
   assert.deepEqual(movies.map((item) => item.id), [3, 2]);
   assert.deepEqual(series.map((item) => item.id), [7, 6]);
   assert.deepEqual(combined.map((item) => item.id), [7, 3, 2, 6]);
@@ -328,7 +328,7 @@ test('career cameos and media cameos enforce symmetric popularity threshold and 
 });
 
 test('career cameos and series cameos deduplicate repeated TMDB credits per media or actor', () => {
-  const backend = new CameoBackend();
+  const cameoVm = new CameoViewModel();
   const person = new Person({
     id: 57755,
     name: 'Woody Harrelson',
@@ -343,7 +343,7 @@ test('career cameos and series cameos deduplicate repeated TMDB credits per medi
     }
   });
 
-  const careerMovies = backend.extractActorCameos(person);
+  const careerMovies = cameoVm.extractActorCameos(person);
   assert.deepEqual(careerMovies.map((c) => c.id), [1300968]);
   assert.equal(careerMovies[0].character, 'Older Haymitch Abernathy');
   assert.equal(careerMovies[0].order, 8);

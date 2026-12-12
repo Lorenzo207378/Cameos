@@ -2,7 +2,9 @@ import { BaseRepository, STORES } from '../BaseRepository.js';
 import { reviewBackend as defaultReviewBackend } from '../../backend/reviews/ReviewBackend.js';
 import { userBackend as defaultUserBackend } from '../../backend/user/UserBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
-import { Review, MediaStats, normalizeMediaReference } from '../../models/utils/index.js';
+import { Review } from '../../models/Review.js';
+import { MediaStats } from '../../models/MediaStats.js';
+import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
 const reviewKey = (reviewId) => `review:${reviewId}`;
 const statsKey = (targetKey) => `stats:${targetKey}`;
@@ -234,4 +236,3 @@ export class ReviewRepository extends BaseRepository {
 }
 
 export const reviewRepository = new ReviewRepository();
-export default ReviewRepository;

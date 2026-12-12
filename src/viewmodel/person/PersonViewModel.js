@@ -143,5 +143,3 @@ export class PersonViewModel extends BaseViewModel {
   /** Distinguish an unrequested person route from a completed request without waiting for unrelated operations. */
   isPersonLoading = (personId) => this._isEntityDetailLoading('loadPersonFilmography', this.state.requestedPersonId, personId);
 }
-
-export default PersonViewModel;

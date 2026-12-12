@@ -4,10 +4,12 @@ import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
 import { PersonViewModel } from '../src/viewmodel/person/PersonViewModel.js';
-import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';
-import { CameoRepository } from '../src/repository/cameos/CameoRepository.js';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
-import { MAIN_CAST_CUTOFF, extractCameosFromMovieCast, extractCameosFromGuestStars } from '../src/backend/cameos/cameoClassification.js';
+import {
+  CameoViewModel,
+  MAIN_CAST_CUTOFF,
+  extractCameosFromMovieCast,
+  extractCameosFromGuestStars
+} from '../src/viewmodel/cameos/CameoViewModel.js';
 import { Movie } from '../src/models/Movie.js';
 import { Series } from '../src/models/Series.js';
 import { Episode } from '../src/models/Episode.js';
@@ -308,15 +310,8 @@ test('MovieRepository.getMovieDetails preserves complete cache offline on force:
   );
 });
 
-test('Option 1A: CameoViewModel.extractMovieCameos derives cameos synchronously across MVVM layers without extra network calls', () => {
-  const backend = new CameoBackend(/** @type {any} */ ({
-    defaultLanguage: 'it-IT',
-    getMovieDetails() {
-      throw new Error('Must never call network when deriving cameos from loaded Movie');
-    }
-  }));
-  const repo = new CameoRepository(backend, new IndexedDBService());
-  const vm = new CameoViewModel(repo, { language: 'it-IT' });
+test('Option 1A: CameoViewModel.extractMovieCameos derives cameos synchronously without extra network calls', () => {
+  const vm = new CameoViewModel({ language: 'it-IT' });
 
   const mainCast = Array.from({ length: MAIN_CAST_CUTOFF }, (_, idx) => ({
     id: idx + 1,
@@ -397,7 +392,7 @@ test('Movie cast and cameo extractors deduplicate repeated TMDB credits per acto
   assert.equal(movie.cast.filter((member) => member.id === 57755).length, 1);
   assert.equal(movie.cast.find((member) => member.id === 57755)?.character, 'Older Haymitch Abernathy');
   assert.equal(movie.cast.find((member) => member.id === 1)?.order, 0);
-  const vm = new CameoViewModel(new CameoRepository(new CameoBackend({}), new IndexedDBService()));
+  const vm = new CameoViewModel({ language: 'it-IT' });
   const movieCameos = vm.extractMovieCameos(movie, { language: 'it-IT' });
   assert.deepEqual(movieCameos.map((c) => c.id), [57755, 1001]);
   assert.equal(movieCameos[0].character, 'Older Haymitch Abernathy');

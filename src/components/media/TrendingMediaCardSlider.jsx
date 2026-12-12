@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import TrendingMediaCardLateral from './TrendingMediaCardLateral.jsx';
 import TrendingMediaCardMain from './TrendingMediaCardMain.jsx';
-import { useHorizontalSwipe } from '../../utils/domUtils.js';
+import { useHorizontalSwipe } from '../../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import '../../css/common/carouselControls.css';
 import '../../css/common/text.css';

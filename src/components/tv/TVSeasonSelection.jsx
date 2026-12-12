@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import PropTypes from 'prop-types';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { useHorizontalSwipe } from '../../utils/domUtils.js';
+import { useHorizontalSwipe } from '../../utils/dom/domUtils.js';
 import '../../css/common/carouselControls.css';
 import '../../css/tv/tvSeasonsSection.css';
 

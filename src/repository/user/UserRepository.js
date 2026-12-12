@@ -6,11 +6,8 @@ import { socialRepository as defaultSocialRepository } from '../social/SocialRep
 import { notificationRepository as defaultNotificationRepository } from '../notifications/NotificationRepository.js';
 import { reviewRepository as defaultReviewRepository } from '../reviews/ReviewRepository.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
-import {
-  User,
-  isSameMediaTarget,
-  normalizeMediaReference
-} from '../../models/utils/index.js';
+import { User } from '../../models/User.js';
+import { isSameMediaTarget, normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
 const SESSION_USER_KEY = 'session:current_user';
 const userKey = (uid) => `user:${uid}`;
@@ -676,4 +673,3 @@ export class UserRepository extends BaseRepository {
 }
 
 export const userRepository = new UserRepository();
-export default UserRepository;

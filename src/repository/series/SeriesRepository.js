@@ -1,7 +1,10 @@
 import { MediaCatalogRepository, STORES } from '../MediaCatalogRepository.js';
 import { seriesBackend as defaultSeriesBackend } from '../../backend/series/SeriesBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
-import { Series, Season, Episode, isMediaUpcoming } from '../../models/utils/index.js';
+import { Series } from '../../models/Series.js';
+import { Season } from '../../models/Season.js';
+import { Episode } from '../../models/Episode.js';
+import { isMediaUpcoming } from '../../models/utils/modelUtils.js';
 
 /**
  * SeriesRepository
@@ -14,19 +17,9 @@ export class SeriesRepository extends MediaCatalogRepository {
    * @param {import('../../storage/IndexedDBService.js').IndexedDBService} [storage]
    */
   constructor(backend = defaultSeriesBackend, storage = defaultStorage) {
-    super(storage);
+    super(backend, storage, 'tv');
+    /** @type {import('../../backend/series/SeriesBackend.js').SeriesBackend} */
     this.backend = backend;
-  }
-
-  /**
-   * Get localized TV series genres list
-   * @param {Object} [options={}]
-   * @param {string} [options.language]
-   * @param {boolean} [options.force=false]
-   * @returns {Promise<{ genres: Array<{ id: number, name: string }> }>}
-   */
-  async getGenres({ language = undefined, force = false } = {}) {
-    return this._getGenres('tv', language, (params) => this.backend.getGenres(params), force);
   }
 
   /**
@@ -272,4 +265,3 @@ export class SeriesRepository extends MediaCatalogRepository {
 }
 
 export const seriesRepository = new SeriesRepository();
-export default SeriesRepository;

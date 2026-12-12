@@ -13,7 +13,7 @@ import { matchSearchGenres, normalizeSearchRequest, MAX_GENRE_MATCHES } from '..
 function fixture() {
   const calls = [];
   const media = (type, Model) => ({
-    getGenres: async ({ language }) => {
+    getGenresList: async ({ language }) => {
       calls.push({ kind: 'genres', type, language });
       return { genres: [{ id: 18, name: 'Dramma' }, { id: 35, name: 'Commedia' }] };
     },
@@ -175,10 +175,10 @@ test('localized genre registries retain repository offline fallback and distinct
     calls.push([type, params.language]);
     return { genres: [{ id: 18, name: params.language === 'en-US' ? 'Drama' : 'Dramma' }] };
   } }), new IndexedDBService());
-  await repository.getGenres({ language: 'it' });
-  await repository.getGenres({ language: 'en' });
+  await repository.getGenresList({ language: 'it' });
+  await repository.getGenresList({ language: 'en' });
   repository.setOnlineOverride(false);
-  assert.equal((await repository.getGenres({ language: 'en' })).genres[0].name, 'Drama');
+  assert.equal((await repository.getGenresList({ language: 'en' })).genres[0].name, 'Drama');
   assert.deepEqual(calls, [['movie', 'it-IT'], ['movie', 'en-US']]);
 });
 

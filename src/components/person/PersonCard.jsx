@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
-import { IMAGE_PLACEHOLDERS, getProfileSrc } from '../../models/utils/index.js';
+import { IMAGE_PLACEHOLDERS, getProfileSrc } from '../../models/utils/modelUtils.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import '../../css/common/text.css';

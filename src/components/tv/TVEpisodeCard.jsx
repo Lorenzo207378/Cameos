@@ -4,11 +4,11 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useDevice } from '../../contexts/DeviceContext.jsx';
 import MediaPreferencesBar from '../media/MediaPreferencesBar.jsx';
-import { useKeepExpandedCardAnchored } from '../../utils/domUtils.js';
+import { useKeepExpandedCardAnchored } from '../../utils/dom/domUtils.js';
 import { resolveEpisodeView } from '../../utils/formatters.js';
-import { buildTmdbSrcSet } from '../../utils/imageUtils.js';
+import { buildTmdbSrcSet } from '../../utils/dom/imageUtils.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
-import { IMAGE_PLACEHOLDERS } from '../../models/utils/index.js';
+import { IMAGE_PLACEHOLDERS } from '../../models/utils/modelUtils.js';
 import '../../css/common/mediaIconButton.css';
 import '../../css/tv/tvSeasonsSection.css';
 

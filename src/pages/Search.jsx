@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
-import { useSearchViewModel } from '../viewmodel/index.js';
-import { useGoBack, useScrollToTop } from '../utils/domUtils.js';
+import { useSearchViewModel } from '../viewmodel/useViewModel.js';
+import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import { normalizeSearchRequest } from '../utils/media/search.js';
 import MediaCarousel from '../components/media/MediaCarousel.jsx';

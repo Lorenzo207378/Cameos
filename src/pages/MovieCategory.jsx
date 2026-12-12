@@ -1,4 +1,4 @@
-import { useGoBack, useScrollToTop } from '../utils/domUtils.js';
+import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import { useEffect, useMemo, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
@@ -6,7 +6,7 @@ import MediaCategoryLayout from '../components/media/MediaCategoryLayout.jsx';
 import PageNotFound from './PageNotFound.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
-import { useMovieViewModel } from '../viewmodel/index.js';
+import { useMovieViewModel } from '../viewmodel/useViewModel.js';
 import { MOVIE_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
 import { getCategoryDisplayInfo } from '../utils/media/mediaCategoryPresentation.js';
 import '../css/media/mediaCategory.css';

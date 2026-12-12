@@ -1,7 +1,7 @@
 import { BaseRepository, STORES } from '../BaseRepository.js';
 import { notificationBackend as defaultNotificationBackend } from '../../backend/notifications/NotificationBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
-import { Notification } from '../../models/utils/index.js';
+import { Notification } from '../../models/Notification.js';
 
 const notificationKey = (notificationId) => `notif:${notificationId}`;
 
@@ -127,4 +127,3 @@ export class NotificationRepository extends BaseRepository {
 }
 
 export const notificationRepository = new NotificationRepository();
-export default NotificationRepository;

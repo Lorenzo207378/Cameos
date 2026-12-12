@@ -4,7 +4,7 @@ import {
   getServerNetworkSnapshot,
   isNetworkOnline,
   subscribeNetworkStatus
-} from '../utils/networkStatus.js';
+} from '../utils/network/networkStatus.js';
 
 /**
  * @typedef {Object} NetworkContextValue

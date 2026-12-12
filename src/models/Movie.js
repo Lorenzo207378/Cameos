@@ -287,5 +287,3 @@ export class Movie {
 }
 
 export { isMediaUpcoming, isUpcomingMovie };
-
-export default Movie;

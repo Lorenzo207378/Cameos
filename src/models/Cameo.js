@@ -88,5 +88,3 @@ export class Cameo {
     return resolveLocalizedImage(this.backdropUrl, lang, IMAGE_PLACEHOLDERS.BACKDROP);
   }
 }
-
-export default Cameo;

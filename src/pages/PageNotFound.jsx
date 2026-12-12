@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import SpotlightCard from '../components/reactbits/SpotlightCard.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../utils/appRoutes.js';
-import { useGoBack, useScrollToTop } from '../utils/domUtils.js';
+import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import sleepingChameleonUrl from '../assets/sleeping-chameleon.webp';
 import '../css/pages/pageNotFound.css';
 

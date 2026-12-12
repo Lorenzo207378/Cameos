@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import { useId } from 'react';
-import { useModal } from '../../utils/domUtils.js';
+import { useModal } from '../../utils/dom/domUtils.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import MediaProviders from './MediaProviders.jsx';
 import '../../css/media/mediaProvidersSection.css';

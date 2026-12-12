@@ -14,19 +14,9 @@ export class MovieRepository extends MediaCatalogRepository {
    * @param {import('../../storage/IndexedDBService.js').IndexedDBService} [storage]
    */
   constructor(backend = defaultMovieBackend, storage = defaultStorage) {
-    super(storage);
+    super(backend, storage, 'movie');
+    /** @type {import('../../backend/movies/MovieBackend.js').MovieBackend} */
     this.backend = backend;
-  }
-
-  /**
-   * Get localized movie genres list
-   * @param {Object} [options={}]
-   * @param {string} [options.language]
-   * @param {boolean} [options.force=false]
-   * @returns {Promise<{ genres: Array<{ id: number, name: string }> }>}
-   */
-  async getGenres({ language = undefined, force = false } = {}) {
-    return this._getGenres('movie', language, (params) => this.backend.getGenres(params), force);
   }
 
   /**
@@ -168,4 +158,3 @@ export class MovieRepository extends MediaCatalogRepository {
 }
 
 export const movieRepository = new MovieRepository();
-export default MovieRepository;

@@ -72,4 +72,3 @@ export class PersonRepository extends BaseRepository {
 }
 
 export const personRepository = new PersonRepository();
-export default PersonRepository;

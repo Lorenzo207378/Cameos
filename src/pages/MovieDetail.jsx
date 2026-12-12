@@ -1,4 +1,4 @@
-import { useGoBack, useScrollToTop } from '../utils/domUtils.js';
+import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -18,8 +18,8 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import { getReviewsForTarget } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
-import { getDetailBackdropSize, useMovieImagesReady } from '../utils/imageUtils.js';
-import { useMovieViewModel, useCameoViewModel } from '../viewmodel/index.js';
+import { getDetailBackdropSize, useMovieImagesReady } from '../utils/dom/imageUtils.js';
+import { useMovieViewModel, useCameoViewModel } from '../viewmodel/useViewModel.js';
 import '../css/common/text.css';
 import '../css/common/carouselControls.css';
 import '../css/common/mediaDetailPage.css';

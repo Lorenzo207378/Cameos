@@ -1,6 +1,6 @@
 import { BaseViewModel } from '../base/BaseViewModel.js';
 import { userRepository as defaultUserRepository } from '../../repository/user/UserRepository.js';
-import { isSameMediaTarget, normalizeMediaReference } from '../../models/utils/index.js';
+import { isSameMediaTarget, normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
 export const PROFILE_COLLECTION_KEYS = Object.freeze(['watchlist', 'favorites', 'watched']);
 
@@ -592,5 +592,3 @@ export class UserViewModel extends BaseViewModel {
     return result?.user ?? null;
   };
 }
-
-export default UserViewModel;

@@ -1,7 +1,7 @@
-import { useGoBack, useScrollToTop } from '../utils/domUtils.js';
+import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import PropTypes from 'prop-types';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import CastCarousel from '../components/media/CastCarousel.jsx';
 import CameoCarousel from '../components/cameo/CameoCarousel.jsx';
@@ -15,8 +15,8 @@ import PageNotFound from './PageNotFound.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
-import { getDetailBackdropSize, useMovieImagesReady } from '../utils/imageUtils.js';
-import { useSeriesViewModel } from '../viewmodel/index.js';
+import { getDetailBackdropSize, useMovieImagesReady } from '../utils/dom/imageUtils.js';
+import { useSeriesViewModel, useCameoViewModel } from '../viewmodel/useViewModel.js';
 import '../css/common/text.css';
 import '../css/common/carouselControls.css';
 import '../css/common/mediaDetailPage.css';
@@ -50,6 +50,7 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
     loadEpisodeDetails,
     getEpisodeForRoute
   } = useSeriesViewModel({ language: normalizedLang });
+  const { getEpisodeCastAndCameos } = useCameoViewModel({ language: normalizedLang });
   const loading = isEpisodeLoading(id, seasonNumber, episodeNumber);
 
   const routeKey = `${id ?? ''}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`;
@@ -81,6 +82,10 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
   }, [id, seasonNumber, episodeNumber, normalizedLang, loadEpisodeDetails]);
 
   const episode = getEpisodeForRoute(id, seasonNumber, episodeNumber);
+  const { cast, cameos } = useMemo(
+    () => getEpisodeCastAndCameos(episode),
+    [episode, getEpisodeCastAndCameos]
+  );
   const episodeError =
     requestedEpisode
     && String(requestedEpisode.seriesId) === String(id)
@@ -111,8 +116,6 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
   }
 
   const episodeTitle = episode.getName(langKey);
-  const cast = episode.cast || [];
-  const cameos = episode.cameos || [];
   const directors = episode.getDirectors();
   const writers = episode.getWriters();
 

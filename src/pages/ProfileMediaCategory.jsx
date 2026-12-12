@@ -2,12 +2,9 @@ import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
-import {
-  PROFILE_COLLECTION_KEYS,
-  filterByMediaType,
-  useProfileLoader
-} from '../viewmodel/index.js';
-import { useGoBack, useScrollToTop } from '../utils/domUtils.js';
+import { useProfileLoader } from '../viewmodel/useProfileLoader.js';
+import { PROFILE_COLLECTION_KEYS, filterByMediaType } from '../viewmodel/user/UserViewModel.js';
+import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import ProfileGuestCard from '../components/profile/ProfileGuestCard.jsx';

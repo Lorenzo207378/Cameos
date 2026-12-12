@@ -4,11 +4,11 @@ import {
   isMediaUpcoming,
   resolveLocalizedImage,
   resolveLocalizedText
-} from '../../models/utils/index.js';
+} from '../../models/utils/modelUtils.js';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
-import { buildTmdbSrcSet } from '../../utils/imageUtils.js';
+import { buildTmdbSrcSet } from '../../utils/dom/imageUtils.js';
 import '../../css/common/text.css';
 import '../../css/media/mediaCard.css';
 

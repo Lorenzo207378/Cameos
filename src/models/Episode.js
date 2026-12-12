@@ -158,5 +158,3 @@ export class Episode {
     return selectTrailersByPlatform(this.trailers, lang);
   }
 }
-
-export default Episode;

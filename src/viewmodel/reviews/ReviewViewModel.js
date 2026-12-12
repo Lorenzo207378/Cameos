@@ -1,6 +1,6 @@
 import { BaseViewModel } from '../base/BaseViewModel.js';
 import { reviewRepository as defaultReviewRepository } from '../../repository/reviews/ReviewRepository.js';
-import { normalizeMediaReference } from '../../models/utils/index.js';
+import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
 /**
  * @typedef {Object} ReviewViewModelState
@@ -201,5 +201,3 @@ export class ReviewViewModel extends BaseViewModel {
     );
   };
 }
-
-export default ReviewViewModel;

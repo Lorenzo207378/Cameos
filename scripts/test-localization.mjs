@@ -3,11 +3,14 @@ import test from 'node:test';
 import { ApiService } from '../src/service/ApiService.js';
 import { enrichWithImageUrls } from '../src/service/ApiServiceHelpers.js';
 import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
-import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';
+import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { CATALOG_CACHE_TTL_MS } from '../src/repository/catalogCache.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
-import { Movie, Series, Season, Episode } from '../src/models/utils/index.js';
+import { Movie } from '../src/models/Movie.js';
+import { Series } from '../src/models/Series.js';
+import { Season } from '../src/models/Season.js';
+import { Episode } from '../src/models/Episode.js';
 
 function mockApi(responses, defaultLanguage = 'it-IT') {
   const api = new ApiService({ defaultLanguage, apiKey: '0'.repeat(32) });
@@ -215,16 +218,16 @@ test('incomplete list records and query TTLs stay isolated per language without 
   assert.equal(itSearch.results[0].title, 'Dettaglio IT');
 });
 
-test('cameo backends keep requested language titles while actor names remain intact', () => {
+test('CameoViewModel keeps requested language titles while actor names remain intact', () => {
   const actor = { id: 2, name: 'Actor', character: 'Self', popularity: 20, total_episode_count: 1, roles: [{ character: 'Self' }] };
-  const backend = new CameoBackend(mockApi({}));
-  const movieCameos = backend.extractCameosFromMovie(
+  const cameoVm = new CameoViewModel();
+  const movieCameos = cameoVm.extractMovieCameos(
     { id: 1, titles: { it: 'Titolo IT', en: 'EN title' }, credits: { cast: [actor] } },
     { language: 'en', excludeMainCast: false }
   );
   assert.equal(movieCameos[0].mediaTitle, 'EN title');
   assert.equal(movieCameos[0].name, 'Actor');
-  const seriesCameos = backend.extractCameosFromSeries(
+  const seriesCameos = cameoVm.extractSeriesCameos(
     { id: 1, names: { it: 'Titolo IT', en: 'EN title' }, aggregate_credits: { cast: [actor] } },
     { language: 'it' }
   );

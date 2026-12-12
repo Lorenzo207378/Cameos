@@ -1,6 +1,7 @@
 import { BaseViewModel } from '../base/BaseViewModel.js';
 import { socialRepository as defaultSocialRepository } from '../../repository/social/SocialRepository.js';
-import { User, extractFriendUid } from '../../models/utils/index.js';
+import { User } from '../../models/User.js';
+import { extractFriendUid } from '../../models/utils/modelUtils.js';
 
 /**
  * @typedef {Object} SocialViewModelState
@@ -254,5 +255,3 @@ export class SocialViewModel extends BaseViewModel {
     }
   };
 }
-
-export default SocialViewModel;

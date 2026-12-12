@@ -1,5 +1,5 @@
 import { useState, useEffect, useSyncExternalStore, useMemo } from 'react';
-import { subscribeNetworkStatus } from '../utils/networkStatus.js';
+import { subscribeNetworkStatus } from '../utils/network/networkStatus.js';
 import { normalizeSearchRequest } from '../utils/media/search.js';
 import { SeriesViewModel } from './series/SeriesViewModel.js';
 import { MovieViewModel } from './movies/MovieViewModel.js';
@@ -125,8 +125,8 @@ export function useMovieViewModel({ language = 'it-IT', repository = undefined }
   );
 }
 
-export function useCameoViewModel({ language = 'it-IT', repository = undefined } = {}) {
-  return useViewModel(() => new CameoViewModel(repository, { language }), { language });
+export function useCameoViewModel({ language = 'it-IT' } = {}) {
+  return useViewModel(() => new CameoViewModel({ language }), { language });
 }
 
 export function usePersonViewModel({ language = 'it-IT', repository = undefined } = {}) {
@@ -229,5 +229,3 @@ export function useReviewViewModel({ language = 'it-IT', repository = undefined 
     { language }
   );
 }
-
-export default useViewModel;

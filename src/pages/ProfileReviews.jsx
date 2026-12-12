@@ -1,8 +1,8 @@
 import { useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
-import { useProfileLoader } from '../viewmodel/index.js';
-import { useGoBack } from '../utils/domUtils.js';
+import { useProfileLoader } from '../viewmodel/useProfileLoader.js';
+import { useGoBack } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import ProfileGuestCard from '../components/profile/ProfileGuestCard.jsx';

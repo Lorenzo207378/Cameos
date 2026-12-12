@@ -223,5 +223,3 @@ export class MovieViewModel extends MediaCatalogViewModel {
     /** Distinguish an unrequested route from a completed request without waiting for unrelated operations. */
     isMovieLoading = (movieId) => this._isEntityDetailLoading('loadMovieDetails', this.state.requestedMovieId, movieId);
 }
-
-export default MovieViewModel;

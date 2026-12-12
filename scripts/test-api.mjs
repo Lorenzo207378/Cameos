@@ -7,7 +7,7 @@ try {
 
 import { seriesBackend } from '../src/backend/series/SeriesBackend.js';
 import { movieBackend } from '../src/backend/movies/MovieBackend.js';
-import { cameoBackend } from '../src/backend/cameos/CameoBackend.js';
+import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
 import { personBackend } from '../src/backend/person/PersonBackend.js';
 import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
 
@@ -52,7 +52,8 @@ async function main() {
 
   // 3. Cameo Scope in Movies (derivazione sincrona dal modello gia' caricato)
   divider('3. SCOPE CAMEOS IN FILM: Rilevamento Camei nei Film');
-  const movieCameos = cameoBackend.extractCameosFromMovie(movieDetails, { minPopularity: 4, excludeMainCast: false });
+  const cameoVm = new CameoViewModel();
+  const movieCameos = cameoVm.extractMovieCameos(movieDetails, { minPopularity: 4, excludeMainCast: false });
   console.log(`Camei rilevati in "${endgame.title}": ${movieCameos.length}. Esempi:`, movieCameos.slice(0, 4).map(c => ({
     nome: c.name,
     personaggio: c.character,
@@ -60,10 +61,11 @@ async function main() {
     order: c.order
   })));
 
-  // 4. Cameo Scope in TV (derivazione guest stars in SeriesBackend.getEpisodeDetails)
+  // 4. Cameo Scope in TV (derivazione guest stars in CameoViewModel.extractEpisodeCameos)
   divider('4. SCOPE CAMEOS IN TV: Stan Lee in The Big Bang Theory');
   const episodeDetails = await seriesBackend.getEpisodeDetails({ seriesId: tbbt.id, seasonNumber: 3, episodeNumber: 16 });
-  console.log(`Camei rilevati in S03E16:`, (episodeDetails.cameos || []).map((c) => ({
+  const episodeCameos = cameoVm.extractEpisodeCameos(episodeDetails);
+  console.log(`Camei rilevati in S03E16:`, episodeCameos.map((c) => ({
     nome: c.name,
     personaggio: c.character,
     badge: c.cameoBadge
@@ -75,7 +77,7 @@ async function main() {
   const filmography = buildPersonFilmography(profile);
   console.log(`Filmografia totale Stan Lee: ${filmography.cast.length} crediti recitativi.`);
 
-  const careerCameosStan = cameoBackend.extractActorCameos(profile);
+  const careerCameosStan = cameoVm.extractActorCameos(profile);
   console.log(`Camei di carriera di Stan Lee (Opzione 1A): ${careerCameosStan.length} titoli. Primi 4:`, careerCameosStan.slice(0, 4).map(m => ({
     titolo: m.title,
     ruolo: m.character,

@@ -47,5 +47,3 @@ export class Trailer {
     this.embedUrl = data.embedUrl || urls?.embedUrl || '';
   }
 }
-
-export default Trailer;

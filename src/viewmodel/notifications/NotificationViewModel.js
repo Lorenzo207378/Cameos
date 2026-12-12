@@ -129,5 +129,3 @@ export class NotificationViewModel extends BaseViewModel {
     );
   };
 }
-
-export default NotificationViewModel;

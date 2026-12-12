@@ -6,34 +6,28 @@ try {
   // Ignora se .env non presente
 }
 
-import {
-  IndexedDBService,
-  STORES,
-  BaseRepository,
-  SeriesRepository,
-  MovieRepository,
-  CameoRepository,
-  PersonRepository,
-  UserRepository,
-  SocialRepository,
-  NotificationRepository,
-  ReviewRepository
-} from '../src/repository/index.js';
+import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
+import { BaseRepository } from '../src/repository/BaseRepository.js';
+import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
+import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
+import { PersonRepository } from '../src/repository/person/PersonRepository.js';
+import { UserRepository } from '../src/repository/user/UserRepository.js';
+import { SocialRepository } from '../src/repository/social/SocialRepository.js';
+import { NotificationRepository } from '../src/repository/notifications/NotificationRepository.js';
+import { ReviewRepository } from '../src/repository/reviews/ReviewRepository.js';
 
-import {
-  UserBackend,
-  SocialBackend,
-  NotificationBackend,
-  ReviewBackend
-} from '../src/backend/index.js';
+import { UserBackend } from '../src/backend/user/UserBackend.js';
+import { SocialBackend } from '../src/backend/social/SocialBackend.js';
+import { NotificationBackend } from '../src/backend/notifications/NotificationBackend.js';
+import { ReviewBackend } from '../src/backend/reviews/ReviewBackend.js';
 import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
 
-import {
-  MovieViewModel,
-  SeriesViewModel
-} from '../src/viewmodel/index.js';
+import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
+import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
+import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
 
-import { Movie, User } from '../src/models/utils/index.js';
+import { Movie } from '../src/models/Movie.js';
+import { User } from '../src/models/User.js';
 
 function divider(title) {
   console.log('\n' + '='.repeat(75));
@@ -52,7 +46,7 @@ async function main() {
   const storage = new IndexedDBService({ dbName: 'cameos_edge_test_db' });
   const seriesRepo = new SeriesRepository(undefined, storage);
   const movieRepo = new MovieRepository(undefined, storage);
-  const cameoRepo = new CameoRepository(undefined, storage);
+  const cameoVm = new CameoViewModel({ language: 'it-IT' });
   const personRepo = new PersonRepository(undefined, storage);
 
   // In-memory Firestore Adapter per test isolati e deterministici
@@ -330,16 +324,17 @@ async function main() {
 
   // 2.3 Contratto Camei (Episodio e Film)
   const cameoEpisodeDetails = await seriesRepo.getEpisodeDetails({ seriesId: 1418, seasonNumber: 3, episodeNumber: 16, language: 'it-IT' });
-  const movieCameos = cameoRepo.extractCameosFromMovie(movieDetails, { language: 'it-IT', excludeMainCast: false });
+  const episodeCameos = cameoVm.extractEpisodeCameos(cameoEpisodeDetails);
+  const movieCameos = cameoVm.extractMovieCameos(movieDetails, { language: 'it-IT', excludeMainCast: false });
 
   printContract('Cameo (Singolo Cameo in Episodio TV)', {
-    id: cameoEpisodeDetails.cameos[0]?.id,
-    name: cameoEpisodeDetails.cameos[0]?.name,
-    character: cameoEpisodeDetails.cameos[0]?.character,
-    cameoBadge: cameoEpisodeDetails.cameos[0]?.cameoBadge,
-    isCameoHighlight: cameoEpisodeDetails.cameos[0]?.isCameoHighlight,
-    isVoiceActor: cameoEpisodeDetails.cameos[0]?.isVoiceActor,
-    profileUrl: cameoEpisodeDetails.cameos[0]?.getProfileUrl('it')
+    id: episodeCameos[0]?.id,
+    name: episodeCameos[0]?.name,
+    character: episodeCameos[0]?.character,
+    cameoBadge: episodeCameos[0]?.cameoBadge,
+    isCameoHighlight: episodeCameos[0]?.isCameoHighlight,
+    isVoiceActor: episodeCameos[0]?.isVoiceActor,
+    profileUrl: episodeCameos[0]?.getProfileUrl('it')
   });
 
   printContract('Cameos in Movie (Campione Cameo in Film)', {

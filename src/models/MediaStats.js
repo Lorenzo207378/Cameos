@@ -79,5 +79,3 @@ export class MediaStats {
     };
   }
 }
-
-export default MediaStats;

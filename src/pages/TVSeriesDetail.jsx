@@ -1,4 +1,4 @@
-import { useGoBack, useScrollToTop } from '../utils/domUtils.js';
+import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import PropTypes from 'prop-types';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -20,9 +20,9 @@ import TVSeasonsSection from '../components/tv/TVSeasonsSection.jsx';
 import { getReviewsForTarget } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
-import { getDetailBackdropSize, useMovieImagesReady } from '../utils/imageUtils.js';
+import { getDetailBackdropSize, useMovieImagesReady } from '../utils/dom/imageUtils.js';
 import { parseSeasonParam } from '../utils/formatters.js';
-import { useSeriesViewModel, useCameoViewModel } from '../viewmodel/index.js';
+import { useSeriesViewModel, useCameoViewModel } from '../viewmodel/useViewModel.js';
 import '../css/common/text.css';
 import '../css/common/carouselControls.css';
 import '../css/common/mediaDetailPage.css';

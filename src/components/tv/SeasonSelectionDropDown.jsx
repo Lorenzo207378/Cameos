@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { useDropdownMenu } from '../../utils/domUtils.js';
+import { useDropdownMenu } from '../../utils/dom/domUtils.js';
 import '../../css/tv/tvSeasonsSection.css';
 
 /**

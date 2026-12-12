@@ -15,10 +15,10 @@ La pagina applica rigorosamente l'architettura **MVVM unidirezionale** (`View ->
 ```mermaid
 flowchart LR
     View["TVSeriesEpisodeDetail.jsx (View)"] --> SVM["SeriesViewModel\n(sharedSeriesVM)"]
+    View --> CVM["CameoViewModel\n(getEpisodeCastAndCameos sincrono)"]
     SVM --> SRepo["SeriesRepository\n(STORES.EPISODES, TTL 5m)"]
     SRepo <--> IDB[("IndexedDBService\nSTORES.EPISODES")]
-    SRepo --> SBack["SeriesBackend\n(extends BaseBackend)"]
-    SBack --> Class["cameoClassification.js\n(extractCameosFromGuestStars)"]
+    SRepo --> SBack["SeriesBackend\n(extends MediaCatalogBackend)"]
     SBack --> API["ApiService + ApiServiceHelpers\n(1 GET nella lingua attiva + append)"]
     API --> TMDB[("TMDB API v3\n/tv/{id}/season/{n}/episode/{e}")]
 ```
@@ -27,8 +27,7 @@ Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeries
 
 1. **Dettagli completi dell'episodio (`selectedEpisode`)**: invoca `loadEpisodeDetails({ seriesId: id, seasonNumber, episodeNumber, appendCredits: true, language: normalizedLang })`. Se la route è valida, `SeriesBackend.getEpisodeDetails` esegue **1 GET** verso `/tv/{id}/season/{n}/episode/{e}?append_to_response=credits,videos&include_video_language=<lang>,en,null` nella lingua attiva (`normalizedLang`) e costruisce un modello [Episode](file:///C:/GitHub_Repositories/Cameos/src/models/Episode.js).
 2. **Cast, Crew, Camei e Trailer nello stesso payload**: il modello `Episode` espone in memoria senza ulteriori richieste HTTP:
-   - `episode.cameos`: guest star evidenziate come cameo (`isCameoHighlight`), classificate da `extractCameosFromGuestStars` nel Backend;
-   - `episode.cast`: cast regolare + guest star non cameo, deduplicati per `id`;
+   - `cameos` e `cast` disgiunti: derivati in memoria da `CameoViewModel.getEpisodeCastAndCameos(episode)` (`extractCameosFromGuestStars` + `excludeCameosFromCast`);
    - `episode.getDirectors()` / `episode.getWriters()`: regia e sceneggiatura estratte da `episode.crew` tramite `selectCrewByRole`;
    - `episode.trailers` / `episode.getTrailer(langKey)`: eventuali trailer o teaser YouTube/Vimeo nella lingua richiesta (con fallback inglese lato TMDB tramite `include_video_language`).
 
@@ -69,9 +68,9 @@ Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeries
 - **`SeriesBackend.getEpisodeDetails`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)):
   - Chiama [ApiService.getEpisodeDetails](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js) → `_fetchDetail` eseguendo **1 GET** `GET /tv/{id}/season/{n}/episode/{e}` nella lingua attiva con `append_to_response=credits,videos` (quando `appendCredits !== false`) e `include_video_language=<langKey>,en,null`.
   - `enrichWithImageUrls` risolve `stillUrl` per la lingua attiva e rimuove i campi `*_path` grezzi. Per i dettagli completi di `ApiService` vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
-- **Classificazione camei episodio (`extractCameosFromGuestStars`)** ([cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/cameoClassification.js)):
-  - Deduplica `guest_stars` tramite `dedupeCast`, li analizza con `analyzeCameoRole` (ruoli `Self`, `Cameo`, `Uncredited`, `Voice`) e applica la soglia unificata `minPopularity = DEFAULT_CAMEO_MIN_POPULARITY` (`2`).
-  - Costruisce istanze `Cameo` ordinate per popolarità decrescente, assegnando `cameoBadge` (`Cameo (Se stesso)`, `Cameo`, `Special Guest Star`), e filtra `star.isCameoHighlight`.
+- **Classificazione camei episodio (`extractCameosFromGuestStars`)** ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js)):
+  - Invocata sincronicamente in memoria da `CameoViewModel.extractEpisodeCameos` / `getEpisodeCastAndCameos` sulle `episode.guestStars`, deduplicandole tramite `dedupeCast`, analizzandole con `analyzeCameoRole` (ruoli `Self`, `Cameo`, `Uncredited`, `Voice`) e applicando la soglia unificata `minPopularity = DEFAULT_CAMEO_MIN_POPULARITY` (`2`).
+  - Costruisce istanze `Cameo` ordinate per popolarità decrescente, assegnando `cameoBadge` (`Cameo (Se stesso)`, `Cameo`, `Special Guest Star`), e filtra `star.isCameoHighlight` tenendo `cast` e `cameos` disgiunti via `excludeCameosFromCast`.
 - **Modello dominio `Episode`** ([Episode.js](file:///C:/GitHub_Repositories/Cameos/src/models/Episode.js)):
   - Normalizza testi (`getName`, `getOverview`), fotogramma ridimensionabile (`getStillUrl(langKey, 'w1280')`), durata localizzata (`getRuntime(langKey)`), cast deduplicato ed epurato dai camei tramite `excludeCameosFromCast(dedupeCast(...), this.cameos)` ([formatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters.js)), `getDirectors()` / `getWriters()` ([Episode.js](file:///C:/GitHub_Repositories/Cameos/src/models/Episode.js)) via `selectCrewByRole`, e `getTrailer(langKey)`.
 
@@ -89,7 +88,7 @@ Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeries
 | `force` | `handleRetryEpisode` | `true` (solo su Retry) | Su errore di rete forza il bypass del TTL di 5 minuti se online, preservando il fallback IndexedDB se offline. |
 | `size` | `episode.getStillUrl(langKey, getDetailBackdropSize(isMobile))` | `'w780'` (mobile) / `'w1280'` (desktop) | Richiede direttamente al modello la variante del fotogramma still adeguata al viewport per `DetailBackdrop`, riutilizzata identica da `MediaTrailerCard`. |
 | `langKey` | Getter di `Episode` e componenti figli | `'it'` o `'en'` | Traduzione live e coerente di titolo, trama, durata, badge `"Stagione X • Episodio Y"`, voti e trailer. |
-| `minPopularity` | `extractCameosFromGuestStars` (Backend) | `2` (default `DEFAULT_CAMEO_MIN_POPULARITY`) | Distingue le guest star di rilievo dalle comparse episodiche con la stessa soglia unificata usata su film, serie e pagina persona. |
+| `minPopularity` | `CameoViewModel.extractEpisodeCameos` | `2` (default `DEFAULT_CAMEO_MIN_POPULARITY`) | Distingue le guest star di rilievo dalle comparse episodiche con la stessa soglia unificata usata su film, serie e pagina persona. |
 
 ---
 

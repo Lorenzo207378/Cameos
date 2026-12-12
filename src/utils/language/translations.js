@@ -1160,5 +1160,3 @@ export function translate(path, lang = 'it', params = null, fallback = '') {
 export function translateLabel(key, lang = undefined) {
     return translate(key, lang || getSavedLanguage());
 }
-
-export default translations;

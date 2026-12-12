@@ -4,8 +4,6 @@ import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
 import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
 import { PersonViewModel } from '../src/viewmodel/person/PersonViewModel.js';
-import { CameoRepository } from '../src/repository/cameos/CameoRepository.js';
-import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';
 import { Person } from '../src/models/Person.js';
 
 function deferred() {
@@ -39,7 +37,7 @@ for (const [kind, ViewModel, load, trending, upcoming] of [
 }
 
 test('combined actor cameos retain movie and TV cameos with the same numeric media ID', () => {
-  const vm = new CameoViewModel(new CameoRepository(new CameoBackend()));
+  const vm = new CameoViewModel();
   const person = new Person({
     id: 42,
     name: 'Same ID Actor',

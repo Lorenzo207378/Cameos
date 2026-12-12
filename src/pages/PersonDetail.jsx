@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { useGoBack, useScrollToTop } from '../utils/domUtils.js';
+import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import PersonHeader from '../components/person/PersonHeader.jsx';
 import PersonBiography from '../components/person/PersonBiography.jsx';
@@ -10,8 +10,8 @@ import PersonFilmography from '../components/person/PersonFilmography.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import PageNotFound from './PageNotFound.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
-import { usePersonViewModel, useCameoViewModel } from '../viewmodel/index.js';
-import { useMovieImagesReady } from '../utils/imageUtils.js';
+import { usePersonViewModel, useCameoViewModel } from '../viewmodel/useViewModel.js';
+import { useMovieImagesReady } from '../utils/dom/imageUtils.js';
 import '../css/common/carouselControls.css';
 import '../css/actor/actorDetail.css';
 

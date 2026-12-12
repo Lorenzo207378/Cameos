@@ -47,5 +47,3 @@ export class FriendRequest {
     };
   }
 }
-
-export default FriendRequest;

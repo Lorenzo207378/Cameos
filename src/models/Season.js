@@ -127,5 +127,3 @@ export class Season {
     return selectTrailersByPlatform(this.trailers, lang);
   }
 }
-
-export default Season;

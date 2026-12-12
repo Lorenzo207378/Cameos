@@ -73,5 +73,3 @@ export class WatchProvider {
     return isAmazonWithAdsTier || isHboAmazonChannel;
   }
 }
-
-export default WatchProvider;

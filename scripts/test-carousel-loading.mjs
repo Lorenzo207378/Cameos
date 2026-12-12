@@ -28,8 +28,8 @@ import { Movie } from '/src/models/Movie.js';
 import { Cameo } from '/src/models/Cameo.js';
 import { LanguageProvider, useTranslation } from '/src/contexts/LanguageContext.jsx';
 import { AuthContext } from '/src/contexts/AuthContext.jsx';
-import { useMovieImagesReady } from '/src/utils/imageUtils.js';
-import { useGoBack, useSingleLineFit } from '/src/utils/domUtils.js';
+import { useMovieImagesReady } from '/src/utils/dom/imageUtils.js';
+import { useGoBack, useSingleLineFit } from '/src/utils/dom/domUtils.js';
 import CarouselHeading from '/src/components/CarouselHeading.jsx';
 import SearchBar from '/src/components/navbar/SearchBar.jsx';
 import MediaProvidersSection from '/src/components/media/MediaProvidersSection.jsx';
@@ -1202,7 +1202,7 @@ window.mountSearchEdge = async (mode = 'ok', initialEntry = '/Cameos/search?q=dr
   };
 
   const movieRepo = {
-    getGenres: async (params = {}) => {
+    getGenresList: async (params = {}) => {
       window.searchEdgeStats.calls.push({ kind: 'genres', type: 'movie', ...params });
       if (currentMode === 'genre-error') throw new Error('Genre list unavailable');
       return { genres: [{ id: 18, name: 'Dramma' }] };
@@ -1226,7 +1226,7 @@ window.mountSearchEdge = async (mode = 'ok', initialEntry = '/Cameos/search?q=dr
     }
   };
   const seriesRepo = {
-    getGenres: async (params = {}) => {
+    getGenresList: async (params = {}) => {
       window.searchEdgeStats.calls.push({ kind: 'genres', type: 'tv', ...params });
       if (currentMode === 'genre-error') throw new Error('Genre list unavailable');
       return { genres: [{ id: 18, name: 'Dramma' }] };

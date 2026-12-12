@@ -70,7 +70,7 @@ flowchart LR
 | `searchMovie(params)` / `searchTv(params)` | `GET /search/movie` / `GET /search/tv` | `language=<lang>`, `query`, `page` | `BaseBackend._searchMedia` |
 | `searchMoviesByGenre({ genreId, ...rest })` / `searchSeriesByGenre(...)` | `GET /discover/movie` / `GET /discover/tv` | Estrae `genreId` e lo mappa in `with_genres=<genreId>` (senza inviare `genreId` a TMDB) | `BaseBackend._searchMedia` |
 | `searchPeople(params)` | `GET /search/person` | `language=<lang>`, `query`, `page` | `PersonBackend.searchPeople`, `BaseBackend._resolvePersonId` |
-| `getGenres(mediaType, params)` | `GET /genre/{movie\|tv}/list` | `language=<lang>` | `MediaCatalogBackend._getGenres`, `SearchViewModel` |
+| `getGenres(mediaType, params)` | `GET /genre/{movie\|tv}/list` | `language=<lang>` | `MediaCatalogBackend.getGenresList`, `SearchViewModel` |
 | `getPersonMediaCredits(personId, mediaType, params)` | `GET /person/{id}/{movie\|tv}_credits` | `language=<lang>` | `BaseBackend._searchPersonCredits` |
 
 ### 2.2 Endpoint di dettaglio e arricchimento tramite `append_to_response`
@@ -83,7 +83,7 @@ Per evitare chiamate multiple in cascata quando si apre una scheda di dettaglio,
 | `getTvSeriesDetails(id, params)` | `GET /tv/{id}` | `aggregate_credits,watch/providers,videos,recommendations,similar,images` | `<langKey>,null` | `<langKey>,en,null` *(o `en,null`)* | Metadati serie, elenco stagioni, cast & crew aggregati multi-stagione (usati per derivare i camei in memoria), piattaforme streaming, trailer, pagina 1 correlati (`recommendations` + `similar`), galleria immagini |
 | `getSeasonDetails(id, s, params)` | `GET /tv/{id}/season/{s}` | `aggregate_credits,videos,images` | `<langKey>,null` | `<langKey>,en,null` *(o `en,null`)* | Elenco completo episodi della stagione (con guest star), crediti aggregati, trailer stagione, galleria poster |
 | `getEpisodeDetails(id, s, e, params)` | `GET /tv/{id}/season/{s}/episode/{e}` | `credits,videos` *(da `SeriesBackend`, default `videos` in `ApiService`)* | *(non richiesto)* | `<langKey>,en,null` *(o `en,null`)* | Dettagli episodio, cast, crew, guest star (classificate in `cameos`), trailer episodio |
-| `getPersonDetails(id, params)` | `GET /person/{id}` | `tv_credits,movie_credits` *(passato da `PersonBackend`)* o `<type>_credits` *(da `CameoBackend`)* | *(non richiesto)* | *(non richiesto)* | Biografia e anagrafica persona + filmografia completa film/TV in una sola richiesta |
+| `getPersonDetails(id, params)` | `GET /person/{id}` | `tv_credits,movie_credits` *(passato da `PersonBackend`)* | *(non richiesto)* | *(non richiesto)* | Biografia e anagrafica persona + filmografia completa film/TV in una sola richiesta |
 
 #### Come funzionano i filtri lingua sui dati `append`
 - **`append_to_response` esplicito dal chiamante**: se un Backend richiede un dettaglio leggero senza crediti (`appendCredits: false` → `append_to_response: ''`), `_fetchDetail` rispetta l'override aggiungendo solo `images` (e **non** reinserendo `credits` o `videos` di default).

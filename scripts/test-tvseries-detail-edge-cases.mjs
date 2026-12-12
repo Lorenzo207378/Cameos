@@ -3,10 +3,7 @@ import test from 'node:test';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
-import { CameoBackend } from '../src/backend/cameos/CameoBackend.js';
-import { CameoRepository } from '../src/repository/cameos/CameoRepository.js';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
-import { extractCameosFromSeriesCast } from '../src/backend/cameos/cameoClassification.js';
+import { CameoViewModel, extractCameosFromSeriesCast } from '../src/viewmodel/cameos/CameoViewModel.js';
 import { Series } from '../src/models/Series.js';
 import { Season } from '../src/models/Season.js';
 import { Episode } from '../src/models/Episode.js';
@@ -128,14 +125,7 @@ test('SeriesViewModel.loadSeriesDetails & loadSeasonDetails support options+forc
 });
 
 test('Option 1A TV parity: CameoViewModel.extractSeriesCameos derives series cameos synchronously without network calls', async () => {
-  const backend = new CameoBackend(/** @type {any} */ ({
-    defaultLanguage: 'it-IT',
-    getTvSeriesDetails() {
-      throw new Error('Must never call network when deriving cameos from loaded Series');
-    }
-  }));
-  const repo = new CameoRepository(backend, new IndexedDBService());
-  const vm = new CameoViewModel(repo, { language: 'it-IT' });
+  const vm = new CameoViewModel({ language: 'it-IT' });
 
   const series = new Series({
     id: 1418,

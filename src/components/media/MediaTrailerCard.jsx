@@ -4,8 +4,8 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useDevice } from '../../contexts/DeviceContext.jsx';
 import { useNetwork } from '../../contexts/NetworkContext.jsx';
-import { useModal } from '../../utils/domUtils.js';
-import { getDetailBackdropSize } from '../../utils/imageUtils.js';
+import { useModal } from '../../utils/dom/domUtils.js';
+import { getDetailBackdropSize } from '../../utils/dom/imageUtils.js';
 import '../../css/media/mediaTrailer.css';
 import '../../css/common/mediaIconButton.css';
 

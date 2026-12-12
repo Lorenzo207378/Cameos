@@ -1,8 +1,8 @@
 import PropTypes from 'prop-types';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { useReviewViewModel } from '../../viewmodel/index.js';
-import { normalizeMediaReference } from '../../models/utils/index.js';
+import { useReviewViewModel } from '../../viewmodel/useViewModel.js';
+import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
 import MediaRatingPill from './MediaRatingPill.jsx';
 import '../../css/media/mediaOverview.css';
 import '../../css/common/mediaIconButton.css';

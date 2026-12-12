@@ -1,5 +1,5 @@
 import { defaultDb, defaultFirestoreAdapter } from '../firestoreAdapter.js';
-import { Notification, NOTIFICATION_TYPES } from '../../models/utils/index.js';
+import { Notification, NOTIFICATION_TYPES } from '../../models/Notification.js';
 
 const NOTIFICATIONS_COLLECTION = 'notifications';
 
@@ -125,4 +125,3 @@ export class NotificationBackend {
 
 export { NOTIFICATION_TYPES };
 export const notificationBackend = new NotificationBackend();
-export default NotificationBackend;

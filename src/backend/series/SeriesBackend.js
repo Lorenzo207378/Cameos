@@ -1,9 +1,11 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
-import { Series, Season, Episode, isMediaUpcoming } from '../../models/utils/index.js';
+import { Series } from '../../models/Series.js';
+import { Season } from '../../models/Season.js';
+import { Episode } from '../../models/Episode.js';
+import { isMediaUpcoming } from '../../models/utils/modelUtils.js';
 import { SERIES_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
-import { extractCameosFromGuestStars } from '../cameos/cameoClassification.js';
 import { findUpcomingSeason } from './upcomingSeason.js';
-import { MediaCatalogBackend } from '../MediaCatalogBackend.js';
+import { MediaCatalogBackend } from '../base/MediaCatalogBackend.js';
 
 /**
  * SeriesBackend
@@ -15,11 +17,7 @@ export class SeriesBackend extends MediaCatalogBackend {
    * @param {import('../../service/ApiService.js').ApiService} [apiService]
    */
   constructor(apiService = defaultApiService) {
-    super(apiService);
-  }
-
-  async getGenres(params = {}) {
-    return this._getGenres('tv', params);
+    super(apiService, 'tv');
   }
 
   /**
@@ -211,12 +209,8 @@ export class SeriesBackend extends MediaCatalogBackend {
       language
     });
 
-    const guestStars = data.guest_stars || data.credits?.guest_stars || [];
-    const cameos = data.cameos || extractCameosFromGuestStars(guestStars).filter((star) => star.isCameoHighlight);
-
-    return new Episode({ ...data, seriesId, seasonNumber, cameos });
+    return new Episode({ ...data, seriesId, seasonNumber });
   }
 }
 
 export const seriesBackend = new SeriesBackend();
-export default SeriesBackend;

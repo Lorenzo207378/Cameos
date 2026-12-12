@@ -6,37 +6,34 @@ try {
   // Ignora se .env non presente
 }
 
-import {
-  IndexedDBService,
-  BaseRepository,
-  SeriesRepository,
-  MovieRepository,
-  CameoRepository,
-  PersonRepository,
-  UserRepository
-} from '../src/repository/index.js';
+import { IndexedDBService } from '../src/storage/IndexedDBService.js';
+import { BaseRepository } from '../src/repository/BaseRepository.js';
+import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
+import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
+import { PersonRepository } from '../src/repository/person/PersonRepository.js';
+import { UserRepository } from '../src/repository/user/UserRepository.js';
+import { SocialRepository } from '../src/repository/social/SocialRepository.js';
+import { NotificationRepository } from '../src/repository/notifications/NotificationRepository.js';
+import { ReviewRepository } from '../src/repository/reviews/ReviewRepository.js';
 import { UserBackend } from '../src/backend/user/UserBackend.js';
-import {
-  SeriesViewModel,
-  MovieViewModel,
-  CameoViewModel,
-  PersonViewModel,
-  UserViewModel,
-  SocialViewModel,
-  NotificationViewModel,
-  ReviewViewModel
-} from '../src/viewmodel/index.js';
-import {
-  SocialRepository,
-  NotificationRepository,
-  ReviewRepository
-} from '../src/repository/index.js';
-import {
-  SocialBackend,
-  NotificationBackend,
-  ReviewBackend
-} from '../src/backend/index.js';
-import { User, Series, Season, Episode, Movie, Person, Cameo } from '../src/models/utils/index.js';
+import { SocialBackend } from '../src/backend/social/SocialBackend.js';
+import { NotificationBackend } from '../src/backend/notifications/NotificationBackend.js';
+import { ReviewBackend } from '../src/backend/reviews/ReviewBackend.js';
+import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
+import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
+import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
+import { PersonViewModel } from '../src/viewmodel/person/PersonViewModel.js';
+import { UserViewModel } from '../src/viewmodel/user/UserViewModel.js';
+import { SocialViewModel } from '../src/viewmodel/social/SocialViewModel.js';
+import { NotificationViewModel } from '../src/viewmodel/notifications/NotificationViewModel.js';
+import { ReviewViewModel } from '../src/viewmodel/reviews/ReviewViewModel.js';
+import { User } from '../src/models/User.js';
+import { Series } from '../src/models/Series.js';
+import { Season } from '../src/models/Season.js';
+import { Episode } from '../src/models/Episode.js';
+import { Movie } from '../src/models/Movie.js';
+import { Person } from '../src/models/Person.js';
+import { Cameo } from '../src/models/Cameo.js';
 
 function divider(title) {
   console.log('\n' + '='.repeat(70));
@@ -50,7 +47,6 @@ async function main() {
   const storage = new IndexedDBService({ dbName: 'cameos_vm_test_db' });
   const seriesRepo = new SeriesRepository(undefined, storage);
   const movieRepo = new MovieRepository(undefined, storage);
-  const cameoRepo = new CameoRepository(undefined, storage);
   const personRepo = new PersonRepository(undefined, storage);
 
   const mockFirestoreDocs = new Map();
@@ -156,7 +152,7 @@ async function main() {
 
   // 3. CameoViewModel & PersonViewModel
   divider('3. CAMEO & PERSON VIEWMODELS: Camei Film (1A) e Profilo Attore');
-  const cameoVm = new CameoViewModel(cameoRepo, { language: 'it-IT' });
+  const cameoVm = new CameoViewModel({ language: 'it-IT' });
   const { cameos: endgameCameos } = cameoVm.getMovieCastAndCameos(movieVm.state.selectedMovie, { language: 'it-IT', excludeMainCast: false });
   assert.ok(endgameCameos.length > 0 && endgameCameos[0] instanceof Cameo, 'getMovieCastAndCameos must return Cameo instances');
   console.log(`CameoViewModel.getMovieCastAndCameos: ${endgameCameos.length} camei derivati per Avengers: Endgame`);

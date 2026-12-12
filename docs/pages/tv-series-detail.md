@@ -19,12 +19,10 @@ flowchart LR
     Seasons["TVSeasonsSection / TVEpisodeCard"] --> SVM
 
     SVM --> SRepo["SeriesRepository\n(SERIES / SEASONS / EPISODES, TTL 5m)"]
-    CVM --> CRepo["CameoRepository\n(delega pura, zero I/O)"]
 
     SRepo <--> IDB[("IndexedDBService\nSERIES / SEASONS / EPISODES")]
 
-    SRepo --> SBack["SeriesBackend\n(extends BaseBackend)"]
-    CRepo --> CBack["CameoBackend"] --> Class["cameoClassification.js\n(extractCameosFromSeriesCast)"]
+    SRepo --> SBack["SeriesBackend\n(extends MediaCatalogBackend)"]
 
     SBack --> API["ApiService + ApiServiceHelpers\n(1 GET nella lingua attiva + append)"]
     API --> TMDB[("TMDB API v3\n/tv/{id}, /season/{n}, /episode/{e}")]
@@ -34,7 +32,7 @@ Al mount su `/series/:id`, `TVSeriesDetail.jsx` coordina **due flussi di rete in
 
 1. **Dettagli completi della serie (`selectedSeries`)**: `SeriesViewModel.loadSeriesDetails({ seriesId: id, appendAggregateCredits: true, language: normalizedLang })` esegue **1 GET** verso `/tv/{id}?append_to_response=aggregate_credits,watch/providers,videos,recommendations,similar,images&include_image_language=<lang>,null&include_video_language=<lang>,en,null` nella lingua attiva (`normalizedLang`) e restituisce un modello [Series](file:///C:/GitHub_Repositories/Cameos/src/models/Series.js) comprensivo di cast aggregato (`total_episode_count`, `roles`), crew, provider streaming, immagini, trailer e singola pagina di media correlati (`relatedMedia`, uniti con priorità ai generi condivisi da [relatedMedia.js](file:///C:/GitHub_Repositories/Cameos/src/models/utils/relatedMedia.js)).
 2. **Stagione attiva (`selectedSeason`)**: `SeriesViewModel.loadSeasonDetails({ seriesId: id, seasonNumber: activeSeasonNumber, appendAggregateCredits: true, language: normalizedLang })` esegue **1 GET** verso `/tv/{id}/season/{n}` nella lingua attiva producendo un modello [Season](file:///C:/GitHub_Repositories/Cameos/src/models/Season.js) con episodi e trailer di stagione nella lingua richiesta. Parte subito in parallelo per stagione `1`; per `?season=N` con `N > 1` attende `series` per validare `totalSeasons` e fare clamping sicuro a `1` se fuori intervallo.
-3. **Cast disgiunto e camei della serie (`cast`, `cameos`)**: invece di lanciare una seconda GET su `/tv/{id}` (`loadSeriesCameos`), la View delega a `CameoViewModel.getSeriesCastAndCameos(series, { language: normalizedLang })` → `extractSeriesCameos` → `CameoRepository.extractCameosFromSeries` → `CameoBackend.extractCameosFromSeries` → `extractCameosFromSeriesCast` ([cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/cameoClassification.js)) e riceve `{ cast, cameos }` già disgiunti via `excludeCameosFromCast`. Garantisce **0 richieste HTTP aggiuntive**, **0 filtraggio nella View** e disponibilità offline garantita insieme alla serie nella lingua attiva.
+3. **Cast disgiunto e camei della serie (`cast`, `cameos`)**: invece di lanciare una seconda GET su `/tv/{id}` (`loadSeriesCameos`), la View delega a `CameoViewModel.getSeriesCastAndCameos(series, { language: normalizedLang })` → `extractSeriesCameos` → `extractCameosFromSeriesCast` ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js)) e riceve `{ cast, cameos }` già disgiunti via `excludeCameosFromCast`. Garantisce **0 richieste HTTP aggiuntive**, **0 filtraggio nella View** e disponibilità offline garantita insieme alla serie nella lingua attiva.
 4. **Arricchimento singolo episodio (on-demand)**: espandendo una [TVEpisodeCard](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVEpisodeCard.jsx) priva di `airDate` o `voteAverage` (o al cambio lingua su una card espansa con dettagli on-demand), `TVSeasonsSection` delega a `SeriesViewModel.loadEpisodeDetails(...)` per recuperare `runtime`, `airDate`, `voteAverage` e testi completi dell'episodio nella lingua attiva.
 5. **Carosello "Potrebbe interessarti anche" (`series.relatedMedia`)**: renderizzato via [MediaCarousel](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCarousel.jsx) (`type="tv"`) subito dopo `CameoCarousel` e prima di `ReviewSection`. Mostra le serie correlate estratte dalla singola pagina di `recommendations` + `similar` con **0 chiamate extra**, auto-hide se vuoto e cache offline inclusa nel record `STORES.SERIES`.
 
@@ -66,7 +64,7 @@ I tre loader in [SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/v
 
 ---
 
-### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `SeriesRepository`, `CameoRepository`)
+### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `SeriesRepository`)
 
 #### Dettagli gerarchici Serie → Stagione → Episodio ([SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L222-L316))
 Tutti e tre i metodi delegano a [BaseRepository._executeEntityDetails](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L343-L382) su `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js)):
@@ -80,19 +78,16 @@ Tutti e tre i metodi delegano a [BaseRepository._executeEntityDetails](file:///C
 - **Deduplicazione in-flight e TTL 5 minuti per lingua**: richieste concorrenti sulla stessa chiave condividono la stessa `Promise`; con `force: false`, record completi nella lingua attiva entro 300 s vengono serviti subito da IndexedDB. Ogni lingua mantiene copia e TTL indipendenti.
 - **Network-First + Fallback offline isolato per lingua (`_getLocalEntity`)**: anche quando `force: true` (es. click su `Riprova` offline), in assenza di rete legge da IndexedDB filtrando strettamente `record.language === lang` e preferendo `isComplete: true` per quella lingua. Non esiste alcun fallback cross-lingua: se offline manca la copia nella lingua attiva lancia un errore controllato gestito dalla UI con `PageNotFound` (con `onRetry`) o alert stagione. Per il flusso completo vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
 
-#### Derivazione camei (`CameoRepository.extractCameosFromSeries`)
-[CameoRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/cameos/CameoRepository.js) espone un delegato sincrono privo di I/O (`this.backend.extractCameosFromSeries`), coerente con `extractCameosFromMovie` ed `extractCameosFromGuestStars`.
-
 ---
 
 ### 1.4 Layer Backend, Classificazione Camei & Sorgente Remota
 
 - **`SeriesBackend.getSeriesDetails`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)) → **1 GET** `GET /tv/{id}` nella lingua attiva (`append_to_response=aggregate_credits,watch/providers,videos,recommendations,similar,images`, `include_image_language=<langKey>,null`, `include_video_language=<langKey>,en,null`): arricchisce le immagini via `enrichWithImageUrls` e costruisce `new Series(data)`.
 - **`SeriesBackend.getSeasonDetails`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)) → **1 GET** `GET /tv/{id}/season/{n}` nella lingua attiva (`append_to_response=aggregate_credits,videos,images`, `include_image_language=<langKey>,null`, `include_video_language=<langKey>,en,null`): arricchisce gli episodi e i trailer di stagione in `new Season(...)`.
-- **`SeriesBackend.getEpisodeDetails`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)) → **1 GET** `GET /tv/{id}/season/{n}/episode/{e}` nella lingua attiva (`append_to_response=credits,videos`, `include_video_language=<langKey>,en,null`): calcola i camei dell'episodio tramite `extractCameosFromGuestStars` e restituisce `new Episode(...)`. Per costruzione chiamate, `append_to_response` e URL immagini vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
-- **Classificazione pura camei serie (`extractCameosFromSeriesCast`)** ([cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/cameoClassification.js)):
+- **`SeriesBackend.getEpisodeDetails`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)) → **1 GET** `GET /tv/{id}/season/{n}/episode/{e}` nella lingua attiva (`append_to_response=credits,videos`, `include_video_language=<langKey>,en,null`): restituisce `new Episode(...)` (i camei dell'episodio vengono derivati in memoria in `CameoViewModel.getEpisodeCastAndCameos`). Per costruzione chiamate, `append_to_response` e URL immagini vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
+- **Classificazione pura camei serie (`extractCameosFromSeriesCast`)** ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js)):
   - Scorre `seriesData.cast` (deduplicato da `dedupeCast`, popolato da `aggregate_credits.cast` con `total_episode_count` e `roles`).
-  - Seleziona gli attori con apparizione breve (`0 < total_episode_count <= maxEpisodes`, default `MAX_SERIES_CAMEO_EPISODES = 2`, purché inferiore al totale episodi della serie per non penalizzare i protagonisti di miniserie da 1–2 episodi) e popolarità `>= minPopularity` (default `DEFAULT_CAMEO_MIN_POPULARITY = 2`), oppure ruoli `Self` / esplicitamente cameo sul ruolo principale per gli attori ricorrenti (`analyzeCameoRole`), in simmetria con `CameoBackend.getActorCareerCameos`.
+  - Seleziona gli attori con apparizione breve (`0 < total_episode_count <= maxEpisodes`, default `MAX_SERIES_CAMEO_EPISODES = 2`, purché inferiore al totale episodi della serie per non penalizzare i protagonisti di miniserie da 1–2 episodi) e popolarità `>= minPopularity` (default `DEFAULT_CAMEO_MIN_POPULARITY = 2`), oppure ruoli `Self` / esplicitamente cameo sul ruolo principale per gli attori ricorrenti (`analyzeCameoRole`), in simmetria con `extractAllActorCareerCameos`.
   - Ordina per popolarità decrescente e costruisce istanze [Cameo](file:///C:/GitHub_Repositories/Cameos/src/models/Cameo.js) con `cameoBadge` (`Cameo (Se stesso)`, `Cameo`, `Special Guest Star`) e `mediaTitle` nella lingua attiva.
   - `CameoViewModel.getSeriesCastAndCameos` filtra `series.cast` tramite `excludeCameosFromCast` ([formatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters.js)), garantendo zero sovrapposizioni tra `CastCarousel` e `CameoCarousel`.
 
@@ -107,7 +102,7 @@ Tutti e tre i metodi delegano a [BaseRepository._executeEntityDetails](file:///C
 | `appendAggregateCredits` | `loadSeriesDetails`, `loadSeasonDetails` | `true` | Scarica cast/crew aggregati, provider, video, correlati (`recommendations,similar` sulla serie) e immagini in **1 sola GET** nella lingua attiva e marca il record IndexedDB come `isComplete: true`. |
 | `language` / `normalizedLang` | Hook → VM → Repo → API / `extractSeriesCameos` | `'it-IT'` o `'en-US'` | Chiave primaria di cache per lingua, lingua del fetch TMDB e `mediaTitle` dei camei; al cambio lingua gli effetti interrogano `SeriesRepository` (TTL hit immediato se la copia è fresca, altrimenti 1 GET per serie/stagione nella nuova lingua). |
 | `force` | `handleRetrySeries`, `handleRetrySeason` | `true` (solo su Retry) | Su errore rete/stagione forza il bypass del TTL di 5 minuti se online, mantenendo il fallback IndexedDB se offline. |
-| `maxEpisodes` / `minPopularity` | `extractSeriesCameos` (default `cameoClassification.js`) | `2` / `2` (omessi nella View) | Distingue le guest star di breve apparizione (1–2 episodi, popolarità `>= 2`) dal cast ricorrente della serie in simmetria con `PersonDetail`, senza chiamate HTTP extra. |
+| `maxEpisodes` / `minPopularity` | `extractSeriesCameos` (default `CameoViewModel.js`) | `2` / `2` (omessi nella View) | Distingue le guest star di breve apparizione (1–2 episodi, popolarità `>= 2`) dal cast ricorrente della serie in simmetria con `PersonDetail`, senza chiamate HTTP extra. |
 | `size` | `series.getBackdropUrl(langKey, getDetailBackdropSize(isMobile))` | `'w780'` (mobile) / `'w1280'` (desktop) | Richiede direttamente al modello la variante del backdrop adeguata al viewport tramite `getDetailBackdropSize(isMobile)`, condivisa con `MediaTrailerCard` e `TVSeasonsSection` per evitare doppi download. |
 | `langKey` | Getter di `Series`, `Season`, `Episode` | `'it'` o `'en'` | Traduzione live e coerente di titolo, tagline, trama, generi, stato, episodi e ricalibrazione pillole in `TVSeasonSelection`. |
 

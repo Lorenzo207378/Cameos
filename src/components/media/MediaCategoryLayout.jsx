@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import MediaCard from './MediaCard.jsx';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { useElementOuterHeight } from '../../utils/domUtils.js';
+import { useElementOuterHeight } from '../../utils/dom/domUtils.js';
 
 /**
  * Shared category grid shell with fixed glass header, optional header actions, count badge,

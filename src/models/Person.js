@@ -42,5 +42,3 @@ export class Person {
     return this.deathday === null;
   }
 }
-
-export default Person;

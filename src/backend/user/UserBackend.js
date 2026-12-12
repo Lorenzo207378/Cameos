@@ -241,4 +241,3 @@ export class UserBackend {
 }
 
 export const userBackend = new UserBackend();
-export default UserBackend;

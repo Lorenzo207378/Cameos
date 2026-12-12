@@ -6,40 +6,33 @@ try {
   // Ignora se .env non presente
 }
 
-import {
-  IndexedDBService,
-  STORES,
-  BaseRepository,
-  SeriesRepository,
-  MovieRepository,
-  CameoRepository,
-  PersonRepository,
-  UserRepository,
-  SocialRepository,
-  NotificationRepository,
-  ReviewRepository
-} from '../src/repository/index.js';
-import {
-  UserBackend,
-  SocialBackend,
-  NotificationBackend,
-  ReviewBackend
-} from '../src/backend/index.js';
+import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
+import { BaseRepository } from '../src/repository/BaseRepository.js';
+import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
+import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
+import { PersonRepository } from '../src/repository/person/PersonRepository.js';
+import { UserRepository } from '../src/repository/user/UserRepository.js';
+import { SocialRepository } from '../src/repository/social/SocialRepository.js';
+import { NotificationRepository } from '../src/repository/notifications/NotificationRepository.js';
+import { ReviewRepository } from '../src/repository/reviews/ReviewRepository.js';
+import { UserBackend } from '../src/backend/user/UserBackend.js';
+import { SocialBackend } from '../src/backend/social/SocialBackend.js';
+import { NotificationBackend } from '../src/backend/notifications/NotificationBackend.js';
+import { ReviewBackend } from '../src/backend/reviews/ReviewBackend.js';
 import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
-import {
-  User,
-  Series,
-  Season,
-  Episode,
-  Movie,
-  Person,
-  Cameo,
-  FriendRequest,
-  Notification,
-  Review,
-  MediaStats,
-  normalizeMediaReference
-} from '../src/models/utils/index.js';
+import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
+import { User } from '../src/models/User.js';
+import { Series } from '../src/models/Series.js';
+import { Season } from '../src/models/Season.js';
+import { Episode } from '../src/models/Episode.js';
+import { Movie } from '../src/models/Movie.js';
+import { Person } from '../src/models/Person.js';
+import { Cameo } from '../src/models/Cameo.js';
+import { FriendRequest } from '../src/models/FriendRequest.js';
+import { Notification } from '../src/models/Notification.js';
+import { Review } from '../src/models/Review.js';
+import { MediaStats } from '../src/models/MediaStats.js';
+import { normalizeMediaReference } from '../src/models/utils/modelUtils.js';
 
 /**
  * Lightweight W3C-compliant IDBFactory mock to test the native IndexedDB code path
@@ -208,7 +201,7 @@ async function main() {
 
   const seriesRepo = new SeriesRepository(undefined, storage);
   const movieRepo = new MovieRepository(undefined, storage);
-  const cameoRepo = new CameoRepository(undefined, storage);
+  const cameoVm = new CameoViewModel({ language: 'it-IT' });
   const personRepo = new PersonRepository(undefined, storage);
 
   // 1. ONLINE FETCH & INDEXEDDB PERSISTENCE
@@ -251,9 +244,9 @@ async function main() {
   assert.ok(personProfile instanceof Person, 'personRepo.getPersonProfile must return Person');
   console.log(`Online Person salvato in IndexedDB: "${personProfile.name}"`);
 
-  const actorCareerCameos = cameoRepo.extractActorCameos(personProfile);
-  assert.ok(Array.isArray(actorCareerCameos) && actorCareerCameos.length > 0, 'cameoRepo.extractActorCameos must return non-empty array');
-  assert.ok(actorCareerCameos[0] instanceof Cameo, 'cameoRepo.extractActorCameos[0] must be Cameo');
+  const actorCareerCameos = cameoVm.extractActorCameos(personProfile);
+  assert.ok(Array.isArray(actorCareerCameos) && actorCareerCameos.length > 0, 'cameoVm.extractActorCameos must return non-empty array');
+  assert.ok(actorCareerCameos[0] instanceof Cameo, 'cameoVm.extractActorCameos[0] must be Cameo');
   console.log(`Online Actor Career Cameos (Opzione 1A): ${actorCareerCameos.length} camei (es. ${actorCareerCameos[0].mediaTitle})`);
 
   // 2. FRESH OVERWRITE TEST (ONLINE)
@@ -322,7 +315,7 @@ async function main() {
   const offlineFilmography = buildPersonFilmography(offlinePerson);
   assert.ok(offlineFilmography.profile instanceof Person && offlineFilmography.cast.length > 0, 'Offline filmography must be derived from cached Person in STORES.PERSONS');
 
-  const offlineCameos = cameoRepo.extractActorCameos(offlinePerson);
+  const offlineCameos = cameoVm.extractActorCameos(offlinePerson);
   assert.ok(Array.isArray(offlineCameos) && offlineCameos.length > 0, 'Offline extractActorCameos must derive cameos from cached Person');
   assert.ok(offlineCameos[0] instanceof Cameo, 'Offline extractActorCameos[0] must be Cameo');
   console.log(`Offline Cameos derivati (Opzione 1A): ${offlineCameos[0].mediaTitle} (${offlineCameos[0].cameoBadge})`);

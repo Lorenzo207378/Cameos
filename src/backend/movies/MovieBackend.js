@@ -1,7 +1,7 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
 import { Movie, isMediaUpcoming } from '../../models/Movie.js';
 import { MOVIE_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
-import { MediaCatalogBackend } from '../MediaCatalogBackend.js';
+import { MediaCatalogBackend } from '../base/MediaCatalogBackend.js';
 
 /**
  * MovieBackend
@@ -14,11 +14,7 @@ export class MovieBackend extends MediaCatalogBackend {
    * @param {import('../../service/ApiService.js').ApiService} [apiService]
    */
   constructor(apiService = defaultApiService) {
-    super(apiService);
-  }
-
-  async getGenres(params = {}) {
-    return this._getGenres('movie', params);
+    super(apiService, 'movie');
   }
 
   /**
@@ -103,4 +99,3 @@ export class MovieBackend extends MediaCatalogBackend {
 }
 
 export const movieBackend = new MovieBackend();
-export default MovieBackend;

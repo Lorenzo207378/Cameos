@@ -1,5 +1,7 @@
 import { BaseViewModel } from '../base/BaseViewModel.js';
-import { movieRepository, seriesRepository, personRepository } from '../../repository/index.js';
+import { movieRepository } from '../../repository/movies/MovieRepository.js';
+import { seriesRepository } from '../../repository/series/SeriesRepository.js';
+import { personRepository } from '../../repository/person/PersonRepository.js';
 import { normalizeSearchRequest, matchSearchGenres, MAX_SEARCH_PAGE_BATCH } from '../../utils/media/search.js';
 import { translate } from '../../utils/language/translations.js';
 
@@ -136,7 +138,7 @@ export class SearchViewModel extends BaseViewModel {
 
   async _genreSections(query, language, force = false) {
     const registries = await Promise.allSettled(this.media.map(async (media) => {
-      const data = await media.repository.getGenres({ language, ...(force ? { force: true } : {}) });
+      const data = await media.repository.getGenresList({ language, ...(force ? { force: true } : {}) });
       return data.genres.map((genre) => ({ ...genre, mediaType: media.type }));
     }));
     const genres = matchSearchGenres(query, registries.flatMap((result) => result.status === 'fulfilled' ? result.value : []));
@@ -206,5 +208,3 @@ export class SearchViewModel extends BaseViewModel {
 
   retrySearch = async () => this.search(this.state.query, this.state.filter, this.language, { force: true });
 }
-
-export default SearchViewModel;

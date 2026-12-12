@@ -18,12 +18,10 @@ flowchart LR
     View --> CVM["CameoViewModel\n(getMovieCastAndCameos sincrono)"]
 
     MVM --> MRepo["MovieRepository\n(STORES.MOVIES, TTL 5m)"]
-    CVM --> CRepo["CameoRepository\n(delega pura, zero I/O)"]
 
     MRepo <--> IDB[("IndexedDBService\nSTORES.MOVIES")]
 
-    MRepo --> MBack["MovieBackend\n(extends BaseBackend)"]
-    CRepo --> CBack["CameoBackend"] --> Class["cameoClassification.js\n(extractCameosFromMovieCast)"]
+    MRepo --> MBack["MovieBackend\n(extends MediaCatalogBackend)"]
 
     MBack --> API["ApiService + ApiServiceHelpers\n(1 GET nella lingua attiva + append)"]
     API --> TMDB[("TMDB API v3\nGET /movie/{id}")]
@@ -32,7 +30,7 @@ flowchart LR
 Al mount su `/movie/:id`, `MovieDetail.jsx` esegue **un solo flusso di rete** e **una derivazione sincrona in memoria**:
 
 1. **Dettagli completi del film (`selectedMovie`)**: `MovieViewModel.loadMovieDetails({ movieId: id, appendCredits: true, language: normalizedLang })` esegue **1 GET** verso `/movie/{id}?append_to_response=credits,watch/providers,videos,recommendations,similar,images&include_image_language=<lang>,null&include_video_language=<lang>,en,null` nella lingua attiva (`normalizedLang`) e restituisce un modello [Movie](file:///C:/GitHub_Repositories/Cameos/src/models/Movie.js) completo di cast, crew, provider streaming, immagini, trailer e singola pagina di media correlati (`relatedMedia`, uniti e ordinati con priorità ai generi condivisi da [relatedMedia.js](file:///C:/GitHub_Repositories/Cameos/src/models/utils/relatedMedia.js)).
-2. **Cast disgiunto e camei del film (`cast`, `cameos`)**: invece di effettuare un'ulteriore GET su `/movie/{id}`, la pagina delega al ViewModel `CameoViewModel.getMovieCastAndCameos(movie, { language: normalizedLang })` → `extractMovieCameos` → `CameoRepository.extractCameosFromMovie` → `CameoBackend.extractCameosFromMovie` → `extractCameosFromMovieCast` ([cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/cameoClassification.js)) e filtra i camei dal cast nel ViewModel via `excludeCameosFromCast`. Questo garantisce **0 richieste HTTP aggiuntive**, **0 logica di filtraggio nella View** e piena disponibilità offline dei camei ogni volta che il film nella lingua attiva è presente in `STORES.MOVIES`.
+2. **Cast disgiunto e camei del film (`cast`, `cameos`)**: invece di effettuare un'ulteriore GET su `/movie/{id}`, la pagina delega al ViewModel `CameoViewModel.getMovieCastAndCameos(movie, { language: normalizedLang })` → `extractMovieCameos` → `extractCameosFromMovieCast` ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js)) e filtra i camei dal cast nel ViewModel via `excludeCameosFromCast`. Questo garantisce **0 richieste HTTP aggiuntive**, **0 logica di filtraggio nella View** e piena disponibilità offline dei camei ogni volta che il film nella lingua attiva è presente in `STORES.MOVIES`.
 3. **Carosello "Potrebbe interessarti anche" (`movie.relatedMedia`)**: renderizzato via [MediaCarousel](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCarousel.jsx) (`type="movie"`) subito dopo `CameoCarousel` e prima di `ReviewSection`. Mostra i film correlati estratti dalla singola pagina di `recommendations` + `similar` con **0 chiamate extra**, auto-hide se vuoto e cache offline inclusa nel record `STORES.MOVIES`.
 
 ---
@@ -61,7 +59,7 @@ Al mount su `/movie/:id`, `MovieDetail.jsx` esegue **un solo flusso di rete** e 
 
 ---
 
-### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `MovieRepository`, `CameoRepository`)
+### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `MovieRepository`)
 
 #### Dettagli film (`MovieRepository.getMovieDetails`)
 [MovieRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L197-L210) delega a [BaseRepository._executeEntityDetails](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L343-L382):
@@ -78,9 +76,6 @@ Al mount su `/movie/:id`, `MovieDetail.jsx` esegue **un solo flusso di rete** e 
    - Online: interroga `MovieBackend.getMovieDetails` nella lingua attiva, salva il record `isComplete: true` sotto `movie:<id>:<lang>` (lasciando intatte eventuali copie in altre lingue) e lo restituisce.
    - Offline o su errore di rete (anche con `force: true`): cerca esclusivamente tra i record con `record.language === lang` (prima sulla chiave esatta `movie:<id>:<lang>`, poi filtrando l'indice `id` per la stessa lingua, preferendo `isComplete: true`). Non esiste alcun fallback cross-lingua: se offline manca la copia nella lingua attiva, rilancia un errore controllato che fa mostrare a `MovieDetail.jsx` lo stato di errore con pulsante `Riprova`. Per il flusso completo vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
 
-#### Derivazione camei (`CameoRepository.extractCameosFromMovie`)
-[CameoRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/cameos/CameoRepository.js) espone un delegato sincrono privo di I/O (`this.backend.extractCameosFromMovie(movie, options)`), speculare al già esistente `extractCameosFromGuestStars`.
-
 ---
 
 ### 1.4 Layer Backend, Classificazione Camei & Sorgente Remota
@@ -89,13 +84,13 @@ Al mount su `/movie/:id`, `MovieDetail.jsx` esegue **un solo flusso di rete** e 
   - Esegue **1 GET** verso `GET /movie/{id}` nella lingua attiva con `append_to_response=credits,watch/providers,videos,recommendations,similar,images`, `include_image_language=<langKey>,null` e `include_video_language=<langKey>,en,null` (oppure `en,null` se già in inglese).
   - `enrichWithImageUrls` ([ApiServiceHelpers.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiServiceHelpers.js)) seleziona gli URL di `posterUrl` e `backdropUrl` dalla galleria `images` per la lingua richiesta (con fallback ai `*_path` di TMDB) e ripulisce i campi grezzi. Per i dettagli completi di costruzione URL e immagini vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
   - Restituisce `new Movie(data)`, in cui `dedupeCast` ([formatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters.js)) fonde eventuali crediti duplicati dello stesso attore, `formatWatchProviders` normalizza/reidrata le piattaforme streaming in istanze `WatchProvider` e `formatTrailers` normalizza i trailer YouTube/Vimeo.
-- **Classificazione pura camei (`cameoClassification.js`)** ([cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/cameoClassification.js)):
-  - `MAIN_CAST_CUTOFF = 8`: soglia che separa il cast principale (primi 8 attori accreditati) dai ruoli secondari; `DEFAULT_CAMEO_MIN_POPULARITY = 2`: soglia unificata condivisa con film, serie, episodi e pagina persona (`CameoBackend.getActorMovieCameos`).
+- **Classificazione pura camei (`CameoViewModel.js`)** ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js)):
+  - `MAIN_CAST_CUTOFF = 8`: soglia che separa il cast principale (primi 8 attori accreditati) dai ruoli secondari; `DEFAULT_CAMEO_MIN_POPULARITY = 2`: soglia unificata condivisa con film, serie, episodi e pagina persona (`extractAllActorCareerCameos`).
   - `extractCameosFromMovieCast(movieData, { minPopularity = DEFAULT_CAMEO_MIN_POPULARITY, language, excludeMainCast = false })`:
     1. Raggruppa eventuali crediti ripetuti per lo stesso attore (`order` minimo, popolarità massima, ruoli fusi via `mergeCharacterRoles`), analizza i ruoli tramite `analyzeCameoRole` (rileva `self`/`himself`/`herself`/`se stesso`/`cameo`/`uncredited` o corrispondenza col nome dell'attore) e verifica `isFamousGuest = (order || 0) >= 8 && popularity >= minPopularity`.
     2. Costruisce istanze [Cameo](file:///C:/GitHub_Repositories/Cameos/src/models/Cameo.js) complete di `cameoBadge` (`Cameo (Se stesso)`, `Cameo`, `Special Guest Star`) e `mediaTitle` nella lingua attiva.
     3. Ordina gli elementi evidenziati per popolarità decrescente.
-    4. Quando `excludeMainCast: true` (default di `CameoBackend.extractCameosFromMovie`), applica `excludeMainCastCameos` per rimuovere i primi 8 attori del cast principale anche se accreditati come `"Himself"`/`"Self"`.
+    4. Quando `excludeMainCast: true` (default di `CameoViewModel.extractMovieCameos`), applica `excludeMainCastCameos` per rimuovere i primi 8 attori del cast principale anche se accreditati come `"Himself"`/`"Self"`.
     5. `CameoViewModel.getMovieCastAndCameos` rimuove dal `cast` restituito alla View gli attori già presenti in `cameos` tramite `excludeCameosFromCast` ([formatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters.js)), mantenendo `CastCarousel` e `CameoCarousel` strettamente disgiunti.
 
 ---
@@ -108,7 +103,7 @@ Al mount su `/movie/:id`, `MovieDetail.jsx` esegue **un solo flusso di rete** e 
 | `appendCredits` | `loadMovieDetails` → `MovieRepository` | `true` | Richiede `credits,watch/providers,videos,recommendations,similar,images` in **1 sola GET** nella lingua attiva e marca il record IndexedDB come `isComplete: true`. |
 | `language` / `normalizedLang` | Hook → VM → Repo → API / `extractMovieCameos` | `'it-IT'` o `'en-US'` | Determina lingua del fetch TMDB, partizionamento cache `movie:<id>:<lang>` e `mediaTitle` dei camei; al cambio lingua `useEffect` interroga `MovieRepository` (TTL hit locale immediato se la copia è fresca, altrimenti 1 GET nella nuova lingua). |
 | `force` | `handleRetryMovie` → `loadMovieDetails` | `true` (solo su Retry) | Su errore rete/cache, forza il bypass del TTL di 5 minuti se online, mantenendo il fallback automatico su IndexedDB se offline. |
-| `minPopularity` | `extractMovieCameos` (default `DEFAULT_CAMEO_MIN_POPULARITY`) | `2` (omesso nella View) | Soglia unificata di popolarità TMDB (`cameoClassification.js`) per promuovere a `Special Guest Star` gli attori accreditati oltre le prime 8 posizioni (`order >= 8`), simmetrica con `PersonDetail`. |
+| `minPopularity` | `extractMovieCameos` (default `DEFAULT_CAMEO_MIN_POPULARITY`) | `2` (omesso nella View) | Soglia unificata di popolarità TMDB (`CameoViewModel.js`) per promuovere a `Special Guest Star` gli attori accreditati oltre le prime 8 posizioni (`order >= 8`), simmetrica con `PersonDetail`. |
 | `excludeMainCast` | `extractMovieCameos` (default) | `true` | Evita che protagonisti già in cima a `CastCarousel` compaiano anche in `CameoCarousel` (es. attori che interpretano se stessi in meta-film). |
 | `size` | `movie.getBackdropUrl(langKey, getDetailBackdropSize(isMobile))` | `'w780'` (mobile) / `'w1280'` (desktop) | Richiede direttamente al modello la variante adeguata al viewport tramite `getDetailBackdropSize(isMobile)` ([imageUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/imageUtils.js)), riutilizzata identica anche da `MediaTrailerCard` per evitare doppi download. |
 | `langKey` | Getter di `Movie` in `MovieDetail`, `MediaOverview`, `MediaDetail` | `'it'` o `'en'` | Parametro esplicito su `getTitle`, `getTagline`, `getOverview`, `getGenres`, `getRuntime`, `getBudget`, `getRevenue`, `getStatusLabel`, `getPosterUrl`, `getBackdropUrl` per tradurre live senza dipendere da `localStorage`. |

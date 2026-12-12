@@ -6,7 +6,7 @@ import { MediaCatalogRepository } from '../src/repository/MediaCatalogRepository
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { BaseViewModel } from '../src/viewmodel/base/BaseViewModel.js';
 import { MediaCatalogViewModel, isValidNumericParam } from '../src/viewmodel/base/MediaCatalogViewModel.js';
-import { useProfileLoader } from '../src/viewmodel/index.js';
+import { useProfileLoader } from '../src/viewmodel/useProfileLoader.js';
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
 import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
 import { Movie } from '../src/models/Movie.js';
@@ -107,7 +107,7 @@ test('MediaCatalogViewModel.loadPagination: single-page load, same-language revi
 });
 
 test('CameoViewModel: minimal BaseViewModel state and Cameo.getMediaTitle fallbacks', () => {
-  const vm = new CameoViewModel(/** @type {any} */ ({}), { language: 'it-IT' });
+  const vm = new CameoViewModel({ language: 'it-IT' });
   assert.ok(vm instanceof BaseViewModel);
   assert.equal(vm instanceof MediaCatalogViewModel, false);
   assert.equal('actorCameos' in vm.state, false);

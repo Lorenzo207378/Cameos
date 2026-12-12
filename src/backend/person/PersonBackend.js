@@ -56,4 +56,3 @@ export class PersonBackend {
 }
 
 export const personBackend = new PersonBackend();
-export default PersonBackend;

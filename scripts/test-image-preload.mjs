@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTmdbSrcSet, getDetailBackdropSize, preloadImages } from '../src/utils/imageUtils.js';
+import { buildTmdbSrcSet, getDetailBackdropSize, preloadImages } from '../src/utils/dom/imageUtils.js';
 import { getProfileSrc, IMAGE_PLACEHOLDERS } from '../src/models/utils/modelUtils.js';
 
 function mockImages(t) {

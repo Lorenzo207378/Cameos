@@ -4,11 +4,9 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
-import {
-  filterByMediaType,
-  useProfileLoader
-} from '../viewmodel/index.js';
-import { useElementOuterHeight, useGoBack, useScrollToTop } from '../utils/domUtils.js';
+import { useProfileLoader } from '../viewmodel/useProfileLoader.js';
+import { filterByMediaType } from '../viewmodel/user/UserViewModel.js';
+import { useElementOuterHeight, useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import ProfileGuestCard from '../components/profile/ProfileGuestCard.jsx';

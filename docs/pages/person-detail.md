@@ -18,12 +18,10 @@ flowchart LR
     View --> CVM["CameoViewModel\n(extractActorCameos sincrono)"]
 
     PVM --> PRepo["PersonRepository\n(STORES.PERSONS)"]
-    CVM --> CRepo["CameoRepository\n(delega pura, zero I/O)"]
 
     PRepo <--> IDB[("IndexedDBService\nSTORES.PERSONS")]
 
     PRepo --> PBack["PersonBackend\n(getPersonProfile)"]
-    CRepo --> CBack["CameoBackend"] --> Class["cameoClassification.js\n(extractAllActorCareerCameos)"]
 
     PBack --> API["ApiService + ApiServiceHelpers\n(1 GET nella lingua attiva + append)"]
     API --> TMDB[("TMDB API v3\nGET /person/{id}")]
@@ -32,7 +30,7 @@ flowchart LR
 Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo flusso di rete** e **due derivazioni sincrone in memoria**:
 
 1. **Profilo e filmografia (`personProfile`, `filmography`)**: `PersonViewModel.loadPersonFilmography({ personId: id, language: normalizedLang })` chiama `PersonRepository.getPersonProfile` (**1 sola GET** verso `/person/{id}?append_to_response=tv_credits,movie_credits&language=<lang>` nella lingua attiva, salvato nel solo store `STORES.PERSONS`) e deriva in memoria `{ profile: Person, cast, crew }` tramite `buildPersonFilmography` ([personFilmography.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/personFilmography.js)).
-2. **Camei di carriera (`cameos`)**: invece di lanciare chiamate di rete duplicate per camei film/TV, la pagina deriva i camei in memoria dal modello [Person](file:///C:/GitHub_Repositories/Cameos/src/models/Person.js) già caricato (che conserva `movieCredits` e `tvCredits`) tramite `CameoViewModel.extractActorCameos(activeProfile)` → `CameoRepository.extractActorCameos` → `CameoBackend.extractActorCameos` → `extractAllActorCareerCameos` ([cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/cameoClassification.js)). Questo garantisce **0 GET extra** (`-67%` richieste rispetto alle 3 GET storiche), **0 store IndexedDB duplicati** e piena disponibilità offline non appena la persona nella lingua attiva è in cache.
+2. **Camei di carriera (`cameos`)**: invece di lanciare chiamate di rete duplicate per camei film/TV, la pagina deriva i camei in memoria dal modello [Person](file:///C:/GitHub_Repositories/Cameos/src/models/Person.js) già caricato (che conserva `movieCredits` e `tvCredits`) tramite `CameoViewModel.extractActorCameos(activeProfile)` → `extractAllActorCareerCameos` ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js)). Questo garantisce **0 GET extra** (`-67%` richieste rispetto alle 3 GET storiche), **0 store IndexedDB duplicati** e piena disponibilità offline non appena la persona nella lingua attiva è in cache.
 
 ---
 
@@ -58,7 +56,7 @@ Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo 
 
 ---
 
-### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `PersonRepository`, `CameoRepository`)
+### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `PersonRepository`)
 
 #### Profilo persona (`PersonRepository.getPersonProfile`)
 [PersonRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/person/PersonRepository.js#L57-L71) utilizza `BaseRepository._executeEntityDetails` su `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js)):
@@ -72,9 +70,6 @@ Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo 
   2. Offline o su errore di rete (anche con `force: true`): consulta `STORES.PERSONS` tramite `_getLocalEntity(..., lang)`. La filmografia viene poi derivata in memoria da `PersonViewModel` tramite `buildPersonFilmography` ([personFilmography.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/personFilmography.js)).
   3. **Isolamento linguistico rigoroso**: nessun fallback cross-lingua; se offline manca la copia nella lingua attiva, rilancia un errore controllato che fa mostrare a `PersonDetail.jsx` lo stato di errore con pulsante `Riprova`. Per i dettagli completi vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
 
-#### Derivazione camei (`CameoRepository.extractActorCameos`)
-[CameoRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/cameos/CameoRepository.js#L45-L53) è un delegato sincrono puro privo di I/O (`this.backend.extractActorCameos(person, options)`), identico a `extractCameosFromMovie` e `extractCameosFromSeries`. Lo store `STORES.CAMEOS` è stato rimosso.
-
 ---
 
 ### 1.4 Layer Backend, Classificazione Camei & Sorgente Remota
@@ -84,7 +79,7 @@ Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo 
   - `enrichWithImageUrls` ([ApiServiceHelpers.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiServiceHelpers.js)) converte ricorsivamente `profile_path` (`w185`), `poster_path` (`w500`) e `backdrop_path` (`w780`) in URL completi. Per i dettagli vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
 - **Derivazione filmografia in memoria (`buildPersonFilmography`)** ([personFilmography.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/personFilmography.js)):
   - Modulo puro nel layer ViewModel (`src/viewmodel/person/`): filtra i media esclusi (`isExcludedMedia`: documentari, talk show, reality, news), proietta i crediti in un formato uniforme (`mediaType`, `releaseDate`, `firstAirDate`, `voteAverage`, `voteCount`, `popularity`, `upcoming`) e li ordina per `popularity` (default, serie prima dei film a parità) o `date`.
-- **Classificazione camei carriera (`extractAllActorCareerCameos`)** ([cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/backend/cameos/cameoClassification.js#L203-L296)):
+- **Classificazione camei carriera (`extractAllActorCareerCameos`)** ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js)):
   - Legge sia i campi camelCase del modello `Person` (`movieCredits`/`tvCredits`) sia quelli snake_case grezzi TMDB (`movie_credits`/`tv_credits`).
   - Applica regole simmetriche rispetto alle schede Film/Serie: `MAIN_CAST_CUTOFF = 8` (film con `order >= 8`), `MAX_SERIES_CAMEO_EPISODES = 2` (serie con `1..2` episodi), `DEFAULT_CAMEO_MIN_POPULARITY = 2`, più bypass esplicito per ruoli `Self`/`Cameo`/`Uncredited`.
   - Combina film e serie TV, deduplica per `(mediaType, mediaId)` e ordina per popolarità decrescente.
@@ -102,7 +97,7 @@ Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo 
 | `sortBy` | `loadPersonFilmography` → `buildPersonFilmography` | `'popularity'` (default) | Ordina in memoria i caroselli per popolarità TMDB decrescente (o data), mettendo in evidenza le opere più note dell'artista. |
 | `language` / `normalizedLang` | Hook → VM → Repo → API | `'it-IT'` o `'en-US'` | Governa lingua di biografia e titoli filmografia/camei, partizionamento cache per lingua e ricaricamento live su cambio lingua. |
 | `force` | `handleRetryPerson` → `loadPersonFilmography` | `true` (solo su Retry) | Su errore rete/offline, bypassa il TTL di 5 minuti se online preservando il fallback IndexedDB se offline. |
-| `minPopularity` | `extractActorCameos` (default `DEFAULT_CAMEO_MIN_POPULARITY`) | `2` (omesso nella View) | Soglia unificata (`cameoClassification.js`) condivisa tra film, serie, episodi e pagina persona. |
+| `minPopularity` | `extractActorCameos` (default `DEFAULT_CAMEO_MIN_POPULARITY`) | `2` (omesso nella View) | Soglia unificata (`CameoViewModel.js`) condivisa tra film, serie, episodi e pagina persona. |
 | `size` | `person.getProfileUrl(langKey, 'h632')` / `'w185'` | `'h632'` (`src` + `421w`), `'w185'` (`185w`) | Garantisce ritratto nitido su schermi desktop/Retina (`.actor-header-portrait` fino a `192px` → `384px` a 2× DPR) allineando preload hero e `<img>`. |
 | `langKey` | Getter di `Person`, `Cameo`, `MediaCard` | `'it'` o `'en'` | Traduzione live di ritratto, titoli camei (`getMediaTitle`), date (`formatDate`), badge dipartimento e stato anagrafico. |
 

@@ -1,4 +1,4 @@
-import { isNetworkOnline } from '../../utils/networkStatus.js';
+import { isNetworkOnline } from '../../utils/network/networkStatus.js';
 import { normalizeLanguage as normalizeLangTag } from '../../utils/language/languages.js';
 
 /**
@@ -231,5 +231,3 @@ export class BaseViewModel {
     }
   }
 }
-
-export default BaseViewModel;

@@ -1,6 +1,8 @@
 import { defaultDb, defaultFirestoreAdapter } from '../firestoreAdapter.js';
 import { notificationBackend as defaultNotificationBackend } from '../notifications/NotificationBackend.js';
-import { FriendRequest, NOTIFICATION_TYPES, extractFriendUid, uniqueStrings } from '../../models/utils/index.js';
+import { FriendRequest } from '../../models/FriendRequest.js';
+import { NOTIFICATION_TYPES } from '../../models/Notification.js';
+import { extractFriendUid, uniqueStrings } from '../../models/utils/modelUtils.js';
 
 const FRIEND_REQUESTS_COLLECTION = 'friend_requests';
 const USERS_COLLECTION = 'users';
@@ -236,4 +238,3 @@ export class SocialBackend {
 }
 
 export const socialBackend = new SocialBackend();
-export default SocialBackend;
