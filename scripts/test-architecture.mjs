@@ -198,29 +198,23 @@ test('headless storage isolates saved and retrieved records and supports compoun
   assert.equal(await storage.get(STORES.EPISODES, 'episode'), null);
 });
 
-test('upcoming series retain premiere, returning-season and failure fallbacks', async () => {
+test('upcoming seasons retain returning-season detection and reject ongoing or failed items', async () => {
   let detail;
-  const backend = new SeriesBackend({ fetch: async () => {
+  const backend = new SeriesBackend({ getTvSeriesSummary: async () => {
     if (detail instanceof Error) throw detail;
     return detail;
   } });
   const today = '2030-01-01';
-  detail = { status: 'Planned', seasons: [{ season_number: 1, name: 'First', air_date: '2031-02-01' }] };
-  let result = await backend._enrichUpcomingSeriesItem({ id: 1, firstAirDate: '2031-01-01' }, today, 'en-US');
-  assert.deepEqual(result.upcomingSeason, { seasonNumber: 1, name: 'First', airDate: '2031-02-01' });
-  detail = { seasons: [{ season_number: 2, air_date: today }], next_episode_to_air: { season_number: 3, episode_number: 1, air_date: today } };
-  result = await backend._enrichUpcomingSeriesItem({ id: 1, firstAirDate: '2020-01-01' }, today);
-  assert.equal(result.upcomingSeason.seasonNumber, 2);
+  detail = { status: 'Returning Series', seasons: [{ season_number: 2, air_date: today }], next_episode_to_air: { season_number: 3, episode_number: 1, air_date: today } };
+  let result = await backend._enrichUpcomingSeasonItem({ id: 1, firstAirDate: '2020-01-01' }, today);
+  assert.equal(result?.upcomingSeason?.seasonNumber, 2);
   detail.seasons = [];
-  result = await backend._enrichUpcomingSeriesItem({ id: 1, firstAirDate: '2020-01-01' }, today);
-  assert.equal(result.upcomingSeason.seasonNumber, 3);
+  result = await backend._enrichUpcomingSeasonItem({ id: 1, firstAirDate: '2020-01-01' }, today);
+  assert.equal(result?.upcomingSeason?.seasonNumber, 3);
   detail.next_episode_to_air.episode_number = 2;
-  assert.ok(await backend._enrichUpcomingSeriesItem({ id: 1, firstAirDate: '2020-01-01' }, today));
-  detail.first_air_date = '2020-01-01';
-  assert.equal(await backend._enrichUpcomingSeriesItem({ id: 1, firstAirDate: '2020-01-01' }, today), null);
-  const item = { id: 1, firstAirDate: '2031-01-01' };
+  assert.equal(await backend._enrichUpcomingSeasonItem({ id: 1, firstAirDate: '2020-01-01' }, today), null);
   detail = new Error('detail unavailable');
-  assert.equal(await backend._enrichUpcomingSeriesItem(item, today), item);
+  assert.equal(await backend._enrichUpcomingSeasonItem({ id: 1, firstAirDate: '2020-01-01' }, today), null);
 });
 
 test('career cameos preserve movie billing thresholds, TV episode limits, explicit roles and exclusions', () => {

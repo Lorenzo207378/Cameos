@@ -20,7 +20,7 @@ flowchart LR
 
     SRepo <--> IDB[("IndexedDBService\nQUERIES / SERIES")]
 
-    SRepo --> SBack["SeriesBackend\n(extends BaseBackend + upcomingSeason)"]
+    SRepo --> SBack["SeriesBackend\n(extends MediaCatalogBackend + upcomingSeason)"]
 
     SBack --> API["ApiService + ApiServiceHelpers\n(Coda max 10, Dedup, Lingua attiva)"]
 
@@ -30,7 +30,7 @@ flowchart LR
 Al mount, `TVSeries.jsx` avvia **due flussi dati indipendenti** orchestrati da `SeriesViewModel.loadSeriesFeed()`:
 
 1. **Serie TV in tendenza (`trendingSeries`)** — slider Hero Top 10 del mese.
-2. **Prossime uscite + 12 categorie di genere (`upcomingSeries`, `categorySeries`)** — orchestrate in parallelo seguendo l'ordine di [SERIES_CATEGORY_CONFIG](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryConfig.js#L62-L115) (allineato 1:1 all'ordine visivo dei 13 caroselli, inclusa la categoria `kids` dopo `family` e prima di `warPolitics`) e paginabili incrementalmente allo scorrimento.
+2. **Prossime uscite e Nuove stagioni (`upcoming`) + 13 categorie di genere (`categorySeries`, inclusa `talk`)** — orchestrate in parallelo seguendo l'ordine di [SERIES_CATEGORY_CONFIG](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryConfig.js#L62-L119) (allineato 1:1 all'ordine visivo dei 14 caroselli, con `kids` tra `family` e `warPolitics` e `talk` dedicato ai Talk Show in chiusura) e paginabili incrementalmente allo scorrimento.
 
 ---
 
@@ -75,7 +75,7 @@ Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositori
 | Repository & Metodo | Store principale | Formato `cacheKey` | Effetti secondari di salvataggio |
 | :--- | :--- | :--- | :--- |
 | [SeriesRepository.getTrendingSeries](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L162-L179) | `STORES.QUERIES` | `trending_series:language=<lang>&limit=10&onlyReleased=true&page=1&timeWindow=month` | Inserisce le singole `Series` in `STORES.SERIES` (`series:<id>:<lang>`, `isComplete: false`) **solo se assenti** |
-| [SeriesRepository.getUpcomingSeries](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L108-L123) | `STORES.QUERIES` | `upcoming_series:language=<lang>&page=<p>` | Inserisce le singole `Series` in `STORES.SERIES` (`isComplete: false`, solo se assenti) e ri-applica `isMediaUpcoming(series, today)` contro la data odierna anche sui risultati da cache (preservando sia premiere future sia stagioni successive con `upcomingSeason.airDate >= today`) |
+| [SeriesRepository.getUpcomingSeries](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js) | `STORES.QUERIES` | `upcoming_series:language=<lang>&page=<p>` | Inserisce le singole `Series` in `STORES.SERIES` (`isComplete: false`, solo se assenti) e ri-applica `isMediaUpcoming(series, today)` contro la data odierna anche sui risultati da cache (preservando sia nuove serie con `firstAirDate > today` sia stagioni di ritorno con `upcomingSeason.airDate >= today` e congelando in cache l'ordine casuale generato dal Backend) |
 | [SeriesRepository.getSeriesByCategory](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L135-L149) | `STORES.QUERIES` | `category_series_<key>:categoryKey=<key>&language=<lang>&page=<p>` | Inserisce le singole `Series` in `STORES.SERIES` (`isComplete: false`, solo se assenti) |
 
 - **Nessuna sovrascrittura in `STORES.SERIES` ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L148-L169))**: `_cacheEntitiesFromList` utilizza `putMany(STORES.SERIES, recordsToPut, { shouldReplace: (existing) => !existing })`. Una serie scaricata in formato sommario da un carosello viene inserita nello store solo se la chiave `series:<id>:<lang>` non esiste ancora, preservando intatti sia i dettagli completi (`isComplete: true`, con stagioni, crediti aggregati, trailer e provider) sia le copie salvate in altre lingue.
@@ -88,7 +88,7 @@ Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositori
 #### `ApiService` e `ApiServiceHelpers` ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js), [ApiServiceHelpers.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiServiceHelpers.js))
 
 - **Autenticazione CORS-simple**: invia l'API key v3 via `?api_key=...` (senza header custom → niente preflight `OPTIONS`).
-- **Coda FIFO a concorrenza limitata (`MAX_CONCURRENT_REQUESTS = 10`)**: l'ordine di `SERIES_CATEGORY_CONFIG` (`upcoming`, `crime`, `drama`, `comedy`, ..., `kids`, `warPolitics`, `western`, `soap`) rispecchia 1:1 la sequenza visiva così che i caroselli nel viewport iniziale abbiano priorità in coda.
+- **Coda FIFO a concorrenza limitata (`MAX_CONCURRENT_REQUESTS = 10`)**: l'ordine di `SERIES_CATEGORY_CONFIG` (`upcoming`, `crime`, `drama`, `comedy`, ..., `kids`, `warPolitics`, `western`, `soap`, `talk`) rispecchia 1:1 la sequenza visiva così che i caroselli nel viewport iniziale abbiano priorità in coda.
 - **Deduplicazione HTTP in-flight + Retry automatico**: condivide fetch identiche, clona i payload e riprova automaticamente su errori di rete (200 ms, con fallback Bearer) e `429`/`5xx` (300 ms).
 - **Fetch nella sola lingua attiva (`1 GET`)**: ogni operazione di lista o dettaglio interroga TMDB esclusivamente con `language=<normalizedLang>` (`it-IT` o `en-US`) e converte i percorsi immagine tramite `enrichWithImageUrls`. Per la costruzione degli endpoint, dei parametri `append_to_response` e degli URL immagine vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
 
@@ -97,18 +97,15 @@ Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositori
 1. **Trending (`SeriesBackend.getTrendingSeries`)** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js)):
    - Endpoint: `GET /discover/tv` nella lingua attiva con `sort_by=popularity.desc`, `first_air_date.gte=<oggi - 30gg>`, `first_air_date.lte=<oggi>` (finestra mobile ultimi 30 giorni per `timeWindow: 'month'`).
    - Post-processing: filtra `firstAirDate <= oggi` (`onlyReleased: true`), taglia ai primi `limit: 10` e mappa in `new Series(item)`.
-2. **Prossime uscite (`SeriesBackend.getUpcomingSeries`)** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)):
-   - Esegue **due chiamate `discover` in parallelo** nella lingua attiva:
-     - **Nuove serie (premiere)**: `this.apiService.getUpcomingSeries({ page, language })` → `GET /discover/tv` con `first_air_date.gte=<oggi>`, `sort_by=popularity.desc`.
-     - **Serie di ritorno con nuova stagione**: `this.apiService.discoverTv({ sort_by: 'popularity.desc', 'air_date.gte': today, 'first_air_date.lte': today, page, language })` con fallback controllato a pagina vuota se questa sola chiamata fallisce.
-   - **Merge e arricchimento parallelo**: unisce e deduplica i candidati per `id`, quindi arricchisce i candidati con `Promise.all(candidates.map(...))` interrogando `GET /tv/{id}` nella lingua attiva (la concorrenza HTTP resta vincolata al tetto unico `MAX_CONCURRENT_REQUESTS = 10` della coda FIFO in `ApiService`) per estrarre `status` e `upcomingSeason` tramite [findUpcomingSeason](file:///C:/GitHub_Repositories/Cameos/src/backend/series/upcomingSeason.js#L11-L40):
-     - Se `first_air_date > oggi`: restituisce `{ seasonNumber: 1, name, airDate }`.
-     - Altrimenti cerca una stagione con `seasonNumber > 1` e `air_date >= oggi`, oppure `next_episode_to_air` con `episode_number === 1`, `season_number > 1` e `air_date >= oggi`.
-     - **Normalizzazione del nome stagione (`normalizeSeasonName`)** ([upcomingSeason.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/upcomingSeason.js#L4-L8)): conserva i titoli personalizzati nella lingua del fetch (es. *"Il Capitolo Finale"*), ma converte etichette generiche come `"Stagione 3"` / `"Season 3"` o stringhe vuote in `null`, delegando a `MediaCard` la formattazione dinamica nella lingua attiva (`t('detail.seasonLabel')`).
-   - Calcola `total_pages = Math.max(brandNewData.total_pages || 1, returningData.total_pages || 1)`, filtra con `isMediaUpcoming(item, today)` e mappa in `new Series(item)`.
-3. **12 Categorie di genere (`SeriesBackend.getSeriesByCategory`)** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js)):
-   - Endpoint: `GET /discover/tv` nella lingua attiva con `page`, `sort_by=popularity.desc`, `first_air_date.lte=<oggi>` (esclude serie non ancora andate in onda), `with_genres=<genreId>`:
-     - `crime` (`80`), `drama` (`18`), `comedy` (`35`), `sciFiFantasy` (`10765`), `animation` (`16`), `mystery` (`9648`), `actionAdventure` (`10759`), `family` (`10751`), `kids` (`10762`), `warPolitics` (`10768`), `western` (`37`), `soap` (`10766`).
+2. **Prossime uscite e Nuove stagioni (`SeriesBackend.getUpcomingSeries`)** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)):
+   - Coordina in parallelo **due chiamate distinte** nella lingua attiva (`Promise.all`, con fallback controllato a lista vuota se `getUpcomingSeasons` fallisce):
+     - **`getNewUpcomingSeries`**: 1 sola GET `this.apiService.getUpcomingSeries({ page, language, without_genres: '99,10764,10763' })` (`first_air_date.gte=<oggi>`), filtra `isMediaUpcoming(item, today)` con **0 chiamate `/tv/{id}`**.
+     - **`getUpcomingSeasons`**: `this.apiService.discoverTv({ sort_by: 'popularity.desc', 'air_date.gte': today, 'first_air_date.lte': today, with_status: '0', without_genres: '99,10764,10763', page, language })`, arricchisce solo le candidate di ritorno via `_enrichUpcomingSeasonItem` (`ApiService.getTvSeriesSummary`, coda FIFO max 10) + [findUpcomingSeason](file:///C:/GitHub_Repositories/Cameos/src/backend/series/upcomingSeason.js) (solo `season_number > 1` future; `normalizeSeasonName` converte etichette generiche `"Stagione X"`/`"Season X"` in `null`).
+   - Inserisce le nuove stagioni dentro la lista delle nuove serie in posizioni casuali (`insertRandomly`) una sola volta nel Backend (ordine poi preservato in cache `upcoming_series` per il TTL di 5 min) e calcola `total_pages = Math.max(...)`.
+3. **13 Categorie di genere (`SeriesBackend.getSeriesByCategory`)** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js), [MediaCatalogBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/base/MediaCatalogBackend.js)):
+   - Endpoint: `GET /discover/tv` nella lingua attiva con `page`, `sort_by=popularity.desc`, `first_air_date.lte=<oggi>`, `with_genres=<genreId>` e `without_genres`:
+     - Le 12 categorie narrative inviano `without_genres=99,10767,10764,10763` (escludono documentari, talk show, reality e news anche se presenti come genere secondario) + guard `!isExcludedMedia`: `crime` (`80`), `drama` (`18`), `comedy` (`35`), `sciFiFantasy` (`10765`), `animation` (`16`), `mystery` (`9648`), `actionAdventure` (`10759`), `family` (`10751`), `kids` (`10762`), `warPolitics` (`10768`), `western` (`37`), `soap` (`10766`).
+     - La categoria dedicata `talk` (`10767`) invia `without_genres=99,10764,10763` (come `upcoming`), raccogliendo i talk show in un unico carosello dedicato.
 
 ---
 

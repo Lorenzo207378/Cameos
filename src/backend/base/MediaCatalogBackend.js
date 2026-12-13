@@ -1,6 +1,12 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
 import { normalizeMediaSearch, emptySearchPage } from '../../utils/media/search.js';
-import { isExcludedMedia } from '../../models/utils/mediaLabels.js';
+import {
+  EXCLUDED_MOVIE_GENRES_PARAM,
+  EXCLUDED_TV_GENRES_PARAM,
+  EXCLUDED_TV_WITH_TALK_GENRES_PARAM,
+  TALK_SHOW_GENRE_ID,
+  isExcludedMedia
+} from '../../models/utils/mediaLabels.js';
 
 /**
  * MediaCatalogBackend
@@ -67,18 +73,24 @@ export class MediaCatalogBackend {
 
     const categoryConfig = categoryConfigMap[categoryKey] || {};
     const today = new Date().toISOString().slice(0, 10);
+    const isTalkCategory = categoryConfig.genreId === TALK_SHOW_GENRE_ID;
+    const withoutGenres = this.mediaType === 'movie'
+      ? EXCLUDED_MOVIE_GENRES_PARAM
+      : (isTalkCategory ? EXCLUDED_TV_WITH_TALK_GENRES_PARAM : EXCLUDED_TV_GENRES_PARAM);
 
-    // Interroga `/discover` limitando ai titoli gia' usciti (<= oggi) e applicando eventuale filtro genere/parametri extra.
+    // Interroga `/discover` limitando ai titoli gia' usciti (<= oggi) ed escludendo generi non narrativi.
     const data = await discoverCall({
       page,
       sort_by: sortBy,
       [dateField]: today,
       language,
+      without_genres: withoutGenres,
       ...(categoryConfig.genreId ? { with_genres: categoryConfig.genreId } : {}),
       ...(categoryConfig.additionalParams || {})
     });
 
-    return this._mapPaginatedResults(data, (item) => new ModelClass(item));
+    const filteredResults = (data.results || []).filter((item) => isTalkCategory || !isExcludedMedia(item));
+    return this._mapPaginatedResults({ ...data, results: filteredResults }, (item) => new ModelClass(item));
   }
 
   /**
@@ -87,7 +99,7 @@ export class MediaCatalogBackend {
    * @param {Record<string, any>|undefined} params
    * @param {{
    *   dateFields: [string, string],
-   *   trendingCall: (timeWindow: string, opts: { page: number, language?: string }) => Promise<Record<string, any>>,
+   *   trendingCall: (timeWindow: string, opts: { page: number, language?: string, without_genres?: string }) => Promise<Record<string, any>>,
    *   ModelClass: function(new:T, Object)
    * }} config
    */
@@ -100,8 +112,11 @@ export class MediaCatalogBackend {
       limit = 10
     } = params || {};
 
-    const data = await trendingCall(timeWindow, { page, language });
-    let items = data.results || [];
+    const withoutGenres = this.mediaType === 'movie'
+      ? EXCLUDED_MOVIE_GENRES_PARAM
+      : EXCLUDED_TV_GENRES_PARAM;
+    const data = await trendingCall(timeWindow, { page, language, without_genres: withoutGenres });
+    let items = (data.results || []).filter((item) => !isExcludedMedia(item));
 
     // Esclude i titoli non ancora usciti se richiesto dallo slider hero.
     if (onlyReleased) {

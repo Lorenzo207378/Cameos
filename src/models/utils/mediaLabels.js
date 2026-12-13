@@ -72,9 +72,14 @@ export function getLocalizedGenres(genres, lang = undefined) {
  * Excluded genre IDs on TMDb (Documentaries, Talk Shows, Reality Shows, News)
  * Strips non-narrative content (making-of, retrospectives, talk/reality/news) to keep scripted fiction.
  */
+export const TALK_SHOW_GENRE_ID = 10767;
+export const EXCLUDED_MOVIE_GENRES_PARAM = '99';
+export const EXCLUDED_TV_GENRES_PARAM = '99,10767,10764,10763';
+export const EXCLUDED_TV_WITH_TALK_GENRES_PARAM = '99,10764,10763';
+
 const EXCLUDED_GENRES = Object.freeze(new Set([
   99,    // Documentary (Film & TV)
-  10767, // Talk Show (TV)
+  TALK_SHOW_GENRE_ID, // Talk Show (TV)
   10764, // Reality (TV)
   10763  // News (TV)
 ]));

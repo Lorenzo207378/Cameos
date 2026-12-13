@@ -7,19 +7,15 @@ function normalizeSeasonName(name) {
   return trimmed;
 }
 
-/** Identify the next season using the existing premiere and returning-series rules. */
-export function findUpcomingSeason(item, detail, today) {
-  const firstAir = String(item.firstAirDate || item.first_air_date || detail.first_air_date || '').slice(0, 10);
-  if (firstAir && firstAir > today) {
-    const firstSeason = (detail.seasons || []).find((season) => (season.season_number ?? season.seasonNumber) === 1);
-    return {
-      seasonNumber: 1,
-      name: normalizeSeasonName(firstSeason?.name),
-      airDate: firstSeason?.air_date || firstAir
-    };
-  }
+/**
+ * Identify the next upcoming season (> 1) for a returning TV series.
+ * @param {Object} detail
+ * @param {string} today
+ * @returns {{ seasonNumber: number, name: string|null, airDate: string }|null}
+ */
+export function findUpcomingSeason(detail, today) {
+  if (!detail) return null;
 
-  // Check returning series for an upcoming season premiere or future season
   const futureSeason = (detail.seasons || []).find(
     (season) => (season.season_number ?? season.seasonNumber) > 1 && season.air_date && season.air_date >= today
   );

@@ -329,6 +329,16 @@ export class ApiService {
   }
 
   /**
+   * GET /tv/{series_id} (lightweight summary without append_to_response)
+   * @param {number|string} seriesId
+   * @param {Record<string, any>} [params={}]
+   * @returns {Promise<any>}
+   */
+  getTvSeriesSummary(seriesId, params = {}) {
+    return this.fetch(`/tv/${seriesId}`, params);
+  }
+
+  /**
    * GET /tv/{series_id}
    * @param {number|string} seriesId
    * @param {Record<string, any>} [params={}]

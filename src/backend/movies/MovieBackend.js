@@ -1,5 +1,6 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
 import { Movie, isMediaUpcoming } from '../../models/Movie.js';
+import { EXCLUDED_MOVIE_GENRES_PARAM, isExcludedMedia } from '../../models/utils/mediaLabels.js';
 import { MOVIE_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 import { MediaCatalogBackend } from '../base/MediaCatalogBackend.js';
 
@@ -26,9 +27,13 @@ export class MovieBackend extends MediaCatalogBackend {
    */
   async getUpcomingMovies({ page = 1, language = undefined } = {}) {
     /** @type {import('../../service/ApiServiceHelpers.js').ApiPage} */
-    const data = await this.apiService.getUpcomingMovies({ page, language });
+    const data = await this.apiService.getUpcomingMovies({
+      page,
+      language,
+      without_genres: EXCLUDED_MOVIE_GENRES_PARAM
+    });
     const today = new Date().toISOString().slice(0, 10);
-    const futureMovies = (data.results || []).filter((item) => isMediaUpcoming(item, today));
+    const futureMovies = (data.results || []).filter((item) => isMediaUpcoming(item, today) && !isExcludedMedia(item));
     return this._mapPaginatedResults({ ...data, results: futureMovies }, (item) => new Movie(item));
   }
 

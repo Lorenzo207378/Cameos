@@ -2056,8 +2056,8 @@ try {
   assert.equal(seriesLoadMoreRenders.trending, 0, 'loadMore on crime must not re-render TrendingMediaCardSlider');
   assert.deepEqual(
     await evaluate('Array.from(document.querySelectorAll(".media-carousel .media-carousel-title-link"), el => el.getAttribute("href").split("/").pop())'),
-    ['upcoming','crime','drama','comedy','sciFiFantasy','animation','mystery','actionAdventure','family','kids','warPolitics','western','soap'],
-    'TVSeries must render all 13 categories in exact visual order with kids between family and warPolitics'
+    ['upcoming','crime','drama','comedy','sciFiFantasy','animation','mystery','actionAdventure','family','kids','warPolitics','western','soap','talk'],
+    'TVSeries must render all 14 categories in exact visual order with kids between family and warPolitics and talk at the end'
   );
   await evaluate('window.switchSeriesLanguage("en")');
   await until('[...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "soap EN 100")', 'TVSeries language switch must translate series titles');
@@ -2068,7 +2068,7 @@ try {
   await evaluate('window.switchSeriesLanguage("it")');
   await until('[...document.querySelectorAll(".media-card-title")].some(el => el.textContent === "soap IT 100")', 'Restoring Italian language on TVSeries updates series titles');
   await evaluate('window.restoreSeriesEdge()');
-  console.log('PASS TVSeries.jsx 13-category order with kids, section retry recovery, language switch and clean revisit');
+  console.log('PASS TVSeries.jsx 14-category order with kids and talk, section retry recovery, language switch and clean revisit');
 
   await viewport(1280);
   await evaluate('window.mountMovieDetailEdge("error")');
@@ -2383,12 +2383,12 @@ try {
   await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'Load More must append page 2');
   const categoryCallsBeforeSwitch = await evaluate('window.movieCategoryEdgeStats.calls.length');
   await evaluate('window.switchMovieCategoryLanguage("en")');
-  await until('document.querySelector(".category-title")?.textContent === "Action" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Movie 1 EN"', 'Language switch on MovieCategory must reload clean page 1 in en-US');
+  await until('document.querySelector(".category-title")?.textContent === "Action & Adrenaline" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Movie 1 EN"', 'Language switch on MovieCategory must reload clean page 1 in en-US');
   assert.equal(await evaluate('window.movieCategoryEdgeStats.calls.length'), categoryCallsBeforeSwitch + 1, 'Language switch on MovieCategory must request single page 1 in en-US via repository');
   assert.equal(await evaluate('window.movieCategoryEdgeStats.calls.at(-1)?.language'), 'en-US');
   assert.ok((await evaluate('document.querySelector(".count-pill")?.textContent || ""')).includes('1 Film') === false && (await evaluate('document.querySelector(".count-pill")?.textContent || ""')).includes('1 Movies'), 'Derived countLabel must translate live to EN');
   await evaluate('window.switchMovieCategoryLanguage("it")');
-  await until('document.querySelector(".category-title")?.textContent === "Azione" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Film 1 IT"', 'Restoring Italian reloads MovieCategory page 1 in IT');
+  await until('document.querySelector(".category-title")?.textContent === "Azione & Adrenalina" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Film 1 IT"', 'Restoring Italian reloads MovieCategory page 1 in IT');
   await evaluate('document.querySelector(".load-more-btn").click()');
   await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'Load More in IT appends page 2 before testing page 3 failure');
   await evaluate('window.setMovieCategoryMode("error-page3"); document.querySelector(".load-more-btn").click()');
@@ -2429,12 +2429,12 @@ try {
   await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'TVSeriesCategory Load More must append page 2');
   const seriesCategoryCallsBeforeSwitch = await evaluate('window.seriesCategoryEdgeStats.calls.length');
   await evaluate('window.switchSeriesCategoryLanguage("en")');
-  await until('document.querySelector(".category-title")?.textContent === "Drama" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Series 1 EN"', 'Language switch on TVSeriesCategory must reload clean page 1 in en-US');
+  await until('document.querySelector(".category-title")?.textContent === "Most Acclaimed Drama Series" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Series 1 EN"', 'Language switch on TVSeriesCategory must reload clean page 1 in en-US');
   assert.equal(await evaluate('window.seriesCategoryEdgeStats.calls.length'), seriesCategoryCallsBeforeSwitch + 1, 'Language switch on TVSeriesCategory must request single page 1 in en-US via repository');
   assert.equal(await evaluate('window.seriesCategoryEdgeStats.calls.at(-1)?.language'), 'en-US');
   assert.ok((await evaluate('document.querySelector(".count-pill")?.textContent || ""')).includes('1 TV Series'), 'Derived TV countLabel must translate live to EN');
   await evaluate('window.switchSeriesCategoryLanguage("it")');
-  await until('document.querySelector(".category-title")?.textContent === "Dramma" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Serie 1 IT"', 'Restoring Italian reloads TVSeriesCategory page 1 in IT');
+  await until('document.querySelector(".category-title")?.textContent === "Serie Drammatiche Più Acclamate" && Array.from(document.querySelectorAll(".media-category-grid .media-card-title"), el => el.textContent).join("|") === "Serie 1 IT"', 'Restoring Italian reloads TVSeriesCategory page 1 in IT');
   await evaluate('document.querySelector(".load-more-btn").click()');
   await until('document.querySelectorAll(".media-category-grid .media-card-title").length === 2', 'TVSeriesCategory Load More in IT appends page 2 before testing page 3 failure');
   await evaluate('window.setSeriesCategoryMode("error-page3"); document.querySelector(".load-more-btn").click()');

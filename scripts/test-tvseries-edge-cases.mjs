@@ -4,9 +4,15 @@ import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
 import { SeriesBackend } from '../src/backend/series/SeriesBackend.js';
+import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
 import { findUpcomingSeason } from '../src/backend/series/upcomingSeason.js';
 import { Series } from '../src/models/Series.js';
 import { isMediaUpcoming } from '../src/models/utils/modelUtils.js';
+import {
+  EXCLUDED_MOVIE_GENRES_PARAM,
+  EXCLUDED_TV_GENRES_PARAM,
+  EXCLUDED_TV_WITH_TALK_GENRES_PARAM
+} from '../src/models/utils/mediaLabels.js';
 import { SERIES_CATEGORY_CONFIG } from '../src/utils/media/mediaCategoryConfig.js';
 import { getSeriesCarouselSections } from '../src/utils/media/mediaCategoryPresentation.js';
 import { translate } from '../src/utils/language/translations.js';
@@ -46,9 +52,17 @@ test('SERIES_CATEGORY_CONFIG fetch order matches getSeriesCarouselSections visua
   }
 
   // Slice items resolved properly from categorySeries
+  assert.equal(sectionsIt[0].key, 'upcoming');
   assert.equal(sectionsIt[0].items[0].id, 1);
+  assert.equal(sectionsIt[1].key, 'crime');
   assert.equal(sectionsIt[1].items[0].id, 2);
   assert.equal(sectionsIt[kidsIdx].items[0].id, 3);
+
+  // Series upcoming headers use series-specific copy (never movie copy)
+  assert.equal(sectionsIt[0].title, 'Prossime Uscite & Nuove Stagioni');
+  assert.equal(sectionsIt[0].subtitle, 'Anteprime, Nuove Serie & Grandi Ritorni');
+  assert.equal(sectionsEn[0].title, 'Upcoming Series & New Seasons');
+  assert.equal(sectionsEn[0].subtitle, 'New Shows, Premieres & Returning Hits');
 
   // Every section must have distinct, localized, non-empty title and subtitle in both IT and EN
   for (const [lang, sections] of [['it', sectionsIt], ['en', sectionsEn]]) {
@@ -105,14 +119,23 @@ test('SeriesViewModel: loadTrendingSeries defaults to onlyReleased:true and revi
   assert.equal(vm.state.categoryPagination.crime.error, 'Series category offline');
 });
 
-test('SeriesBackend.getUpcomingSeries uses bilingual discoverTv for returning series and avoids hardcoded Italian season labels', async () => {
-  let discoverTvCalled = false;
+test('SeriesBackend runs distinct getNewUpcomingSeries (1 GET) and getUpcomingSeasons (with_status=0) and combines them in getUpcomingSeries', async () => {
+  let detailCalls = 0;
+  let discoverParams = null;
   const backend = new SeriesBackend(/** @type {any} */ ({
     async getUpcomingSeries() {
-      return { page: 1, total_pages: 1, total_results: 0, results: [] };
+      return {
+        page: 1,
+        total_pages: 1,
+        total_results: 2,
+        results: [
+          { id: 10, name: 'New Future Show', first_air_date: '2099-03-01' },
+          { id: 11, name: 'Already Aired', first_air_date: '2020-01-01' }
+        ]
+      };
     },
-    async discoverTv() {
-      discoverTvCalled = true;
+    async discoverTv(params) {
+      discoverParams = params;
       return {
         page: 1,
         total_pages: 1,
@@ -120,7 +143,8 @@ test('SeriesBackend.getUpcomingSeries uses bilingual discoverTv for returning se
         results: [{ id: 50, names: { it: 'Serie IT', en: 'Series EN' }, first_air_date: '2020-01-01' }]
       };
     },
-    async fetch() {
+    async getTvSeriesSummary() {
+      detailCalls += 1;
       return {
         status: 'Returning Series',
         first_air_date: '2020-01-01',
@@ -129,25 +153,42 @@ test('SeriesBackend.getUpcomingSeries uses bilingual discoverTv for returning se
     }
   }));
 
-  const res = await backend.getUpcomingSeries({ page: 1, language: 'it-IT' });
-  assert.equal(discoverTvCalled, true, 'Returning series must use bilingual discoverTv');
-  assert.equal(res.results.length, 1);
-  assert.equal(res.results[0].getName('it'), 'Serie IT');
-  assert.equal(res.results[0].getName('en'), 'Series EN');
-  assert.deepEqual(res.results[0].upcomingSeason, { seasonNumber: 3, name: null, airDate: '2099-06-01' });
+  // 1. Brand-new upcoming series require 1 GET and zero per-item detail fetches
+  const brandNew = await backend.getNewUpcomingSeries({ page: 1, language: 'it-IT' });
+  assert.deepEqual(brandNew.results.map((s) => s.id), [10]);
+  assert.equal(detailCalls, 0, 'getNewUpcomingSeries must not run per-item detail fetches');
+
+  // 2. Returning upcoming seasons use discoverTv with with_status=0 and enrich season > 1 without hardcoded Italian labels
+  const returning = await backend.getUpcomingSeasons({ page: 1, language: 'it-IT' });
+  assert.equal(discoverParams?.with_status, '0', 'getUpcomingSeasons must filter Returning Series via with_status=0');
+  assert.equal(detailCalls, 1);
+  assert.equal(returning.results.length, 1);
+  assert.equal(returning.results[0].getName('it'), 'Serie IT');
+  assert.equal(returning.results[0].getName('en'), 'Series EN');
+  assert.deepEqual(returning.results[0].upcomingSeason, { seasonNumber: 3, name: null, airDate: '2099-06-01' });
+
+  // 3. Combined getUpcomingSeries runs both calls without enriching new series and includes both sets
+  detailCalls = 0;
+  const combined = await backend.getUpcomingSeries({ page: 1, language: 'it-IT' });
+  assert.equal(detailCalls, 1, 'Combined getUpcomingSeries must only fetch details for returning season candidates');
+  assert.deepEqual(combined.results.map((s) => s.id).sort((a, b) => a - b), [10, 50]);
 
   // Custom season titles are preserved while generic or missing labels defer to localized UI formatting
   assert.equal(
-    findUpcomingSeason({ firstAirDate: '2020-01-01' }, { seasons: [{ season_number: 2, name: 'Season 2', air_date: '2099-01-01' }] }, '2030-01-01')?.name,
+    findUpcomingSeason({ seasons: [{ season_number: 2, name: 'Season 2', air_date: '2099-01-01' }] }, '2030-01-01')?.name,
     null
   );
   assert.equal(
-    findUpcomingSeason({ firstAirDate: '2020-01-01' }, { next_episode_to_air: { season_number: 4, episode_number: 1, air_date: '2099-01-01' } }, '2030-01-01')?.name,
+    findUpcomingSeason({ next_episode_to_air: { season_number: 4, episode_number: 1, air_date: '2099-01-01' } }, '2030-01-01')?.name,
     null
   );
   assert.equal(
-    findUpcomingSeason({ firstAirDate: '2020-01-01' }, { seasons: [{ season_number: 2, name: 'Final Chapter', air_date: '2099-01-01' }] }, '2030-01-01')?.name,
+    findUpcomingSeason({ seasons: [{ season_number: 2, name: 'Final Chapter', air_date: '2099-01-01' }] }, '2030-01-01')?.name,
     'Final Chapter'
+  );
+  assert.equal(
+    findUpcomingSeason({ seasons: [{ season_number: 1, name: 'Premiere', air_date: '2099-01-01' }] }, '2030-01-01'),
+    null
   );
 
   // loadUpcomingSeries stores upcoming strictly in categorySeries.upcoming without flat duplicates
@@ -190,7 +231,7 @@ test('isMediaUpcoming validates upcomingSeason.airDate against today and SeriesR
     false
   );
 
-  // Offline cached upcoming query filters out series whose upcomingSeason already aired while keeping future ones
+  // Offline cached upcoming_series query filters out series whose upcomingSeason already aired while keeping future ones
   const storage = new IndexedDBService();
   const repo = new SeriesRepository(/** @type {any} */ ({}), storage);
   const queryKey = repo.buildCacheKey('upcoming_series', { page: 1, language: 'it-IT' });
@@ -209,4 +250,97 @@ test('isMediaUpcoming validates upcomingSeason.airDate against today and SeriesR
   repo.setOnlineOverride(false);
   const offline = await repo.getUpcomingSeries({ page: 1, language: 'it-IT' });
   assert.deepEqual(offline.results.map((series) => series.id), [2]);
+});
+
+test('Catalog discover endpoints apply without_genres while keeping talk shows in upcoming (new + returning) and the dedicated talk carousel', async () => {
+  const tvCalls = [];
+  const seriesBackend = new SeriesBackend(/** @type {any} */ ({
+    async discoverTv(params) {
+      tvCalls.push({ op: 'discoverTv', params });
+      return {
+        page: 1,
+        total_pages: 1,
+        total_results: 2,
+        results: [
+          { id: 1, name: 'Pure Sitcom', genre_ids: [35], first_air_date: '2020-01-01' },
+          { id: 2, name: 'Late Night Talk', genre_ids: [35, 10767], first_air_date: '2020-01-01' }
+        ]
+      };
+    },
+    async getUpcomingSeries(params) {
+      tvCalls.push({ op: 'getUpcomingSeries', params });
+      return {
+        page: 1,
+        total_pages: 1,
+        total_results: 1,
+        results: [{ id: 3, name: 'Future Talk', genre_ids: [10767], first_air_date: '2099-01-01' }]
+      };
+    },
+    async getTrendingTv(_tw, params) {
+      tvCalls.push({ op: 'getTrendingTv', params });
+      return {
+        page: 1,
+        total_pages: 1,
+        total_results: 2,
+        results: [
+          { id: 10, name: 'Drama Hit', genre_ids: [18], first_air_date: '2020-01-01' },
+          { id: 11, name: 'Talk Hit', genre_ids: [10767], first_air_date: '2020-01-01' }
+        ]
+      };
+    },
+    async getTvSeriesSummary() {
+      return {
+        status: 'Returning Series',
+        seasons: [{ season_number: 2, name: 'Season 2', air_date: '2099-06-01' }]
+      };
+    }
+  }));
+
+  // Standard category excludes talk shows both remotely and defensively
+  const comedy = await seriesBackend.getSeriesByCategory('comedy', { page: 1, language: 'it-IT' });
+  assert.equal(tvCalls[0].params.without_genres, EXCLUDED_TV_GENRES_PARAM);
+  assert.deepEqual(comedy.results.map((s) => s.id), [1]);
+
+  // Dedicated talk carousel targets genre 10767 and keeps talk shows
+  const talk = await seriesBackend.getSeriesByCategory('talk', { page: 1, language: 'it-IT' });
+  assert.equal(tvCalls[1].params.with_genres, 10767);
+  assert.equal(tvCalls[1].params.without_genres, EXCLUDED_TV_WITH_TALK_GENRES_PARAM);
+  assert.deepEqual(talk.results.map((s) => s.id), [1, 2]);
+
+  // Trending excludes talk shows
+  const trending = await seriesBackend.getTrendingSeries({ language: 'it-IT' });
+  assert.equal(tvCalls[2].params.without_genres, EXCLUDED_TV_GENRES_PARAM);
+  assert.deepEqual(trending.results.map((s) => s.id), [10]);
+
+  // Upcoming (getNewUpcomingSeries + getUpcomingSeasons) retain talk shows while excluding documentaries/reality/news
+  const newUpcoming = await seriesBackend.getNewUpcomingSeries({ page: 1, language: 'it-IT' });
+  assert.equal(tvCalls[3].params.without_genres, EXCLUDED_TV_WITH_TALK_GENRES_PARAM);
+  assert.deepEqual(newUpcoming.results.map((s) => s.id), [3]);
+
+  const upcomingSeasons = await seriesBackend.getUpcomingSeasons({ page: 1, language: 'it-IT' });
+  assert.equal(tvCalls[4].params.without_genres, EXCLUDED_TV_WITH_TALK_GENRES_PARAM);
+  assert.equal(tvCalls[4].params.with_status, '0');
+  assert.deepEqual(upcomingSeasons.results.map((s) => s.id), [1, 2]);
+
+  // Movies exclude documentaries (99) on categories, trending and upcoming
+  const movieCalls = [];
+  const movieBackend = new MovieBackend(/** @type {any} */ ({
+    async discoverMovie(params) {
+      movieCalls.push(params);
+      return { page: 1, total_pages: 1, results: [{ id: 1, title: 'Action' }, { id: 2, title: 'Doc', genre_ids: [99] }] };
+    },
+    async getUpcomingMovies(params) {
+      movieCalls.push(params);
+      return { page: 1, total_pages: 1, results: [{ id: 3, title: 'Future', release_date: '2099-01-01' }] };
+    },
+    async getTrendingMovies(_tw, params) {
+      movieCalls.push(params);
+      return { page: 1, total_pages: 1, results: [{ id: 4, title: 'Hit', release_date: '2020-01-01' }] };
+    }
+  }));
+  const actionMovies = await movieBackend.getMoviesByCategory('action', { page: 1, language: 'it-IT' });
+  await movieBackend.getUpcomingMovies({ page: 1, language: 'it-IT' });
+  await movieBackend.getTrendingMovies({ language: 'it-IT' });
+  assert.deepEqual(actionMovies.results.map((m) => m.id), [1]);
+  assert.ok(movieCalls.every((params) => params.without_genres === EXCLUDED_MOVIE_GENRES_PARAM));
 });

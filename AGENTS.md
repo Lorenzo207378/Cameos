@@ -64,7 +64,7 @@ In PowerShell usare `npm.cmd` (non `npm`) e `;` al posto di `&&`. Prima di chiud
 | Pagina | Stato | Documentazione | Note |
 | :--- | :--- | :--- | :--- |
 | `src/pages/Movies.jsx` | Completata | `docs/pages/movies.md` | Standard di riferimento per pagine catalogo; fetch monolingua per lingua attiva |
-| `src/pages/TVSeries.jsx` | Completata | `docs/pages/tv-series.md` | Allineata 1:1 a `Movies.jsx`, categoria `kids` integrata, `upcoming` su coda `ApiService` |
+| `src/pages/TVSeries.jsx` | Completata | `docs/pages/tv-series.md` | Allineata 1:1 a `Movies.jsx`, carosello unico `upcoming` (nuove serie 1 GET + nuove stagioni `> 1` `with_status=0` inserite casualmente), `without_genres` sulle discover, categorie `kids` e `talk` integrate |
 | `src/pages/MovieCategory.jsx` | Completata | `docs/pages/movie-category.md` | Guard categoria (`Object.hasOwn`), `requestError` isolato in `loadPagination`, cambio lingua per-language preservando pagine, alert append |
 | `src/pages/TVSeriesCategory.jsx` | Completata | `docs/pages/tv-series-category.md` | Allineata 1:1 a `MovieCategory.jsx`; guard categoria (`Object.hasOwn`), cambio lingua per-language preservando pagine, retry `force: true` |
 | `src/pages/MovieDetail.jsx` | Completata | `docs/pages/movie-detail.md` | Standard pagine dettaglio; 1 GET lingua attiva, derivazione camei locale (1A), `movieError` isolato, guard route e isolamento offline per lingua |

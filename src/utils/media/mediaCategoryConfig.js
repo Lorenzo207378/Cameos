@@ -111,5 +111,9 @@ export const SERIES_CATEGORY_CONFIG = Object.freeze({
   soap: {
     key: 'soap',
     genreId: 10766
+  },
+  talk: {
+    key: 'talk',
+    genreId: 10767
   }
 });

@@ -8,7 +8,7 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useMovieViewModel } from '../viewmodel/useViewModel.js';
 import { MOVIE_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
-import { getCategoryDisplayInfo } from '../utils/media/mediaCategoryPresentation.js';
+import { getMovieCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
 import '../css/media/mediaCategory.css';
 import '../css/common/elements.css';
 
@@ -26,8 +26,8 @@ export default function MovieCategory() {
   const { t, normalizedLang } = useTranslation();
   const { categoryMovies, categoryPagination, loadMoviesFromCategory } = useMovieViewModel({ language: normalizedLang });
 
-  const categoryInfo = useMemo(
-    () => (isValidCategory ? getCategoryDisplayInfo(categoryKey, t, 'movie') : null),
+  const categorySection = useMemo(
+    () => (isValidCategory ? getMovieCarouselSections(undefined, t).find((section) => section.key === categoryKey) : null),
     [categoryKey, isValidCategory, t]
   );
 
@@ -71,8 +71,8 @@ export default function MovieCategory() {
 
   return (
     <MediaCategoryLayout
-      title={categoryInfo?.name || categoryKey}
-      subtitle={categoryInfo?.subtitle || ''}
+      title={categorySection?.title || categoryKey}
+      subtitle={categorySection?.subtitle || ''}
       items={movies}
       type="movie"
       upcoming={categoryKey === 'upcoming'}

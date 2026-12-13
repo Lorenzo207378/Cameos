@@ -8,7 +8,7 @@ Documentazione tecnica della pagina [TVSeriesCategory.jsx](file:///C:/GitHub_Rep
 
 ### 1.1 Architettura e interazione tra i layer
 
-La pagina applica rigorosamente l'architettura **MVVM unidirezionale** (`View -> ViewModel -> Repository -> Backend -> ApiService / IndexedDB -> Models`): `TVSeriesCategory.jsx` non importa né interroga mai Repository, Backend, `ApiService`, `IndexedDBService` o `catalogData.js`. La configurazione statica delle 13 categorie serie è isolata in [mediaCategoryConfig.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryConfig.js), mentre i metadati di presentazione/i18n risiedono in [mediaCategoryPresentation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js).
+La pagina applica rigorosamente l'architettura **MVVM unidirezionale** (`View -> ViewModel -> Repository -> Backend -> ApiService / IndexedDB -> Models`): `TVSeriesCategory.jsx` non importa né interroga mai Repository, Backend, `ApiService`, `IndexedDBService` o `catalogData.js`. La configurazione statica delle 14 categorie serie (`upcoming` + 13 generi inclusa `talk`) è isolata in [mediaCategoryConfig.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryConfig.js), mentre i metadati di presentazione/i18n risiedono in [mediaCategoryPresentation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js).
 
 ```mermaid
 flowchart LR
@@ -16,7 +16,7 @@ flowchart LR
     SVM --> MCVM["MediaCatalogViewModel\n(loadPagination)"]
     MCVM --> SRepo["SeriesRepository\n(STORES.QUERIES + STORES.SERIES)"]
     SRepo <--> IDB[("IndexedDBService\nTTL 5m")]
-    SRepo --> SBack["SeriesBackend\n(extends BaseBackend)"]
+    SRepo --> SBack["SeriesBackend\n(extends MediaCatalogBackend)"]
     SBack --> API["ApiService + ApiServiceHelpers\n(1 GET nella lingua attiva)"]
     API --> TMDB[("TMDB API v3\n/discover/tv + /tv/{id} upcoming")]
 ```
@@ -51,7 +51,7 @@ Entrambi i flussi (`getSeriesByCategory` [L135-L149](file:///C:/GitHub_Repositor
 | Flusso | Store principale | Formato `cacheKey` | Effetti secondari |
 | :--- | :--- | :--- | :--- |
 | `getSeriesByCategory(key, params)` | `STORES.QUERIES` | `category_series_<key>:categoryKey=<key>&language=<lang>&page=<p>` | Inserisce le singole `Series` in `STORES.SERIES` (`isComplete: false`) **solo se assenti** (`shouldReplace: (existing) => !existing`) |
-| `getUpcomingSeries(params)` | `STORES.QUERIES` | `upcoming_series:language=<lang>&page=<p>` | Salva le `Series` in `STORES.SERIES` (non distruttivo) e ri-applica il filtro `isMediaUpcoming(series, today)` anche sui record letti da cache, scartando eventuali stagioni di ritorno già scadute |
+| `getUpcomingSeries(params)` | `STORES.QUERIES` | `upcoming_series:language=<lang>&page=<p>` | Salva le `Series` in `STORES.SERIES` (non distruttivo) e ri-applica `isMediaUpcoming(series, today)` anche sui record letti da cache, scartando eventuali stagioni di ritorno scadute |
 
 - **Deduplicazione in-flight e TTL 5 minuti per lingua**: richieste concorrenti sulla stessa chiave (es. React StrictMode) condividono la stessa `Promise` in `_catalogRequests`; con `force: false`, record della lingua attiva entro `300_000 ms` sono serviti subito da IndexedDB re-idratati in `new Series(...)`. Ogni lingua ha chiavi e TTL indipendenti.
 - **Network-First + Fallback offline isolato per lingua**: quando `handleRetry` passa `force: true`, se online bypassa il TTL e aggiorna la cache; se offline (anche con `force: true`), legge la cache locale della sola lingua attiva senza fallback cross-lingua, oppure lancia un errore controllato mostrato dalla UI con pulsante `Riprova`. Per i dettagli su smistamento locale/remoto e TTL vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
@@ -63,8 +63,7 @@ Entrambi i flussi (`getSeriesByCategory` [L135-L149](file:///C:/GitHub_Repositor
 - **`SeriesBackend.getSeriesByCategory`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)) → **`BaseBackend._getMediaByCategory`** ([BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js)) → **`ApiService.discoverTv`** ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js)):
   - Esegue **1 GET** `GET /discover/tv` nella sola lingua attiva (`language=<normalizedLang>`), filtrando `first_air_date.lte: today`, `sort_by: 'popularity.desc'` e `with_genres: config.genreId`.
   - Restituisce modelli [Series](file:///C:/GitHub_Repositories/Cameos/src/models/Series.js) nella lingua richiesta (con `posterUrl` e `backdropUrl` già risolti da `enrichWithImageUrls`).
-- **`SeriesBackend.getUpcomingSeries`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)) → **`ApiService.getUpcomingSeries`** ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js)) + **`ApiService.discoverTv`**:
-  - Unisce in parallelo le serie inedite (`first_air_date.gte: today`) e le serie di ritorno (`air_date.gte: today` & `first_air_date.lte: today`) nella lingua attiva, arricchisce i candidati con `Promise.all` su `GET /tv/{id}` (regolato dalla coda FIFO max 10 di `ApiService`) per individuare `status` e `upcomingSeason` (`findUpcomingSeason`) e rifiltra con `isMediaUpcoming(item, today)`.
+- **`SeriesBackend.getUpcomingSeries`** ([SeriesBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/series/SeriesBackend.js)): esegue in parallelo `getNewUpcomingSeries` (1 GET per le nuove serie, 0 chiamate `/tv/{id}`) e `getUpcomingSeasons` (`discoverTv` con `with_status: '0'` + arricchimento `/tv/{id}` solo per stagioni `> 1`), quindi inserisce le nuove stagioni in posizioni casuali dentro le nuove serie (`insertRandomly`).
 - Per costruzione chiamate TMDB e gestione immagini vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
 
 ---
@@ -73,13 +72,13 @@ Entrambi i flussi (`getSeriesByCategory` [L135-L149](file:///C:/GitHub_Repositor
 
 | Parametro | Layer / Chiamata | Valore in `TVSeriesCategory.jsx` | Motivazione tecnica |
 | :--- | :--- | :--- | :--- |
-| `category` (`categoryKey`) | `useParams()` → `loadSeriesFromCategory` | `:category` (default `'upcoming'`) | Seleziona la configurazione TMDB da `SERIES_CATEGORY_CONFIG`, i metadati da `getCategoryDisplayInfo` e lo slice in `categorySeries`/`categoryPagination`; validato con `Object.hasOwn`. |
+| `category` (`categoryKey`) | `useParams()` → `loadSeriesFromCategory` | `:category` (default `'upcoming'`) | Seleziona la configurazione TMDB da `SERIES_CATEGORY_CONFIG`, titolo e sottotitolo del carosello da `getSeriesCarouselSections` e lo slice in `categorySeries`/`categoryPagination`; validato con `Object.hasOwn`. |
 | `page` | `useEffect`, `handleRetry` | `1` | Su ingresso diretto, cambio lingua o retry carica sempre pagina `1` (`20` serie). |
 | `append` | `handleLoadMore` | `true` | Attiva il ramo incrementale di `loadPagination`, calcolando `currentPage + 1` e mantenendo intatte tutte le card già visualizzate. |
 | `language` / `normalizedLang` | Hook → VM → Repo → API | `'it-IT'` o `'en-US'` | Chiave di cache della query e lingua del singolo fetch TMDB; al cambio lingua il Repository serve subito pagina `1` dalla copia cache se entro il TTL di 5 minuti, altrimenti scarica pagina `1` nella nuova lingua. |
 | `force` | `handleRetry` | `true` (solo su Retry) | Forza il bypass del TTL di 5 minuti se online su tentativo esplicito dell'utente, mantenendo il fallback IndexedDB se offline. |
 | `first_air_date.lte` / `.gte` + `air_date.gte` | `BaseBackend` / `SeriesBackend` | Data odierna ISO `YYYY-MM-DD` | Separa le serie già uscite (categorie di genere) dalle nuove uscite e dalle serie di ritorno con stagione imminente (`upcoming`). |
-| `upcoming` | `MediaCategoryLayout` → `MediaCard` | `categoryKey === 'upcoming'` | Nasconde il badge voto e abilita i metadati della nuova stagione in arrivo sulle card `upcoming`. |
+| `upcoming` | `MediaCategoryLayout` → `MediaCard` | `Boolean(SERIES_CATEGORY_CONFIG[categoryKey]?.isUpcoming)` | Nasconde il badge voto e abilita i metadati di uscita / nuova stagione sulle card `upcoming`. |
 
 ---
 
@@ -122,9 +121,9 @@ flowchart TD
 | Hook | Codice / Dipendenze | Come funziona e perché viene usato |
 | :--- | :--- | :--- |
 | `useParams()` | `const { category } = useParams()` | Estrae lo slug `:category` dalla route e lo valida contro `SERIES_CATEGORY_CONFIG`. |
-| `useTranslation()` | `{ t, normalizedLang }` | Fornisce traduzioni per `getCategoryDisplayInfo` e tag esteso per `useSeriesViewModel` e fetch/retry. |
+| `useTranslation()` | `{ t, normalizedLang }` | Fornisce traduzioni per `getSeriesCarouselSections` e tag esteso per `useSeriesViewModel` e fetch/retry. |
 | `useSeriesViewModel({ language })` | Destrutturati `{ categorySeries, categoryPagination, loadSeriesFromCategory }` | Sottoscrive `sharedSeriesVM` in modo tearing-safe, condividendo in memoria le pagine già caricate da `TVSeries.jsx`. |
-| `useMemo` (`categoryInfo`) | Deps: `[categoryKey, isValidCategory, t]` | Risolve `{ name, fullTitle, subtitle }` tramite `getCategoryDisplayInfo(categoryKey, t, 'series')` solo al cambio categoria o lingua (saltato se categoria invalida). |
+| `useMemo` (`categorySection`) | Deps: `[categoryKey, isValidCategory, t]` | Risolve titolo e sottotitolo della sezione carosello corrispondente tramite `getSeriesCarouselSections(undefined, t)` solo al cambio categoria o lingua (saltato se categoria invalida). |
 | `useScrollToTop(categoryKey, !initialLoading)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `scrollRestoration = 'manual'` e resetta lo scroll di `window` solo a caricamento iniziale completato. |
 | `useEffect` (fetch iniziale / cambio lingua) | Deps: `[categoryKey, isValidCategory, normalizedLang, loadSeriesFromCategory]` | Invoca `loadSeriesFromCategory(categoryKey, { page: 1, language: normalizedLang })`: no-op immediato se la categoria è già in memoria nella stessa lingua, caricamento pulito di pagina `1` su ingresso diretto o cambio lingua. |
 | `useGoBack(APP_ROUTES.series)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L55-L60) | Torna alla vista precedente nella history interna o ripiega su `/Cameos/series` su accesso diretto. |

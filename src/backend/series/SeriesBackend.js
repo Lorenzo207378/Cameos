@@ -3,9 +3,26 @@ import { Series } from '../../models/Series.js';
 import { Season } from '../../models/Season.js';
 import { Episode } from '../../models/Episode.js';
 import { isMediaUpcoming } from '../../models/utils/modelUtils.js';
+import { EXCLUDED_TV_WITH_TALK_GENRES_PARAM } from '../../models/utils/mediaLabels.js';
 import { SERIES_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 import { findUpcomingSeason } from './upcomingSeason.js';
 import { MediaCatalogBackend } from '../base/MediaCatalogBackend.js';
+
+/**
+ * Insert extra items at random positions into a shallow copy of baseList.
+ * @template T
+ * @param {Array<T>} baseList
+ * @param {Array<T>} extraItems
+ * @returns {Array<T>}
+ */
+function insertRandomly(baseList, extraItems) {
+  const merged = [...baseList];
+  for (const item of extraItems) {
+    const index = Math.floor(Math.random() * (merged.length + 1));
+    merged.splice(index, 0, item);
+  }
+  return merged;
+}
 
 /**
  * SeriesBackend
@@ -21,83 +38,91 @@ export class SeriesBackend extends MediaCatalogBackend {
   }
 
   /**
-   * Helper to enrich a series item with status and upcoming season details.
-   * Identifies brand-new series (season 1 in future) and returning series with an upcoming season.
+   * Enrich a returning series candidate with its upcoming season (> 1) details.
    * @param {Object} item
    * @param {string} today
    * @param {string} [language]
    * @returns {Promise<Object|null>}
    */
-  async _enrichUpcomingSeriesItem(item, today, language) {
-    if (!item?.id) return item;
+  async _enrichUpcomingSeasonItem(item, today, language) {
+    if (!item?.id) return null;
     try {
-      const detail = await this.apiService.fetch(`/tv/${item.id}`, { language });
-      if (!detail) return item;
-
-      const status = detail.status || item.status || '';
-      const upcomingSeason = findUpcomingSeason(item, detail, today);
-      if (upcomingSeason) return { ...item, status, upcomingSeason };
-
-      if (isMediaUpcoming(item, today) || isMediaUpcoming(detail, today)) {
-        return { ...item, status };
-      }
-
-      return null;
+      const detail = await this.apiService.getTvSeriesSummary(item.id, { language });
+      const upcomingSeason = findUpcomingSeason(detail, today);
+      if (!upcomingSeason) return null;
+      return { ...item, status: detail.status || item.status || '', upcomingSeason };
     } catch {
-      return item;
+      return null;
     }
   }
 
   /**
-   * Get upcoming TV series (brand new series + returning series with an upcoming season)
+   * Get brand-new upcoming TV series whose first air date is strictly in the future (1 GET, no N+1).
+   * @param {Object} [params={}]
+   * @param {number} [params.page=1]
+   * @param {string} [params.language]
+   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
+   */
+  async getNewUpcomingSeries({ page = 1, language = undefined } = {}) {
+    /** @type {import('../../service/ApiServiceHelpers.js').ApiPage} */
+    const data = await this.apiService.getUpcomingSeries({
+      page,
+      language,
+      without_genres: EXCLUDED_TV_WITH_TALK_GENRES_PARAM
+    });
+    const today = new Date().toISOString().slice(0, 10);
+    const futureSeries = (data.results || []).filter((item) => isMediaUpcoming(item, today));
+    return this._mapPaginatedResults({ ...data, results: futureSeries }, (item) => new Series(item));
+  }
+
+  /**
+   * Get already-aired returning TV series with a future season (season_number > 1).
+   * @param {Object} [params={}]
+   * @param {number} [params.page=1]
+   * @param {string} [params.language]
+   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
+   */
+  async getUpcomingSeasons({ page = 1, language = undefined } = {}) {
+    const today = new Date().toISOString().slice(0, 10);
+    /** @type {import('../../service/ApiServiceHelpers.js').ApiPage} */
+    const data = await this.apiService.discoverTv({
+      sort_by: 'popularity.desc',
+      'air_date.gte': today,
+      'first_air_date.lte': today,
+      with_status: '0',
+      without_genres: EXCLUDED_TV_WITH_TALK_GENRES_PARAM,
+      page,
+      language
+    });
+
+    // La concorrenza HTTP e' gestita centralmente dalla coda di ApiService.
+    const enriched = await Promise.all(
+      (data.results || []).map((item) => this._enrichUpcomingSeasonItem(item, today, language))
+    );
+
+    const returningSeries = enriched.filter((item) => Boolean(item) && isMediaUpcoming(item, today));
+    return this._mapPaginatedResults({ ...data, results: returningSeries }, (item) => new Series(item));
+  }
+
+  /**
+   * Get upcoming TV series combining brand-new series and returning seasons (inserted at random positions).
    * @param {Object} [params={}]
    * @param {number} [params.page=1]
    * @param {string} [params.language]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
   async getUpcomingSeries({ page = 1, language = undefined } = {}) {
-    const today = new Date().toISOString().slice(0, 10);
-
-    const [brandNewData, returningData] = await Promise.all([
-      this.apiService.getUpcomingSeries({ page, language }),
-      this.apiService.discoverTv({
-        sort_by: 'popularity.desc',
-        'air_date.gte': today,
-        'first_air_date.lte': today,
-        page,
-        language
-      }).catch(() => ({ page, total_pages: 1, total_results: 0, results: [] }))
+    const [newSeriesData, upcomingSeasonsData] = await Promise.all([
+      this.getNewUpcomingSeries({ page, language }),
+      this.getUpcomingSeasons({ page, language }).catch(() => ({ page, total_pages: 1, total_results: 0, results: [] }))
     ]);
 
-    const candidateMap = new Map();
-    for (const item of brandNewData.results || []) {
-      candidateMap.set(item.id, item);
-    }
-    for (const item of returningData.results || []) {
-      if (!candidateMap.has(item.id)) {
-        candidateMap.set(item.id, item);
-      }
-    }
-
-    const candidates = Array.from(candidateMap.values());
-    // La concorrenza HTTP e' gestita centralmente dalla coda di ApiService.
-    const enrichedCandidates = await Promise.all(
-      candidates.map((item) => this._enrichUpcomingSeriesItem(item, today, language))
-    );
-
-    const futureSeries = enrichedCandidates
-      .filter(Boolean)
-      .filter((item) => isMediaUpcoming(item, today));
-
-    return this._mapPaginatedResults(
-      {
-        ...brandNewData,
-        page,
-        total_pages: Math.max(brandNewData.total_pages || 1, returningData.total_pages || 1),
-        results: futureSeries
-      },
-      (item) => new Series(item)
-    );
+    return {
+      ...newSeriesData,
+      page,
+      total_pages: Math.max(newSeriesData.total_pages || 1, upcomingSeasonsData.total_pages || 1),
+      results: insertRandomly(newSeriesData.results, upcomingSeasonsData.results)
+    };
   }
 
   /**

@@ -8,7 +8,7 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useSeriesViewModel } from '../viewmodel/useViewModel.js';
 import { SERIES_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
-import { getCategoryDisplayInfo } from '../utils/media/mediaCategoryPresentation.js';
+import { getSeriesCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
 import '../css/media/mediaCategory.css';
 import '../css/common/elements.css';
 
@@ -26,8 +26,8 @@ export default function TVSeriesCategory() {
   const { t, normalizedLang } = useTranslation();
   const { categorySeries, categoryPagination, loadSeriesFromCategory } = useSeriesViewModel({ language: normalizedLang });
 
-  const categoryInfo = useMemo(
-    () => (isValidCategory ? getCategoryDisplayInfo(categoryKey, t, 'series') : null),
+  const categorySection = useMemo(
+    () => (isValidCategory ? getSeriesCarouselSections(undefined, t).find((section) => section.key === categoryKey) : null),
     [categoryKey, isValidCategory, t]
   );
 
@@ -71,11 +71,11 @@ export default function TVSeriesCategory() {
 
   return (
     <MediaCategoryLayout
-      title={categoryInfo?.name || categoryKey}
-      subtitle={categoryInfo?.subtitle || ''}
+      title={categorySection?.title || categoryKey}
+      subtitle={categorySection?.subtitle || ''}
       items={series}
       type="tv"
-      upcoming={categoryKey === 'upcoming'}
+      upcoming={Boolean(SERIES_CATEGORY_CONFIG[categoryKey]?.isUpcoming)}
       hasMore={hasMore}
       isLoadingMore={isLoadingMore}
       error={pagination?.error}

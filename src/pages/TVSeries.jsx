@@ -104,7 +104,7 @@ export default function TVSeries() {
             loading={!categoryPagination?.[section.key] || Boolean(categoryPagination[section.key].loading)}
             error={categoryPagination?.[section.key]?.error}
             type="tv"
-            upcoming={section.key === 'upcoming'}
+            upcoming={Boolean(SERIES_CATEGORY_CONFIG[section.key]?.isUpcoming)}
             onLoadMore={loadMoreByCategory[section.key]}
             onRetry={retryByCategory[section.key]}
             hasMore={categoryPagination?.[section.key]?.hasMore}

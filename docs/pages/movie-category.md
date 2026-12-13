@@ -73,7 +73,7 @@ Entrambi i flussi (`getMoviesByCategory` [L114-L128](file:///C:/GitHub_Repositor
 
 | Parametro | Layer / Chiamata | Valore in `MovieCategory.jsx` | Motivazione tecnica |
 | :--- | :--- | :--- | :--- |
-| `category` (`categoryKey`) | `useParams()` → `loadMoviesFromCategory` | `:category` (default `'upcoming'`) | Seleziona la configurazione TMDB da `MOVIE_CATEGORY_CONFIG`, il titolo/sottotitolo da `getCategoryDisplayInfo` e lo slice in `categoryMovies`/`categoryPagination`; validato con `Object.hasOwn`. |
+| `category` (`categoryKey`) | `useParams()` → `loadMoviesFromCategory` | `:category` (default `'upcoming'`) | Seleziona la configurazione TMDB da `MOVIE_CATEGORY_CONFIG`, titolo e sottotitolo del carosello da `getMovieCarouselSections` e lo slice in `categoryMovies`/`categoryPagination`; validato con `Object.hasOwn`. |
 | `page` | `useEffect`, `handleRetry` | `1` | Su ingresso diretto, cambio lingua o retry carica sempre pagina `1` (`20` film). |
 | `append` | `handleLoadMore` | `true` | Attiva il ramo incrementale di `loadPagination`, calcolando `currentPage + 1` e mantenendo intatte tutte le card già visualizzate. |
 | `language` / `normalizedLang` | Hook → VM → Repo → API | `'it-IT'` o `'en-US'` | Chiave di cache della query e lingua del singolo fetch TMDB; al cambio lingua il Repository serve subito pagina `1` dalla copia cache se entro il TTL di 5 minuti, altrimenti scarica pagina `1` nella nuova lingua. |
@@ -123,9 +123,9 @@ flowchart TD
 | Hook | Codice / Dipendenze | Come funziona e perché viene usato |
 | :--- | :--- | :--- |
 | `useParams()` | `const { category } = useParams()` | Estrae lo slug `:category` dalla route e lo valida contro `MOVIE_CATEGORY_CONFIG`. |
-| `useTranslation()` | `{ t, normalizedLang }` | Fornisce traduzioni per `getCategoryDisplayInfo` e tag esteso per `useMovieViewModel` e fetch/retry. |
+| `useTranslation()` | `{ t, normalizedLang }` | Fornisce traduzioni per `getMovieCarouselSections` e tag esteso per `useMovieViewModel` e fetch/retry. |
 | `useMovieViewModel({ language })` | Destrutturati `{ categoryMovies, categoryPagination, loadMoviesFromCategory }` | Sottoscrive `sharedMovieVM` in modo tearing-safe, condividendo in memoria le pagine già caricate da `Movies.jsx`. |
-| `useMemo` (`categoryInfo`) | Deps: `[categoryKey, isValidCategory, t]` | Risolve `{ name, fullTitle, subtitle }` solo al cambio categoria o lingua (saltato se categoria invalida). |
+| `useMemo` (`categorySection`) | Deps: `[categoryKey, isValidCategory, t]` | Risolve titolo e sottotitolo della sezione carosello corrispondente tramite `getMovieCarouselSections(undefined, t)` solo al cambio categoria o lingua (saltato se categoria invalida). |
 | `useScrollToTop(categoryKey, !initialLoading)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `scrollRestoration = 'manual'` e resetta lo scroll di `window` solo a caricamento iniziale completato. |
 | `useEffect` (fetch iniziale / cambio lingua) | Deps: `[categoryKey, isValidCategory, normalizedLang, loadMoviesFromCategory]` | Invoca `loadMoviesFromCategory(categoryKey, { page: 1, language: normalizedLang })`: no-op immediato se la categoria è già in memoria nella stessa lingua, caricamento pulito di pagina `1` su ingresso diretto o cambio lingua. |
 | `useGoBack(APP_ROUTES.movies)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L55-L60) | Torna alla vista precedente nella history interna o ripiega su `/Cameos/movies` su accesso diretto. |
