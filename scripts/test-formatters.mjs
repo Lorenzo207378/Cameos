@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatNumber, formatDate, calculateAge, dedupeCrew, formatRuntime, formatStatusLabel } from '../src/utils/formatters.js';
+import { formatNumber, formatDate, calculateAge, formatRuntime, insertRandomly } from '../src/utils/formatters/itemFormatters.js';
+import { formatStatusLabel } from '../src/utils/media/mediaLabels.js';
+import { dedupeCrew } from '../src/utils/formatters/personFormatters.js';
 
 test('compact counts use localized suffixes and omit trailing zeroes', () => {
     for (const [value, english, italian] of [
@@ -125,4 +127,14 @@ test('formatRuntime formats minutes under and over one hour and rejects non-posi
   assert.equal(formatRuntime(0, 'it'), null);
   assert.equal(formatRuntime(-10, 'en'), null);
   assert.equal(formatRuntime(null, 'it'), null);
+});
+
+test('insertRandomly preserves all items without mutating input arrays', () => {
+  const base = ['a', 'b', 'c'];
+  const extra = ['x', 'y'];
+  const merged = insertRandomly(base, extra);
+  assert.deepEqual(base, ['a', 'b', 'c']);
+  assert.deepEqual(extra, ['x', 'y']);
+  assert.deepEqual([...merged].sort(), ['a', 'b', 'c', 'x', 'y']);
+  assert.deepEqual(insertRandomly(base, []), ['a', 'b', 'c']);
 });

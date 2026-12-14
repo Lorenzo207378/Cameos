@@ -339,7 +339,7 @@ test('career cameos and series cameos deduplicate repeated TMDB credits per medi
 
   const careerMovies = cameoVm.extractActorCameos(person);
   assert.deepEqual(careerMovies.map((c) => c.id), [1300968]);
-  assert.equal(careerMovies[0].character, 'Older Haymitch Abernathy');
+  assert.equal(careerMovies[0].character, 'Haymitch / Older Haymitch Abernathy');
   assert.equal(careerMovies[0].order, 8);
 
   const seriesCameos = extractCameosFromSeriesCast({
@@ -353,7 +353,7 @@ test('career cameos and series cameos deduplicate repeated TMDB credits per medi
     }
   });
   assert.equal(seriesCameos.length, 1);
-  assert.equal(seriesCameos[0].character, 'Older Haymitch Abernathy');
+  assert.equal(seriesCameos[0].character, 'Haymitch / Older Haymitch Abernathy');
 });
 
 test('filmography retains TV-first ties, exclusions, field projection and sorting', async () => {

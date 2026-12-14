@@ -48,7 +48,7 @@ async function main() {
   console.log(`Search Film: Trovato "${endgame?.title}" (ID: ${endgame?.id})`);
 
   const movieDetails = await movieBackend.getMovieDetails({ movieId: endgame.id });
-  console.log(`Dettagli Film "${movieDetails.title}": durata ${movieDetails.runtime} min, cast: ${movieDetails.credits?.cast?.length} attori.`);
+  console.log(`Dettagli Film "${movieDetails.title}": durata ${movieDetails.runtime} min, cast: ${movieDetails.cast.length} attori.`);
 
   // 3. Cameo Scope in Movies (derivazione sincrona dal modello gia' caricato)
   divider('3. SCOPE CAMEOS IN FILM: Rilevamento Camei nei Film');

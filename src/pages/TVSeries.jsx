@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+import LoadingScreen from '../components/LoadingScreen.jsx';
 import TrendingMediaCardSlider from '../components/media/TrendingMediaCardSlider.jsx';
 import MediaCarousel from '../components/media/MediaCarousel.jsx';
-import LoadingScreen from '../components/LoadingScreen.jsx';
-import { usePageReady } from '../utils/use/usePageReady.js';
 import { useScrollToTop } from '../utils/dom/domUtils.js';
 import ReviewSection from '../components/ReviewSection.jsx';
 import { INITIAL_COMMUNITY_REVIEWS } from '../data/catalogData.js';
@@ -22,7 +21,6 @@ export default function TVSeries() {
   const seriesViewModel = useSeriesViewModel({ language: normalizedLang });
 
   const {
-    state: seriesState,
     trendingSeries,
     categorySeries,
     categoryPagination,
@@ -34,9 +32,9 @@ export default function TVSeries() {
     loadUpcomingSeries
   } = seriesViewModel;
 
-  const contentRef = useRef(/** @type {HTMLDivElement|null} */ (null));
-  const isPageReady = usePageReady(contentRef, seriesState);
-  useScrollToTop('tv-series', isPageReady);
+  const isInitialLoading = !feedLoaded && trendingSeries.length === 0 && !seriesError;
+
+  useScrollToTop('tv-series', !isInitialLoading);
 
   // Fetch feed serie TV (trending + upcoming + categories) from ViewModel on mount
   useEffect(() => {
@@ -79,11 +77,13 @@ export default function TVSeries() {
     void loadTrendingSeries({ language: normalizedLang, force: true });
   }, [loadTrendingSeries, normalizedLang]);
 
+  if (isInitialLoading) {
+    return <LoadingScreen />;
+  }
+
   return (
-    <div className={`catalog-page position-relative w-100${isPageReady ? '' : ' catalog-page-preparing'}`}>
-      {!isPageReady && <LoadingScreen className="catalog-loading-screen" />}
-      <div ref={contentRef} className={`main-page w-100${isPageReady ? '' : ' main-page-preparing'}`}
-        inert={!isPageReady} aria-hidden={!isPageReady}>
+    <div className="catalog-page position-relative w-100">
+      <div className="main-page w-100">
         <h1 className="visually-hidden">{t('nav.tvSeries')}</h1>
         <TrendingMediaCardSlider
           items={trendingSeries}

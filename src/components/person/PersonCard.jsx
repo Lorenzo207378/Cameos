@@ -20,7 +20,7 @@ import '../../css/media/castCarousel.css';
  * @returns {import('react').ReactElement|null}
  */
 export default function PersonCard({ member, variant = 'cast', className = '', showRole = true }) {
-  const { t, langKey } = useTranslation();
+  const { t } = useTranslation();
   const [rolesExpanded, setRolesExpanded] = useState(false);
   const [rolesOverflow, setRolesOverflow] = useState(false);
   const rolesRef = useRef(/** @type {HTMLElement|null} */ (null));
@@ -47,7 +47,7 @@ export default function PersonCard({ member, variant = 'cast', className = '', s
 
   const { isUncredited } = member;
   const actorName = member.name || t('common.actor');
-  const profileSrc = getProfileSrc(member, langKey);
+  const profileSrc = getProfileSrc(member);
   const actorLink = member.id ? APP_ROUTES.person(member.id) : null;
   const uncreditedLabel = t('cards.uncredited');
 

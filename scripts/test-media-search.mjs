@@ -102,14 +102,13 @@ for (const { mediaType, name, Backend, Repository, Model, store } of types) {
     await assert.rejects(repository[searchMethod]({ searchBy: 'genre', query: 'Not cached' }), /cache/);
   });
 
-  test(`${name}: title fallback searches cached entities offline without matching uncached genre queries`, async () => {
+  test(`${name}: offline uncached title and genre queries fail cleanly without scanning entity store`, async () => {
     const storage = new IndexedDBService();
     const repository = new Repository(new Backend(makeApi().api), storage);
     const entity = new Model({ ...media(1), title: 'Sample', name: 'Sample', original_title: 'Sample', original_name: 'Sample' });
     await storage.put(store, { cacheKey: 'cached', id: 1, language: 'it-IT', data: entity });
     repository.setOnlineOverride(false);
-    const result = await repository[searchMethod]({ query: 'Sample' });
-    assert.equal(result.results[0].id, 1);
+    await assert.rejects(repository[searchMethod]({ query: 'Sample' }), /cache/);
     await assert.rejects(repository[searchMethod]({ searchBy: 'genre', query: 'Sample' }), /cache/);
   });
 
@@ -129,14 +128,12 @@ for (const { mediaType, name, Backend, Repository, Model, store } of types) {
     for (const [searchBy, query] of [['title', 'Sample'], ['genre', 'Dramma']]) {
       const resultIt = await repository[searchMethod]({ searchBy, query, language: 'it-IT' });
       const itemIt = resultIt.results[0];
-      const getTitleIt = mediaType === 'movie' ? itemIt.getTitle.bind(itemIt) : itemIt.getName.bind(itemIt);
-      assert.equal(getTitleIt('it'), 'Titolo');
+      assert.equal(mediaType === 'movie' ? itemIt.title : itemIt.name, 'Titolo');
 
       const queryEn = searchBy === 'genre' ? 'Drama' : query;
       const resultEn = await repository[searchMethod]({ searchBy, query: queryEn, language: 'en-US' });
       const itemEn = resultEn.results[0];
-      const getTitleEn = mediaType === 'movie' ? itemEn.getTitle.bind(itemEn) : itemEn.getName.bind(itemEn);
-      assert.equal(getTitleEn('en'), 'Title');
+      assert.equal(mediaType === 'movie' ? itemEn.title : itemEn.name, 'Title');
     }
     assert.ok(calls.some(([endpoint]) => endpoint === `/search/${mediaType}`));
     assert.ok(calls.some(([endpoint, params]) => endpoint === `/discover/${mediaType}` && params.with_genres === 18));

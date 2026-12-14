@@ -3,13 +3,12 @@ import test from 'node:test';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
-import { CameoViewModel, extractCameosFromSeriesCast } from '../src/viewmodel/cameos/CameoViewModel.js';
+import { CameoViewModel, excludeCameosFromCast, extractCameosFromSeriesCast } from '../src/viewmodel/cameos/CameoViewModel.js';
 import { Series } from '../src/models/Series.js';
 import { Season } from '../src/models/Season.js';
 import { Episode } from '../src/models/Episode.js';
 import { Cameo } from '../src/models/Cameo.js';
 import { WatchProvider } from '../src/models/WatchProvider.js';
-import { excludeCameosFromCast } from '../src/utils/formatters.js';
 
 function deferred() {
   let resolve;
@@ -34,7 +33,8 @@ test('SeriesViewModel.loadSeriesDetails & loadSeasonDetails support options+forc
       seriesCalls.push(params);
       if (failSeries) throw new Error('Series network offline');
       if (returnNullSeries) return null;
-      return new Series({ id: params.seriesId, names: { it: 'Serie IT', en: 'Series EN' }, status: 'Returning Series', numberOfSeasons: 2 });
+      const isEn = String(params.language || '').startsWith('en');
+      return new Series({ id: params.seriesId, name: isEn ? 'Series EN' : 'Serie IT', status: 'Returning Series', numberOfSeasons: 2 });
     },
     async getSeasonDetails(params) {
       seasonCalls.push(params);
@@ -113,7 +113,7 @@ test('SeriesViewModel.loadSeriesDetails & loadSeasonDetails support options+forc
     getSeriesDetails: ({ seriesId }) => {
       attempt += 1;
       if (attempt === 1) return slowFirst.promise;
-      return Promise.resolve(new Series({ id: seriesId, names: { it: 'Serie Retry', en: 'Retry Series' } }));
+      return Promise.resolve(new Series({ id: seriesId, name: 'Serie Retry' }));
     }
   }));
   const pendingFirst = raceVm.loadSeriesDetails({ seriesId: 300 });
@@ -129,7 +129,7 @@ test('Option 1A TV parity: CameoViewModel.extractSeriesCameos derives series cam
 
   const series = new Series({
     id: 1418,
-    names: { it: 'Serie Test IT', en: 'Test Series EN' },
+    name: 'Test Series EN',
     aggregate_credits: {
       cast: [
         { id: 1, name: 'Regular Lead', total_episode_count: 100, popularity: 90, roles: [{ character: 'Main Hero' }] },
@@ -150,18 +150,11 @@ test('Option 1A TV parity: CameoViewModel.extractSeriesCameos derives series cam
   assert.equal(derived[0].mediaId, 1418);
   assert.equal(derived[0].mediaType, 'tv');
   assert.equal(derived[0].mediaTitle, 'Test Series EN');
-  assert.equal(derived[0].getMediaTitle('it'), 'Serie Test IT');
-  assert.equal(derived[0].getMediaTitle('en'), 'Test Series EN');
   assert.deepEqual(vm.extractSeriesCameos(null), []);
 
   // Unified default threshold (DEFAULT_CAMEO_MIN_POPULARITY = 2) includes popularity >= 2 and excludes < 2
   const defaultDerived = vm.extractSeriesCameos(series, { language: 'en-US' });
   assert.deepEqual(defaultDerived.map((item) => item.id), [2, 3, 4]);
-
-  // Legacy cached Series payload with vipCameos still hydrates cleanly into series.cameos
-  const legacySeries = new Series({ id: 1419, vipCameos: [{ id: 8, name: 'Cached Cameo' }] });
-  assert.equal(legacySeries.cameos.length, 1);
-  assert.ok(legacySeries.cameos[0] instanceof Cameo);
 
   // Pure helper handles null cleanly
   assert.equal(extractCameosFromSeriesCast(null).length, 0);
@@ -170,7 +163,7 @@ test('Option 1A TV parity: CameoViewModel.extractSeriesCameos derives series cam
   // and full-run leads of 1-2 episode miniseries stay in Cast while excludeCameosFromCast keeps both lists disjoint
   const recurringSeries = new Series({
     id: 66732,
-    names: { it: 'Stranger Things', en: 'Stranger Things' },
+    name: 'Stranger Things',
     numberOfEpisodes: 34,
     aggregate_credits: {
       cast: [
@@ -204,7 +197,7 @@ test('Option 1A TV parity: CameoViewModel.extractSeriesCameos derives series cam
 
   const twoEpMiniseries = new Series({
     id: 9001,
-    names: { it: 'Miniserie', en: 'Miniseries' },
+    name: 'Miniserie',
     numberOfEpisodes: 2,
     aggregate_credits: {
       cast: [
@@ -221,19 +214,12 @@ test('Option 1A TV parity: CameoViewModel.extractSeriesCameos derives series cam
 test('Series.getBackdropUrl and getPosterUrl honor explicit TMDB size parameter', () => {
   const series = new Series({
     id: 42,
-    posterUrl: {
-      it: 'https://image.tmdb.org/t/p/w342/poster-it.jpg',
-      en: 'https://image.tmdb.org/t/p/w342/poster-en.jpg'
-    },
-    backdropUrl: {
-      it: 'https://image.tmdb.org/t/p/w780/bg-it.jpg',
-      en: 'https://image.tmdb.org/t/p/w780/bg-en.jpg'
-    }
+    posterUrl: 'https://image.tmdb.org/t/p/w342/poster-it.jpg',
+    backdropUrl: 'https://image.tmdb.org/t/p/w780/bg-it.jpg'
   });
 
-  assert.equal(series.getBackdropUrl('en', 'w1280'), 'https://image.tmdb.org/t/p/w1280/bg-en.jpg');
-  assert.equal(series.getBackdropUrl('it', 'w1280'), 'https://image.tmdb.org/t/p/w1280/bg-it.jpg');
-  assert.equal(series.getPosterUrl('it', 'w500'), 'https://image.tmdb.org/t/p/w500/poster-it.jpg');
+  assert.equal(series.getBackdropUrl('w1280'), 'https://image.tmdb.org/t/p/w1280/bg-it.jpg');
+  assert.equal(series.getPosterUrl('w500'), 'https://image.tmdb.org/t/p/w500/poster-it.jpg');
 });
 
 test('SeriesRepository.getSeriesDetails and getSeasonDetails fall back offline on force:true and preserve hydrated models', async () => {
@@ -242,7 +228,7 @@ test('SeriesRepository.getSeriesDetails and getSeasonDetails fall back offline o
     async getSeriesDetails({ seriesId }) {
       return new Series({
         id: seriesId,
-        names: { it: 'Serie Completa', en: 'Full Series' },
+        name: 'Serie Completa',
         status: 'Returning Series',
         numberOfSeasons: 2,
         watchProviders: { IT: { flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/n.png' }] } },
@@ -253,7 +239,7 @@ test('SeriesRepository.getSeriesDetails and getSeasonDetails fall back offline o
       return new Season({
         seriesId,
         seasonNumber,
-        episodes: [{ id: 10, episodeNumber: 1, names: { it: 'Pilota', en: 'Pilot' }, overviews: { it: 'Trama IT', en: 'Plot EN' } }]
+        episodes: [{ id: 10, episodeNumber: 1, name: 'Pilota', overview: 'Trama IT' }]
       });
     }
   };
@@ -266,12 +252,12 @@ test('SeriesRepository.getSeriesDetails and getSeasonDetails fall back offline o
 
   repo.setOnlineOverride(false);
   const offlineSeries = await repo.getSeriesDetails({ seriesId: 500, appendAggregateCredits: true, language: 'it-IT', force: true });
-  assert.equal(offlineSeries.getName('en'), 'Full Series');
+  assert.equal(offlineSeries.name, 'Serie Completa');
   assert.ok(offlineSeries.watchProviders[0]?.items[0] instanceof WatchProvider);
 
   const offlineSeason = await repo.getSeasonDetails({ seriesId: 500, seasonNumber: 1, appendAggregateCredits: true, language: 'it-IT', force: true });
   assert.ok(offlineSeason.episodes[0] instanceof Episode);
-  assert.equal(offlineSeason.episodes[0].getName('en'), 'Pilot');
+  assert.equal(offlineSeason.episodes[0].name, 'Pilota');
 
   await assert.rejects(
     () => repo.getSeriesDetails({ seriesId: 999999, appendAggregateCredits: true, language: 'it-IT', force: true }),

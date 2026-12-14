@@ -57,12 +57,11 @@ test('empty image sets complete asynchronously and support cancellation', async 
   assert.equal(ready, 1);
 });
 
-test('profile images share locale normalization and preserve raw path/model fallbacks', () => {
-  assert.equal(getProfileSrc({profileUrl:{it:'it.jpg',en:'en.jpg'}},'en-US'),'en.jpg');
-  assert.equal(getProfileSrc({profileUrl:{it:null,en:null},profile_path:'/raw.jpg'},'en'),'https://image.tmdb.org/t/p/w185/raw.jpg');
-  assert.equal(getProfileSrc({profileUrl:'plain.jpg'}),'plain.jpg');
-  assert.equal(getProfileSrc({getProfileUrl:language => language+'.jpg'},'en'),'en.jpg');
-  assert.equal(getProfileSrc(null),IMAGE_PLACEHOLDERS.PROFILE);
+test('profile images preserve raw path, string URL and model getter fallbacks', () => {
+  assert.equal(getProfileSrc({ profileUrl: null, profile_path: '/raw.jpg' }), 'https://image.tmdb.org/t/p/w185/raw.jpg');
+  assert.equal(getProfileSrc({ profileUrl: 'plain.jpg' }), 'plain.jpg');
+  assert.equal(getProfileSrc({ getProfileUrl: () => 'model.jpg' }), 'model.jpg');
+  assert.equal(getProfileSrc(null), IMAGE_PLACEHOLDERS.PROFILE);
 });
 
 test('optional image deadlines settle once and cancellation clears the timer', async (t) => {

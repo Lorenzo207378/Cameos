@@ -1,4 +1,3 @@
-import { DEFAULT_LANGUAGE_KEY, SUPPORTED_LANGUAGE_KEYS, resolveLangKey } from '../../utils/language/languages.js';
 import { MEDIA_TYPES } from '../../utils/media/mediaLabels.js';
 
 /**
@@ -58,30 +57,18 @@ export const IMAGE_PLACEHOLDERS = Object.freeze({
 });
 
 /**
- * Normalize an image map for the configured languages.
- * @param {Object|string|null} [primary]
- * @param {Object|string|null} [secondary]
- * @returns {Object|string}
- */
-export function normalizeLanguagesImage(primary, secondary) {
-  return primary || secondary || Object.fromEntries(SUPPORTED_LANGUAGE_KEYS.map((key) => [key, null]));
-}
-
-/**
  * Normalize poster and backdrop URLs from domain data or a TMDb response.
  * @param {Object} data
- * @param {Object|string|null} [data.posterUrl]
- * @param {Object|string|null} [data.backdropUrl]
+ * @param {string|null} [data.posterUrl]
+ * @param {string|null} [data.backdropUrl]
  * @param {string|null} [data.poster_path]
  * @param {string|null} [data.backdrop_path]
- * @param {Object|string|null} [data._posterUrl]
- * @param {Object|string|null} [data._backdropUrl]
- * @returns {{posterUrl: Object|string, backdropUrl: Object|string}}
+ * @returns {{posterUrl: string|null, backdropUrl: string|null}}
  */
 export function normalizeMediaArtwork(data) {
   return {
-    posterUrl: normalizeLanguagesImage(data.posterUrl || (data.poster_path ? `https://image.tmdb.org/t/p/w500${data.poster_path}` : null), data._posterUrl),
-    backdropUrl: normalizeLanguagesImage(data.backdropUrl || (data.backdrop_path ? `https://image.tmdb.org/t/p/w1280${data.backdrop_path}` : null), data._backdropUrl)
+    posterUrl: (typeof data.posterUrl === 'string' && data.posterUrl) || (data.poster_path ? `https://image.tmdb.org/t/p/w500${data.poster_path}` : null),
+    backdropUrl: (typeof data.backdropUrl === 'string' && data.backdropUrl) || (data.backdrop_path ? `https://image.tmdb.org/t/p/w1280${data.backdrop_path}` : null)
   };
 }
 
@@ -104,103 +91,17 @@ export function normalizeMediaMetrics(data) {
 }
 
 /**
- * Resolve a localized image URL from a language map or string with fallback.
- * @param {Object|string|null} imageField
- * @param {string} [lang='it']
+ * Resolve an image URL string with placeholder fallback and optional TMDb size resize.
+ * @param {string|null|undefined} imageUrl
  * @param {string} [placeholder=IMAGE_PLACEHOLDERS.POSTER]
  * @param {string} [size] Optional TMDb image size; other URLs and placeholders are preserved.
  * @returns {string}
  */
-export function resolveLocalizedImage(imageField, lang = DEFAULT_LANGUAGE_KEY, placeholder = IMAGE_PLACEHOLDERS.POSTER, size = undefined) {
-  const key = resolveLangKey(lang);
-  const url = typeof imageField === 'string'
-    ? imageField
-    : imageField?.[key] || SUPPORTED_LANGUAGE_KEYS.map((language) => imageField?.[language]).find(Boolean) || placeholder;
+export function resolveImageUrl(imageUrl, placeholder = IMAGE_PLACEHOLDERS.POSTER, size = undefined) {
+  const url = typeof imageUrl === 'string' && imageUrl ? imageUrl : placeholder;
   return size && url !== placeholder
     ? url.replace(/^(https:\/\/image\.tmdb\.org\/t\/p\/)\w+(\/)/, (_, prefix, suffix) => `${prefix}${size}${suffix}`)
     : url;
-}
-/**
- * Normalize a text map for all configured languages.
- * Supports string methods (`slice`, `length`, `toString`, `Symbol.toPrimitive`) for backward compatibility
- * @param {Object|string|null} [primary]
- * @param {Object|string|null} [secondary]
- * @returns {Object}
- */
-export function normalizeLanguagesText(primary, secondary) {
-  const readText = (value, key) => typeof value === 'string' ? value : value?.[key];
-  const values = SUPPORTED_LANGUAGE_KEYS.map((key) => readText(primary, key) || readText(secondary, key) || '');
-  const fallback = values.find(Boolean) || '';
-  const defaultText = (value) => SUPPORTED_LANGUAGE_KEYS.map((key) => value[key]).find(Boolean) || '';
-  return {
-    ...Object.fromEntries(SUPPORTED_LANGUAGE_KEYS.map((key, index) => [key, values[index] || fallback])),
-    slice(...args) {
-      return defaultText(this).slice(...args);
-    },
-    get length() {
-      return defaultText(this).length;
-    },
-    toString() {
-      return defaultText(this);
-    },
-    [Symbol.toPrimitive]() {
-      return defaultText(this);
-    }
-  };
-}
-
-/**
- * Produce a serializable language map and its legacy scalar text value.
- * @param {Object|string|null} [value]
- * @returns {{translations: Object<string, string>, text: string}}
- */
-export function normalizeTextFields(value) {
-  const normalized = normalizeLanguagesText(value);
-  return {
-    translations: Object.fromEntries(SUPPORTED_LANGUAGE_KEYS.map((key) => [key, normalized[key]])),
-    text: String(normalized)
-  };
-}
-
-/**
- * Normalize localized descriptions and air dates shared by seasons and episodes.
- * @param {Object} data
- * @param {Object<string, string>|string|null} [data.names]
- * @param {Object<string, string>|string|null} [data.name]
- * @param {Object<string, string>|string|null} [data.overviews]
- * @param {Object<string, string>|string|null} [data.overview]
- * @param {string|null} [data.airDate]
- * @param {string|null} [data.air_date]
- * @returns {{names: Object<string, string>, name: string, overviews: Object<string, string>, overview: string, airDate: string|null}}
- */
-export function normalizeTvEntry(data) {
-  const name = normalizeTextFields(data.names || data.name);
-  const overview = normalizeTextFields(data.overviews || data.overview);
-  return {
-    names: name.translations,
-    name: name.text,
-    overviews: overview.translations,
-    overview: overview.text,
-    airDate: data.airDate || data.air_date || null
-  };
-}
-
-/**
- * Resolve localized text from a language map or string with fallback.
- * @param {Object|string|null} textField
- * @param {string} [lang='it']
- * @param {string} [fallback='']
- * @returns {string}
- */
-export function resolveLocalizedText(textField, lang = DEFAULT_LANGUAGE_KEY, fallback = '') {
-  if (!textField) return fallback;
-  if (typeof textField === 'string') return textField;
-  const key = resolveLangKey(lang);
-  return (
-    textField?.[key] ||
-    SUPPORTED_LANGUAGE_KEYS.map((language) => textField?.[language]).find(Boolean) ||
-    fallback
-  );
 }
 
 
@@ -364,16 +265,15 @@ export function normalizeTimestamp(value) {
 /**
  * Resolves the profile image URL for an actor or cameo member across formats and fallbacks.
  * @param {Object} [member]
- * @param {string} [langKey='it']
  * @returns {string}
  */
-export function getProfileSrc(member, langKey = DEFAULT_LANGUAGE_KEY) {
+export function getProfileSrc(member) {
   if (!member) return IMAGE_PLACEHOLDERS.PROFILE;
   if (typeof member.getProfileUrl === 'function') {
-    return member.getProfileUrl(langKey);
+    return member.getProfileUrl();
   }
   const fallback = member.profile_path ? `https://image.tmdb.org/t/p/w185${member.profile_path}` : IMAGE_PLACEHOLDERS.PROFILE;
-  return resolveLocalizedImage(member.profileUrl || null, langKey, fallback);
+  return resolveImageUrl(member.profileUrl, fallback);
 }
 
 export const UNCREDITED_REGEX = /\b(uncredited|non accreditato)\b/i;
@@ -430,6 +330,3 @@ export function isMediaUpcoming(media, today) {
 
   return (isFutureDate || isUnreleasedAnnounced) && !isReleased;
 }
-
-// Backwards-compatible alias
-export const isUpcomingMovie = isMediaUpcoming;

@@ -83,7 +83,7 @@ Al mount su `/movie/:id`, `MovieDetail.jsx` esegue **un solo flusso di rete** e 
 - **`MovieBackend.getMovieDetails`** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js)) → **`ApiService.getMovieDetails`** → **`_fetchDetail`** ([ApiService.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js)):
   - Esegue **1 GET** verso `GET /movie/{id}` nella lingua attiva con `append_to_response=credits,watch/providers,videos,recommendations,similar,images`, `include_image_language=<langKey>,null` e `include_video_language=<langKey>,en,null` (oppure `en,null` se già in inglese).
   - `enrichWithImageUrls` ([ApiServiceHelpers.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiServiceHelpers.js)) seleziona gli URL di `posterUrl` e `backdropUrl` dalla galleria `images` per la lingua richiesta (con fallback ai `*_path` di TMDB) e ripulisce i campi grezzi. Per i dettagli completi di costruzione URL e immagini vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
-  - Restituisce `new Movie(data)`, in cui `dedupeCast` ([formatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters.js)) fonde eventuali crediti duplicati dello stesso attore, `formatWatchProviders` normalizza/reidrata le piattaforme streaming in istanze `WatchProvider` e `formatTrailers` normalizza i trailer YouTube/Vimeo.
+  - Restituisce `new Movie(data)`, in cui `dedupeCast` ([personFormatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters/personFormatters.js)) fonde eventuali crediti duplicati dello stesso attore, `WatchProvider.fromPayload` ([WatchProvider.js](file:///C:/GitHub_Repositories/Cameos/src/models/WatchProvider.js)) normalizza/reidrata le piattaforme streaming in gruppi puri `{ key, items }` e `Trailer.fromVideos` ([Trailer.js](file:///C:/GitHub_Repositories/Cameos/src/models/Trailer.js)) normalizza i trailer YouTube/Vimeo.
 - **Classificazione pura camei (`CameoViewModel.js`)** ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js)):
   - `MAIN_CAST_CUTOFF = 8`: soglia che separa il cast principale (primi 8 attori accreditati) dai ruoli secondari; `DEFAULT_CAMEO_MIN_POPULARITY = 2`: soglia unificata condivisa con film, serie, episodi e pagina persona (`extractAllActorCareerCameos`).
   - `extractCameosFromMovieCast(movieData, { minPopularity = DEFAULT_CAMEO_MIN_POPULARITY, language, excludeMainCast = false })`:
@@ -91,7 +91,7 @@ Al mount su `/movie/:id`, `MovieDetail.jsx` esegue **un solo flusso di rete** e 
     2. Costruisce istanze [Cameo](file:///C:/GitHub_Repositories/Cameos/src/models/Cameo.js) complete di `cameoBadge` (`Cameo (Se stesso)`, `Cameo`, `Special Guest Star`) e `mediaTitle` nella lingua attiva.
     3. Ordina gli elementi evidenziati per popolarità decrescente.
     4. Quando `excludeMainCast: true` (default di `CameoViewModel.extractMovieCameos`), applica `excludeMainCastCameos` per rimuovere i primi 8 attori del cast principale anche se accreditati come `"Himself"`/`"Self"`.
-    5. `CameoViewModel.getMovieCastAndCameos` rimuove dal `cast` restituito alla View gli attori già presenti in `cameos` tramite `excludeCameosFromCast` ([formatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters.js)), mantenendo `CastCarousel` e `CameoCarousel` strettamente disgiunti.
+    5. `CameoViewModel.getMovieCastAndCameos` rimuove dal `cast` restituito alla View gli attori già presenti in `cameos` tramite `excludeCameosFromCast` ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js)), mantenendo `CastCarousel` e `CameoCarousel` strettamente disgiunti.
 
 ---
 
@@ -139,8 +139,7 @@ flowchart TD
 ```
 
 #### Stati di visualizzazione
-- **Loading iniziale**: mostra [LoadingScreen](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx) finché `movie` non corrisponde a `id`, `!loading` è vero e `useMovieImagesReady(movieId, backdropSrc)` ha decodificato il backdrop (con timeout di sicurezza `1200 ms`).
-- **Rivelazione sticky al cambio lingua (`revealedMovieId`)**: una volta che `isReadyNow` diventa `true` per `movieId === String(id)`, `revealedMovieId` memorizza `movieId`. Al cambio lingua `IT <-> EN`, la pagina **resta montata senza mostrare `LoadingScreen`** mentre `loadMovieDetails` risolve la copia nella nuova lingua tramite `MovieRepository` (cache TTL o 1 GET remoto) e aggiorna titolo, tagline, trama, generi, durata, budget, incassi, stato, provider, trailer e camei.
+- **Loading iniziale e cambio lingua live**: mostra [LoadingScreen](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx) solo mentre `movie` non è ancora disponibile per `id` (nessun gate bloccante di preload immagini). Una volta caricato, al cambio lingua `IT <-> EN` `movie` resta definito per `id`, quindi la pagina **resta montata senza mostrare `LoadingScreen`** mentre `loadMovieDetails` risolve la copia nella nuova lingua tramite `MovieRepository` (cache TTL o 1 GET remoto) e aggiorna titolo, tagline, trama, generi, durata, budget, incassi, stato, provider, trailer e camei.
 - **Errore di rete/offline vs Risorsa non trovata e route malformate**: la pagina filtra `activeMovieError = String(requestedMovieId) === String(id) ? movieError : null`. Quando `!loading && !movie`, renderizza [PageNotFound](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx): se `activeMovieError` è valorizzato riceve `onRetry={handleRetryMovie}` (`role="alert"`, `t('common.error')`, `Riprova` + `Torna alla Home` + `Torna indietro`); altrimenti (inclusi URL malformati non numerici come `/movie/abc`, bloccati a 0 chiamate di rete) mostra la vista 404 generica senza `role="alert"`.
 
 ---
@@ -156,19 +155,18 @@ flowchart TD
 | `useDevice()` | `const { isMobile } = useDevice()` | Alterna `MediaProvidersSection` inline (desktop) vs modale + pulsante mobile nella barra azioni, e adatta spaziatura/titolo sezione recensioni. |
 | `useMovieViewModel({ language })` | Destrutturati `selectedMovie`, `requestedMovieId`, `movieError`, `isMovieLoading`, `loadMovieDetails` | Sottoscrive `sharedMovieVM` in modo tearing-safe, filtrando `movieError` rispetto a `requestedMovieId === id` e passando solo i campi usati alle dipendenze di hook e callback. |
 | `useCameoViewModel({ language })` | Destrutturato `getMovieCastAndCameos` | Espone cast filtrato e camei derivati dal ViewModel mantenendo la View puramente presentazionale. |
-| `useState` | `isReviewModalOpen`, `isProvidersModalOpen`, `revealedMovieId` | Controlla apertura modali e stato sticky di avvenuta rivelazione della pagina per il film corrente. |
+| `useState` | `isReviewModalOpen`, `isProvidersModalOpen` | Controlla apertura delle modali locali recensioni e provider. |
 | `useEffect` (fetch iniziale / cambio lingua) | Deps: `[id, normalizedLang, loadMovieDetails]` | Avvia `loadMovieDetails({ movieId: id, appendCredits: true, language: normalizedLang })` al mount, al cambio `id` e al cambio lingua (delegando a `MovieRepository` il lookup TTL per lingua). |
 | `useCallback` (`handleRetryMovie`) | Deps: `[id, normalizedLang, loadMovieDetails]` | Callback stabile passata a `PageNotFound.onRetry` per forzare il ricaricamento (`force: true`). |
 | `useMemo` (`cast`, `cameos`) | Deps: `[movie, normalizedLang, getMovieCastAndCameos]` | Ricalcola in memoria `{ cast, cameos }` disgiunti solo quando cambia `movie` o la lingua attiva. |
-| `useMovieImagesReady(movieId, backdropSrc)` | [imageUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/imageUtils.js#L70-L74) | Precarica e decodifica il backdrop HTTP con timeout `1200 ms` e cleanup anti-stale prima del reveal iniziale. |
-| `useScrollToTop(id, isPageReady)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `history.scrollRestoration = 'manual'` (ripristinandolo all'unmount) e porta lo scroll a `(0, 0)` a pagina pronta. |
+| `useScrollToTop(id, Boolean(movie))` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/domUtils.js) | Imposta `history.scrollRestoration = 'manual'` (ripristinandolo all'unmount) e porta lo scroll a `(0, 0)` non appena i dati del film sono pronti. |
 | `useGoBack(APP_ROUTES.movies)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L55-L60) | Torna alla route precedente nella cronologia interna oppure ripiega su `/movies` in caso di ingresso diretto via URL. |
 
 #### Hook chiave nei componenti figli di `MovieDetail.jsx`
 
 - **`useModal(isOpen, onClose)`** ([domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L16-L51)): gestisce `<dialog>` nativo (`showModal()`, focus trap del browser, chiusura su `Escape` e click sul backdrop, lock coordinato di `document.body.style.overflow` via `openDialogs` Set condiviso e ripristino del focus al chiamante). Usato da `MediaTrailerCard` e `MediaProvidersSection` (modalità mobile).
 - **`useNetwork()`** ([NetworkContext.jsx](file:///C:/GitHub_Repositories/Cameos/src/contexts/NetworkContext.jsx#L50-L61)): usato da `MediaTrailerCard` per rilevare lo stato offline e azzerare `isOpen` / `showOfflineNotice` sulle transizioni online ↔ offline tramite pattern `prevIsOffline` in render.
-- **`useCarouselNavigation`** ([useCarouselNavigation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/useCarouselNavigation.js)) e **`useSingleLineFit`** ([domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L137-L161)): usati da `CastCarousel` e `CameoCarousel` tramite `Carousel` e `CarouselHeading`.
+- **`useCarouselNavigation`** ([useCarouselNavigation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/useCarouselNavigation.js)): usato da `CastCarousel`, `CameoCarousel` e `MediaCarousel` tramite `Carousel`.
 
 ---
 

@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { formatNumber } from '../../utils/formatters.js';
+import { formatNumber } from '../../utils/formatters/itemFormatters.js';
 import CountUp from '../reactbits/CountUp/CountUp.jsx';
 
 /**

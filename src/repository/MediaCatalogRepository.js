@@ -77,7 +77,7 @@ export class MediaCatalogRepository extends BaseRepository {
   }
 
   /**
-   * Share query keys, TTL + Network-First caching and title fallback across both media repositories.
+   * Share query keys and TTL + Network-First caching across both media repositories.
    * @protected
    * @template {{ popularity?: number }} T
    * @param {import('../utils/media/search.js').MediaSearchParams} params
@@ -101,56 +101,9 @@ export class MediaCatalogRepository extends BaseRepository {
     });
     const response = await this._executePaginatedQuery(queryKey, () => fetchRemote({ ...search, language }), ModelClass, {
       force: Boolean(params?.force),
-      onSaveItems: (results) => saveItems(results, language),
-      searchLocal: searchBy === 'title' ? () => this._searchLocalEntities(
-        isMovie ? STORES.MOVIES : STORES.SERIES, query, language,
-        isMovie ? ['title', 'originalTitle'] : ['name', 'originalName'], ModelClass
-      ) : undefined
+      onSaveItems: (results) => saveItems(results, language)
     });
     return { ...response, results: response.results.filter((item) => !isExcludedMedia(item)) };
-  }
-
-  /**
-   * Search locally cached entities by matching text fields when exact search query was not cached
-   * @protected
-   * @template {{ popularity?: number }} T
-   * @param {string} storeName
-   * @param {string} queryText
-   * @param {string} language
-   * @param {Array<string>} textFields
-   * @param {function(new:T, Object)} ModelClass
-   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<*> }|null>}
-   */
-  async _searchLocalEntities(storeName, queryText, language, textFields, ModelClass) {
-    const allRecords = await this.storage.getAll(storeName);
-    const needle = queryText.toLowerCase();
-    const deduped = new Map();
-
-    for (const record of allRecords) {
-      if (record?.language !== language) continue;
-      const entity = record?.data;
-      if (!entity || isExcludedMedia(entity)) continue;
-
-      const isMatch = textFields.some((field) => (entity[field] || '').toLowerCase().includes(needle));
-      if (!isMatch) continue;
-
-      if (!deduped.has(entity.id) || record.isComplete) {
-        deduped.set(entity.id, record);
-      }
-    }
-
-    if (deduped.size === 0) return null;
-
-    const results = Array.from(deduped.values())
-      .map((r) => new ModelClass(r.data))
-      .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
-
-    return {
-      page: 1,
-      total_pages: 1,
-      total_results: results.length,
-      results
-    };
   }
 }
 

@@ -69,7 +69,7 @@ test('lists, details and episodes perform a single remote GET in the normalized 
   assert.equal(listEn.results[0].title, 'One EN');
   assert.match(listEn.results[0].posterUrl, /\/w500\/one\.jpg$/);
   assert.equal('poster_path' in listEn.results[0], false);
-  assert.equal(new Movie(listEn.results[0]).getTitle('en'), 'One EN');
+  assert.equal(new Movie(listEn.results[0]).title, 'One EN');
 
   api.calls.length = 0;
   const detailIt = await api.getTvSeriesDetails(1, { language: 'IT-it' });
@@ -78,9 +78,9 @@ test('lists, details and episodes perform a single remote GET in the normalized 
   assert.equal(api.calls[0].url.searchParams.get('include_image_language'), 'it,null');
   assert.equal(api.calls[0].url.searchParams.get('include_video_language'), 'it,en,null');
   assert.ok(api.calls[0].url.searchParams.get('append_to_response').includes('images'));
-  assert.equal(new Series(detailIt).getName('it'), 'Serie IT');
-  assert.equal(new Season(detailIt.seasons[0]).getName('it'), 'Stagione 1');
-  assert.equal(new Episode(detailIt.episodes[0]).getName('it'), 'Episodio 1');
+  assert.equal(new Series(detailIt).name, 'Serie IT');
+  assert.equal(new Season(detailIt.seasons[0]).name, 'Stagione 1');
+  assert.equal(new Episode(detailIt.episodes[0]).name, 'Episodio 1');
   assert.match(detailIt.episodes[0].stillUrl, /\/w300\/ep-it\.jpg$/);
 
   api.calls.length = 0;
@@ -88,7 +88,7 @@ test('lists, details and episodes perform a single remote GET in the normalized 
   assert.equal(api.calls.length, 1);
   assert.equal(api.calls[0].language, 'en-US');
   assert.equal(api.calls[0].url.searchParams.get('include_video_language'), 'en,null');
-  assert.equal(new Episode(epEn).getName('en'), 'Series EN');
+  assert.equal(new Episode(epEn).name, 'Series EN');
 });
 
 test('enrichWithImageUrls resolves gallery images for the active language and cleans raw TMDB fields', () => {
@@ -187,13 +187,23 @@ test('incomplete list records and query TTLs stay isolated per language without 
         status: 'Released',
         runtime: 120
       });
+    },
+    async searchMovies({ query, language, page }) {
+      apiCalls.push({ search: query, language, page });
+      return {
+        page,
+        total_pages: 1,
+        total_results: 1,
+        results: [new Movie({ id: 77, title: language === 'it-IT' ? 'Dettaglio IT' : 'Detail EN' })]
+      };
     }
   }), storage);
 
-  // Fetch full detail in IT, then list in IT and EN
+  // Fetch full detail in IT, then list in IT and EN, and cache an IT search query
   await repo.getMovieDetails({ movieId: 77, language: 'it-IT' });
   await repo.getMoviesByCategory('action', { page: 1, language: 'it-IT' });
   await repo.getMoviesByCategory('action', { page: 1, language: 'en-US' });
+  await repo.searchMovies({ query: 'Dettaglio', language: 'it-IT' });
 
   // IT record remains complete; EN record is stored independently as incomplete summary
   const itStored = await storage.get(STORES.MOVIES, 'movie:77:it-IT');
@@ -209,27 +219,28 @@ test('incomplete list records and query TTLs stay isolated per language without 
   assert.equal((await repo.getMoviesByCategory('action', { page: 1, language: 'en-US' })).results[0].title, 'Action EN');
   assert.equal(apiCalls.length, callsBeforeHit);
 
-  // Offline local title search must NOT mix IT records when searching in EN
+  // Offline query cache lookup must stay strictly isolated per language (no cross-language fallback, no full-store scan)
   repo.setOnlineOverride(false);
-  const enSearch = await repo.searchMovies({ query: 'Azione', language: 'en-US' }).catch((err) => err);
-  assert.ok(enSearch instanceof Error, 'Offline EN search must not return IT-only cached titles');
+  const enSearch = await repo.searchMovies({ query: 'Dettaglio', language: 'en-US' }).catch((err) => err);
+  assert.ok(enSearch instanceof Error, 'Offline EN search must not return IT-only cached queries');
+  const uncachedItSearch = await repo.searchMovies({ query: 'Azione', language: 'it-IT' }).catch((err) => err);
+  assert.ok(uncachedItSearch instanceof Error, 'Offline uncached title search must fail without scanning STORES.MOVIES');
   const itSearch = await repo.searchMovies({ query: 'Dettaglio', language: 'it-IT' });
   assert.equal(itSearch.results.length, 1);
   assert.equal(itSearch.results[0].title, 'Dettaglio IT');
 });
 
-test('CameoViewModel keeps requested language titles while actor names remain intact', () => {
+test('CameoViewModel keeps media titles while actor names remain intact', () => {
   const actor = { id: 2, name: 'Actor', character: 'Self', popularity: 20, total_episode_count: 1, roles: [{ character: 'Self' }] };
   const cameoVm = new CameoViewModel();
   const movieCameos = cameoVm.extractMovieCameos(
-    { id: 1, titles: { it: 'Titolo IT', en: 'EN title' }, credits: { cast: [actor] } },
-    { language: 'en', excludeMainCast: false }
+    { id: 1, title: 'EN title', credits: { cast: [actor] } },
+    { excludeMainCast: false }
   );
   assert.equal(movieCameos[0].mediaTitle, 'EN title');
   assert.equal(movieCameos[0].name, 'Actor');
   const seriesCameos = cameoVm.extractSeriesCameos(
-    { id: 1, names: { it: 'Titolo IT', en: 'EN title' }, aggregate_credits: { cast: [actor] } },
-    { language: 'it' }
+    { id: 1, name: 'Titolo IT', aggregate_credits: { cast: [actor] } }
   );
   assert.equal(seriesCameos[0].mediaTitle, 'Titolo IT');
   assert.equal(seriesCameos[0].name, 'Actor');

@@ -14,14 +14,14 @@ export class WatchProvider {
    * @param {string|null} [data.name]
    * @param {string|null} [data.logo_path]
    * @param {string|null} [data.logoPath]
-   * @param {string|Object<string, string>|null} [data.logoUrl]
+   * @param {string|null} [data.logoUrl]
    * @param {string|null} [data.category]
    */
   constructor(data = {}) {
     this.providerId = data.provider_id ?? data.providerId ?? data.id ?? null;
     this.providerName = data.provider_name ?? data.providerName ?? data.name ?? '';
     this.logoPath = data.logo_path ?? data.logoPath ?? null;
-    this.logoUrl = data.logoUrl ?? null;
+    this.logoUrl = typeof data.logoUrl === 'string' ? data.logoUrl : null;
     this.category = data.category ?? null;
   }
 
@@ -40,23 +40,14 @@ export class WatchProvider {
 
   /**
    * Resolves the logo URL for a streaming provider item.
-   * Supports enriched multi-language objects, direct URLs, or TMDb relative paths.
-   * @param {string} [langKey='it']
    * @returns {string|null}
    */
-  getLogoUrl(langKey = 'it') {
-    const logoUrl = this.logoUrl;
-    if (logoUrl) {
-      if (typeof logoUrl === 'object') {
-        return logoUrl[langKey] || logoUrl.it || logoUrl.en || Object.values(logoUrl)[0] || null;
-      }
-      return logoUrl;
-    }
-    const logoPath = this.logoPath;
-    if (logoPath) {
-      return logoPath.startsWith('http')
-        ? logoPath
-        : `https://image.tmdb.org/t/p/w185${logoPath}`;
+  getLogoUrl() {
+    if (this.logoUrl) return this.logoUrl;
+    if (this.logoPath) {
+      return this.logoPath.startsWith('http')
+        ? this.logoPath
+        : `https://image.tmdb.org/t/p/w185${this.logoPath}`;
     }
     return null;
   }
@@ -71,5 +62,37 @@ export class WatchProvider {
     const isAmazonWithAdsTier = /amazon|prime/i.test(name) && /with\s+ads|con\s+pubblicit/i.test(name);
     const isHboAmazonChannel = /hbo.*amazon\s+channel/i.test(name);
     return isAmazonWithAdsTier || isHboAmazonChannel;
+  }
+
+  /**
+   * Normalize raw TMDB watch provider payloads (or rehydrate cached groups) into pure category groups.
+   * @param {Array<{ key?: string, items?: Array<Object> }>|Record<string, any>|null|undefined} watchProviders
+   * @returns {Array<{ key: string, items: Array<WatchProvider> }>}
+   */
+  static fromPayload(watchProviders) {
+    if (!watchProviders) return [];
+    if (Array.isArray(watchProviders)) {
+      return watchProviders
+        .filter((group) => group?.key && Array.isArray(group.items))
+        .map((group) => ({
+          key: String(group.key),
+          items: group.items.map((item) => (item instanceof WatchProvider ? item : new WatchProvider(item)))
+        }));
+    }
+
+    const raw = watchProviders.IT || watchProviders;
+    const dedupe = (list) => [...new Map(list.map((item) => [item.providerId, item])).values()];
+    const pick = (...categories) => dedupe(
+      categories.flatMap((category) => (Array.isArray(raw[category]) ? raw[category] : [])
+        .map((item) => (item instanceof WatchProvider ? item : new WatchProvider({ ...item, category: item?.category || category })))
+        .filter((provider) => !provider.isExcluded))
+    );
+
+    return [
+      { key: 'subscription', items: pick('flatrate') },
+      { key: 'freeStream', items: pick('free', 'ads') },
+      { key: 'rent', items: pick('rent') },
+      { key: 'buy', items: pick('buy') }
+    ].filter((group) => group.items.length > 0);
   }
 }

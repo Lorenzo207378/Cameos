@@ -1,5 +1,4 @@
 import PropTypes from 'prop-types';
-import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import '../../css/media/mediaProviders.css';
 
 /**
@@ -11,14 +10,12 @@ import '../../css/media/mediaProviders.css';
  * @param {import('../../models/WatchProvider.js').WatchProvider[]} [props.items] - Provider instances already filtered by the media model.
  */
 export default function MediaProviders({ label = '', badgeClass = 'bg-secondary', items = [] }) {
-  const { langKey } = useTranslation();
-
   if (!items.length) return null;
 
   const pills = items.map((item) => ({
     id: item.providerId,
     displayName: item.displayName,
-    logoUrl: item.getLogoUrl(langKey)
+    logoUrl: item.getLogoUrl()
   }));
 
   return (

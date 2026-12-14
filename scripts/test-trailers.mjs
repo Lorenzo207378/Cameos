@@ -13,7 +13,6 @@ import { Series } from '../src/models/Series.js';
 import { Season } from '../src/models/Season.js';
 import { Episode } from '../src/models/Episode.js';
 import { Trailer } from '../src/models/Trailer.js';
-import { formatTrailers } from '../src/utils/formatters.js';
 
 test('Trailer builds direct and embed URLs for YouTube and Vimeo without autoplay', () => {
   const yt = new Trailer({ key: 'CcoMZHqxA_U', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'it' });
@@ -26,15 +25,13 @@ test('Trailer builds direct and embed URLs for YouTube and Vimeo without autopla
   assert.equal(vimeo.embedUrl, 'https://player.vimeo.com/video/123456');
 });
 
-test('formatTrailers filters non-trailer types, orders Trailer before Teaser and official first', () => {
-  const trailers = formatTrailers({
-    it: [
-      { id: '1', key: 'clip1', site: 'YouTube', type: 'Clip', official: true },
-      { id: '2', key: 'teaserIt', site: 'YouTube', type: 'Teaser', official: true }
-    ],
-    en: [
-      { id: '3', key: 'unofficialEn', site: 'YouTube', type: 'Trailer', official: false },
-      { id: '4', key: 'officialEn', site: 'YouTube', type: 'Trailer', official: true }
+test('Trailer.fromVideos filters non-trailer types, orders Trailer before Teaser and official first', () => {
+  const trailers = Trailer.fromVideos({
+    results: [
+      { id: '1', key: 'clip1', site: 'YouTube', type: 'Clip', official: true, iso_639_1: 'it' },
+      { id: '2', key: 'teaserIt', site: 'YouTube', type: 'Teaser', official: true, iso_639_1: 'it' },
+      { id: '3', key: 'unofficialEn', site: 'YouTube', type: 'Trailer', official: false, iso_639_1: 'en' },
+      { id: '4', key: 'officialEn', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'en' }
     ]
   });
 
@@ -42,47 +39,48 @@ test('formatTrailers filters non-trailer types, orders Trailer before Teaser and
   assert.ok(trailers.every((t) => t instanceof Trailer));
 });
 
-test('Movie.getTrailer prefers requested language Trailer, falls back to Teaser then other supported language', () => {
+test('Movie.getTrailersByPlatform prefers requested language Trailer, falls back to Teaser then other supported language', () => {
   const movieWithItTeaserAndEnTrailer = new Movie({
     id: 1,
     title: 'Test',
-    videosByLanguage: {
-      it: [{ key: 'teaserIt', site: 'YouTube', type: 'Teaser', official: true }],
-      en: [{ key: 'trailerEn', site: 'YouTube', type: 'Trailer', official: true }]
+    videos: {
+      results: [
+        { key: 'teaserIt', site: 'YouTube', type: 'Teaser', official: true, iso_639_1: 'it' },
+        { key: 'trailerEn', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'en' }
+      ]
     }
   });
 
-  assert.equal(movieWithItTeaserAndEnTrailer.getTrailer('it')?.key, 'teaserIt');
-  assert.equal(movieWithItTeaserAndEnTrailer.getTrailer('en')?.key, 'trailerEn');
+  assert.equal(movieWithItTeaserAndEnTrailer.getTrailersByPlatform('it')[0]?.key, 'teaserIt');
+  assert.equal(movieWithItTeaserAndEnTrailer.getTrailersByPlatform('en')[0]?.key, 'trailerEn');
 
   const movieOnlyEn = new Movie({
     id: 2,
     title: 'Only EN',
-    videosByLanguage: {
-      it: [],
-      en: [{ key: 'teaserEn', site: 'YouTube', type: 'Teaser', official: false }]
+    videos: {
+      results: [
+        { key: 'teaserEn', site: 'YouTube', type: 'Teaser', official: false, iso_639_1: 'en' }
+      ]
     }
   });
 
-  assert.equal(movieOnlyEn.getTrailer('it')?.key, 'teaserEn');
+  assert.equal(movieOnlyEn.getTrailersByPlatform('it')[0]?.key, 'teaserEn');
 
   const rehydrated = new Movie(JSON.parse(JSON.stringify(movieWithItTeaserAndEnTrailer)));
-  assert.equal(rehydrated.getTrailer('it')?.directUrl, 'https://www.youtube.com/watch?v=teaserIt');
-  assert.equal(rehydrated.getTrailer('en')?.embedUrl, 'https://www.youtube.com/embed/trailerEn?rel=0');
+  assert.equal(rehydrated.getTrailersByPlatform('it')[0]?.directUrl, 'https://www.youtube.com/watch?v=teaserIt');
+  assert.equal(rehydrated.getTrailersByPlatform('en')[0]?.embedUrl, 'https://www.youtube.com/embed/trailerEn?rel=0');
 });
 
 test('Movie.getTrailersByPlatform returns one preferred trailer per platform when YouTube and Vimeo are available', () => {
   const movie = new Movie({
     id: 3,
     title: 'Multi Platform',
-    videosByLanguage: {
-      it: [
-        { key: 'ytItTeaser', site: 'YouTube', type: 'Teaser', official: true },
-        { key: 'vimeoItTrailer', site: 'Vimeo', type: 'Trailer', official: true }
-      ],
-      en: [
-        { key: 'ytEnTrailer', site: 'YouTube', type: 'Trailer', official: true },
-        { key: 'vimeoEnTeaser', site: 'Vimeo', type: 'Teaser', official: true }
+    videos: {
+      results: [
+        { key: 'ytItTeaser', site: 'YouTube', type: 'Teaser', official: true, iso_639_1: 'it' },
+        { key: 'vimeoItTrailer', site: 'Vimeo', type: 'Trailer', official: true, iso_639_1: 'it' },
+        { key: 'ytEnTrailer', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'en' },
+        { key: 'vimeoEnTeaser', site: 'Vimeo', type: 'Teaser', official: true, iso_639_1: 'en' }
       ]
     }
   });
@@ -124,8 +122,8 @@ test('MovieBackend.getMovieDetails appends videos with include_video_language in
   assert.ok(requestedUrls[0].searchParams.get('append_to_response').includes('videos'));
   assert.equal(requestedUrls[0].searchParams.get('include_video_language'), 'it,en,null');
   assert.equal(movie.trailers.length, 2);
-  assert.equal(movie.getTrailer('it')?.directUrl, 'https://www.youtube.com/watch?v=CcoMZHqxA_U');
-  assert.equal(movie.getTrailer('en')?.embedUrl, 'https://www.youtube.com/embed/TcMBFSGVi1c?rel=0');
+  assert.equal(movie.getTrailersByPlatform('it')[0]?.directUrl, 'https://www.youtube.com/watch?v=CcoMZHqxA_U');
+  assert.equal(movie.getTrailersByPlatform('en')[0]?.embedUrl, 'https://www.youtube.com/embed/TcMBFSGVi1c?rel=0');
 });
 
 test('SeriesBackend appends videos for series, season, and episode in one request each', async () => {
@@ -168,29 +166,33 @@ test('SeriesBackend appends videos for series, season, and episode in one reques
   for (const entity of [series, season, episode]) {
     assert.equal(entity.trailers.length, 2);
     assert.ok(entity.trailers.every((t) => t instanceof Trailer));
-    assert.equal(entity.getTrailer('it')?.directUrl, 'https://www.youtube.com/watch?v=itTeaserKey');
-    assert.equal(entity.getTrailer('en')?.embedUrl, 'https://player.vimeo.com/video/enVimeoKey');
     assert.deepEqual(
-      entity.getTrailersByPlatform('it').map((item) => item.site),
-      ['YouTube', 'Vimeo']
+      entity.getTrailersByPlatform('it').map((item) => [item.site, item.directUrl]),
+      [
+        ['YouTube', 'https://www.youtube.com/watch?v=itTeaserKey'],
+        ['Vimeo', 'https://vimeo.com/enVimeoKey']
+      ]
     );
+    assert.equal(entity.getTrailersByPlatform('en').find((item) => item.site === 'Vimeo')?.embedUrl, 'https://player.vimeo.com/video/enVimeoKey');
   }
 });
 
 test('Movie, Series, Season, and Episode trailers persist in cache and hydrate cleanly offline', async () => {
   const storage = new IndexedDBService();
   const sampleVideos = {
-    it: [{ id: 'it1', key: 'ytItKey', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'it' }],
-    en: [{ id: 'en1', key: '998877', site: 'Vimeo', type: 'Teaser', official: true, iso_639_1: 'en' }]
+    results: [
+      { id: 'it1', key: 'ytItKey', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'it' },
+      { id: 'en1', key: '998877', site: 'Vimeo', type: 'Teaser', official: true, iso_639_1: 'en' }
+    ]
   };
 
   const movieRepo = new MovieRepository({
-    getMovieDetails: async () => new Movie({ id: 10, title: 'Movie', status: 'Released', runtime: 120, videosByLanguage: sampleVideos })
+    getMovieDetails: async () => new Movie({ id: 10, title: 'Movie', status: 'Released', runtime: 120, videos: sampleVideos })
   }, storage);
   const seriesRepo = new SeriesRepository({
-    getSeriesDetails: async () => new Series({ id: 20, name: 'Series', status: 'Returning Series', number_of_seasons: 1, seasons: [{ season_number: 1 }], videosByLanguage: sampleVideos }),
-    getSeasonDetails: async () => new Season({ id: 21, seriesId: 20, seasonNumber: 1, episodes: [{ id: 22, episode_number: 1 }], videosByLanguage: sampleVideos }),
-    getEpisodeDetails: async () => new Episode({ id: 22, seriesId: 20, seasonNumber: 1, episodeNumber: 1, runtime: 45, videosByLanguage: sampleVideos })
+    getSeriesDetails: async () => new Series({ id: 20, name: 'Series', status: 'Returning Series', number_of_seasons: 1, seasons: [{ season_number: 1 }], videos: sampleVideos }),
+    getSeasonDetails: async () => new Season({ id: 21, seriesId: 20, seasonNumber: 1, episodes: [{ id: 22, episode_number: 1 }], videos: sampleVideos }),
+    getEpisodeDetails: async () => new Episode({ id: 22, seriesId: 20, seasonNumber: 1, episodeNumber: 1, runtime: 45, videos: sampleVideos })
   }, storage);
 
   await movieRepo.getMovieDetails({ movieId: 10, language: 'it-IT' });
@@ -209,8 +211,8 @@ test('Movie, Series, Season, and Episode trailers persist in cache and hydrate c
   for (const cached of [cachedMovie, cachedSeries, cachedSeason, cachedEpisode]) {
     assert.equal(cached.trailers.length, 2);
     assert.ok(cached.trailers.every((t) => t instanceof Trailer));
-    assert.equal(cached.getTrailer('it')?.directUrl, 'https://www.youtube.com/watch?v=ytItKey');
-    assert.equal(cached.getTrailer('en')?.embedUrl, 'https://player.vimeo.com/video/998877');
+    assert.equal(cached.getTrailersByPlatform('it').find((item) => item.site === 'YouTube')?.directUrl, 'https://www.youtube.com/watch?v=ytItKey');
+    assert.equal(cached.getTrailersByPlatform('en').find((item) => item.site === 'Vimeo')?.embedUrl, 'https://player.vimeo.com/video/998877');
   }
 });
 

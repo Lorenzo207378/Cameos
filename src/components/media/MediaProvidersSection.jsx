@@ -27,17 +27,18 @@ export default function MediaProvidersSection({ media, isModal = false, isOpen =
 
   if (!media || (isModal && !isOpen) || (!isModal && !categories.length)) return null;
 
-  const categoryLabels = {
-    subscription: t('detail.subscription'),
-    freeStream: t('detail.freeStream'),
-    rent: t('detail.rent'),
-    buy: t('detail.buy')
+  const categoryMeta = {
+    subscription: { label: t('detail.subscription'), badgeClass: 'bg-primary' },
+    freeStream: { label: t('detail.freeStream'), badgeClass: 'bg-success' },
+    rent: { label: t('detail.rent'), badgeClass: 'bg-info text-dark' },
+    buy: { label: t('detail.buy'), badgeClass: 'bg-secondary' }
   };
 
-  const renderProviders = () => categories.map(({ key, label, ...category }) => (
+  const renderProviders = () => categories.map(({ key, label, badgeClass, ...category }) => (
     <MediaProviders
       key={key}
-      label={categoryLabels[key] || label}
+      label={categoryMeta[key]?.label || label}
+      badgeClass={categoryMeta[key]?.badgeClass || badgeClass}
       {...category}
     />
   ));

@@ -236,6 +236,11 @@ async function main() {
   assert.ok(genreSeries.results.every((s) => s instanceof Series), 'every genre series result must be Series instance');
   console.log(`Online Genre Comedy Series salvate in IndexedDB: ${genreSeries.results.length} serie.`);
 
+  const onlineSearchMovie = await movieRepo.searchMovies({ query: 'Endgame', language: 'it-IT' });
+  assert.ok(onlineSearchMovie.results.length > 0, 'Online searchMovies must return results');
+  const onlineSearchSeries = await seriesRepo.searchSeries({ query: 'Big Bang', language: 'it-IT' });
+  assert.ok(onlineSearchSeries.results.length > 0, 'Online searchSeries must return results');
+
   const movieDetails = await movieRepo.getMovieDetails({ movieId: 299534, language: 'it-IT' });
   assert.ok(movieDetails instanceof Movie, 'movieRepo.getMovieDetails must return Movie');
   console.log(`Online Movie salvato in IndexedDB: "${movieDetails.title}" (ID: ${movieDetails.id})`);
@@ -277,25 +282,26 @@ async function main() {
   const offlineSeries = await seriesRepo.getSeriesDetails({ seriesId: 1418, language: 'it-IT' });
   assert.ok(offlineSeries instanceof Series, 'Offline getSeriesDetails must return Series instance');
   assert.equal(offlineSeries.name, seriesDetails.name);
-  assert.ok(offlineSeries.getPosterUrl('it').startsWith('https://image.tmdb.org/'), 'Offline Series posterUrl IT must be preserved');
-  assert.ok(offlineSeries.getPosterUrl('en').startsWith('https://image.tmdb.org/'), 'Offline Series posterUrl EN must be preserved');
-  console.log(`Offline Series recuperata: "${offlineSeries.name}" | Poster IT: ${offlineSeries.getPosterUrl('it')}`);
+  assert.ok(offlineSeries.getPosterUrl().startsWith('https://image.tmdb.org/'), 'Offline Series posterUrl must be preserved');
+  console.log(`Offline Series recuperata: "${offlineSeries.name}" | Poster: ${offlineSeries.getPosterUrl()}`);
 
   const offlineEpisode = await seriesRepo.getEpisodeDetails({ seriesId: 1418, seasonNumber: 3, episodeNumber: 16, language: 'it-IT' });
   assert.ok(offlineEpisode instanceof Episode, 'Offline getEpisodeDetails must return Episode instance');
-  console.log(`Offline Episode recuperato: "${offlineEpisode.name}" (Still URL: ${offlineEpisode.getStillUrl('it')})`);
+  console.log(`Offline Episode recuperato: "${offlineEpisode.name}" (Still URL: ${offlineEpisode.getStillUrl()})`);
 
   const offlineMovie = await movieRepo.getMovieDetails({ movieId: 299534, language: 'it-IT' });
   assert.ok(offlineMovie instanceof Movie, 'Offline getMovieDetails must return Movie instance');
   assert.equal(offlineMovie.title, movieDetails.title);
-  assert.ok(offlineMovie.getPosterUrl('it').startsWith('https://image.tmdb.org/'), 'Offline Movie posterUrl IT must be preserved');
-  assert.ok(offlineMovie.getPosterUrl('en').startsWith('https://image.tmdb.org/'), 'Offline Movie posterUrl EN must be preserved');
-  console.log(`Offline Movie recuperato: "${offlineMovie.title}" | Poster EN: ${offlineMovie.getPosterUrl('en')}`);
+  assert.ok(offlineMovie.getPosterUrl().startsWith('https://image.tmdb.org/'), 'Offline Movie posterUrl must be preserved');
+  console.log(`Offline Movie recuperato: "${offlineMovie.title}" | Poster: ${offlineMovie.getPosterUrl()}`);
 
   const offlineSearch = await movieRepo.searchMovies({ query: 'Endgame', language: 'it-IT' });
-  assert.equal(offlineSearch.results.length, 1, 'Offline searchMovies must find locally cached movie');
+  assert.ok(offlineSearch.results.length > 0, 'Offline searchMovies must return cached query from STORES.QUERIES');
   assert.ok(offlineSearch.results[0] instanceof Movie, 'Offline searchMovies result must be Movie instance');
-  console.log(`Offline Search Film ("Endgame"): trovato "${offlineSearch.results[0].title}" nello store locale`);
+  console.log(`Offline Search Film ("Endgame"): trovato "${offlineSearch.results[0].title}" in STORES.QUERIES`);
+
+  const offlineUncachedSearch = await movieRepo.searchMovies({ query: 'UncachedOfflineQuery12345', language: 'it-IT' }).catch((err) => err);
+  assert.ok(offlineUncachedSearch instanceof Error, 'Offline uncached searchMovies must reject cleanly');
 
   const offlineCategorySeries = await seriesRepo.getSeriesByCategory('crime', { page: 1, language: 'it-IT' });
   assert.ok(offlineCategorySeries.results.length > 0, 'Offline getSeriesByCategory must return cached items');
@@ -303,14 +309,14 @@ async function main() {
   console.log(`Offline Category Crime Series recuperate: ${offlineCategorySeries.results.length} serie (es. "${offlineCategorySeries.results[0].name}")`);
 
   const offlineSearchSeries = await seriesRepo.searchSeries({ query: 'Big Bang', language: 'it-IT' });
-  assert.ok(offlineSearchSeries.results.length > 0, 'Offline searchSeries must find locally cached series');
+  assert.ok(offlineSearchSeries.results.length > 0, 'Offline searchSeries must return cached query from STORES.QUERIES');
   assert.ok(offlineSearchSeries.results[0] instanceof Series, 'Offline searchSeries result must be Series instance');
-  console.log(`Offline Search Series ("Big Bang"): trovata "${offlineSearchSeries.results[0].name}" nello store locale`);
+  console.log(`Offline Search Series ("Big Bang"): trovata "${offlineSearchSeries.results[0].name}" in STORES.QUERIES`);
 
   const offlinePerson = await personRepo.getPersonProfile({ personId: 7624, language: 'it-IT' });
   assert.ok(offlinePerson instanceof Person, 'Offline getPersonProfile must return Person instance');
   assert.equal(offlinePerson.name, 'Stan Lee');
-  console.log(`Offline Person recuperato: "${offlinePerson.name}" (${offlinePerson.getProfileUrl('it')})`);
+  console.log(`Offline Person recuperato: "${offlinePerson.name}" (${offlinePerson.getProfileUrl()})`);
 
   const offlineFilmography = buildPersonFilmography(offlinePerson);
   assert.ok(offlineFilmography.profile instanceof Person && offlineFilmography.cast.length > 0, 'Offline filmography must be derived from cached Person in STORES.PERSONS');
@@ -468,7 +474,7 @@ async function main() {
   assert.equal(hydratedWatchlist[0].id, 299534);
   assert.ok(hydratedWatchlist[2] instanceof Episode, 'Watchlist episode reference must resolve to an Episode');
   assert.equal(normalizeMediaReference(hydratedWatchlist[2]).mediaType, 'episode');
-  assert.ok(Boolean(hydratedWatchlist[2].getSeriesName('it')), 'Resolved episode must carry localized parent series name');
+  assert.ok(Boolean(hydratedWatchlist[2].seriesName), 'Resolved episode must carry parent series name');
 
   const hydratedFavorites = await userRepo.resolveUserMediaList(updatedUserAfterPrefs.favorites, 'it-IT');
   assert.ok(hydratedFavorites[2] instanceof Episode, 'Favorite episode reference must resolve to an Episode');

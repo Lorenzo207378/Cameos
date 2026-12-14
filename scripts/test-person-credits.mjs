@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getCrewRoleKeys, selectCrewByRole, selectPersonCredits } from '../src/utils/formatters.js';
+import { getCrewRoleKeys, selectCrewByRole } from '../src/utils/formatters/personFormatters.js';
+import { selectPersonCredits } from '../src/viewmodel/person/personFilmography.js';
 import { Series } from '../src/models/Series.js';
 import { PersonBackend } from '../src/backend/person/PersonBackend.js';
 import { PersonRepository } from '../src/repository/person/PersonRepository.js';
@@ -151,7 +152,7 @@ test('TV crew credit merging preserves single or equal episode counts and splits
   assert.deepEqual(merged[2].creditRoleCounts, { 'detail.directing': 5, 'detail.writing': 13 });
 });
 
-test('acting filmography deduplicates multiple cast credits for the same media and collapses subset character names', () => {
+test('acting filmography deduplicates multiple cast credits for the same media and merges character names', () => {
   const cast = [
     { id: 1300968, mediaType: 'movie', title: 'Hunger Games', character: 'Haymitch', order: 0, popularity: 373 },
     { id: 1300968, mediaType: 'movie', title: 'Hunger Games', character: 'Older Haymitch Abernathy', order: 42, popularity: 373 },
@@ -160,7 +161,7 @@ test('acting filmography deduplicates multiple cast credits for the same media a
   ];
   const acting = selectPersonCredits({ cast }, [], 'cast');
   assert.equal(acting.length, 2);
-  assert.equal(acting[0].character, 'Older Haymitch Abernathy');
+  assert.equal(acting[0].character, 'Haymitch / Older Haymitch Abernathy');
   assert.equal(acting[0].order, 0);
   assert.equal(acting[1].character, 'Austin Powers / Dr. Evil');
 });
@@ -190,8 +191,8 @@ test('PersonViewModel.loadPersonFilmography uses STORES.PERSONS strictly in the 
   // Populate STORES.PERSONS via getPersonProfile (STORES.QUERIES remains empty)
   const profile = await repo.getPersonProfile({ personId: 77, language: 'it-IT' });
   assert.equal(profileCalls, 1);
-  assert.equal(profile.getProfileUrl('it', 'h632'), 'https://image.tmdb.org/t/p/h632/portrait77.jpg');
-  assert.equal(profile.getProfileUrl('it', 'w185'), 'https://image.tmdb.org/t/p/w185/portrait77.jpg');
+  assert.equal(profile.getProfileUrl('h632'), 'https://image.tmdb.org/t/p/h632/portrait77.jpg');
+  assert.equal(profile.getProfileUrl('w185'), 'https://image.tmdb.org/t/p/w185/portrait77.jpg');
   assert.equal('careerCameos' in profile, false);
   assert.equal((await storage.getAll(STORES.QUERIES)).length, 0);
 

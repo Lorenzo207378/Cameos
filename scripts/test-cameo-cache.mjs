@@ -13,12 +13,12 @@ test('CameoViewModel derives movie, series and actor cameos synchronously withou
   const vm = new CameoViewModel({ language: 'en-US' });
   const movie = new Movie({
     id: 7,
-    titles: { it: 'Film IT', en: 'Localized film' },
+    title: 'Localized film',
     cast: [{ id: 100, name: 'Star Guest', character: 'Himself', order: 10, popularity: 15 }]
   });
   const series = new Series({
     id: 8,
-    names: { it: 'Serie IT', en: 'Localized series' },
+    name: 'Localized series',
     aggregate_credits: {
       cast: [{ id: 200, name: 'TV Guest', total_episode_count: 1, popularity: 10, roles: [{ character: 'Self' }] }]
     }

@@ -106,29 +106,23 @@ test('MediaCatalogViewModel.loadPagination: single-page load, same-language revi
   assert.ok(forceStates.includes(true), 'Forced refresh must set loading:true');
 });
 
-test('CameoViewModel: minimal BaseViewModel state and Cameo.getMediaTitle fallbacks', () => {
+test('CameoViewModel: minimal BaseViewModel state and flat Cameo.mediaTitle fallbacks', () => {
   const vm = new CameoViewModel({ language: 'it-IT' });
   assert.ok(vm instanceof BaseViewModel);
   assert.equal(vm instanceof MediaCatalogViewModel, false);
   assert.equal('actorCameos' in vm.state, false);
 
-  // Bilingual, legacy scalar and empty Cameo title fallbacks
-  const bilingualCameo = new Cameo({
+  const cameo = new Cameo({
     id: 77,
     mediaId: 123,
     mediaType: 'movie',
     name: 'Cameo Star',
     character: 'Himself (uncredited)',
-    mediaTitle: 'Il Film',
-    mediaTitles: { it: 'Il Film', en: 'The Movie' }
+    mediaTitle: 'Il Film'
   });
-  assert.equal(bilingualCameo.isUncredited, true);
-  assert.equal(bilingualCameo.getMediaTitle('it'), 'Il Film');
-  assert.equal(bilingualCameo.getMediaTitle('en'), 'The Movie');
-
-  const legacyCameo = new Cameo({ id: 1, name: 'Legacy', mediaTitle: 'Solo Stringa' });
-  assert.equal(legacyCameo.getMediaTitle('en'), 'Solo Stringa');
-  assert.equal(new Cameo({}).getMediaTitle('it'), null);
+  assert.equal(cameo.isUncredited, true);
+  assert.equal(cameo.mediaTitle, 'Il Film');
+  assert.equal(new Cameo({}).mediaTitle, null);
 });
 
 test('Architecture SRP: MediaCatalog hierarchy, non-overwriting list cache and upcoming grouped state', async () => {

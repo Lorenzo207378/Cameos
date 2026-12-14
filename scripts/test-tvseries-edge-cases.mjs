@@ -137,7 +137,7 @@ test('SeriesBackend runs distinct _getNewUpcomingSeries (1 GET) and _getUpcoming
         page: 1,
         total_pages: 1,
         total_results: 1,
-        results: [{ id: 50, names: { it: 'Serie IT', en: 'Series EN' }, first_air_date: '2020-01-01' }]
+        results: [{ id: 50, name: 'Serie IT', first_air_date: '2020-01-01' }]
       };
     },
     async getTvSeriesSummary() {
@@ -160,8 +160,7 @@ test('SeriesBackend runs distinct _getNewUpcomingSeries (1 GET) and _getUpcoming
   assert.equal(discoverParams?.with_status, '0', '_getUpcomingSeasons must filter Returning Series via with_status=0');
   assert.equal(detailCalls, 1);
   assert.equal(returning.results.length, 1);
-  assert.equal(returning.results[0].getName('it'), 'Serie IT');
-  assert.equal(returning.results[0].getName('en'), 'Series EN');
+  assert.equal(returning.results[0].name, 'Serie IT');
   assert.deepEqual(returning.results[0].upcomingSeason, { seasonNumber: 3, name: null, airDate: '2099-06-01' });
 
   // 3. Combined getUpcomingSeries runs both calls without enriching new series and includes both sets

@@ -130,7 +130,6 @@ async function main() {
   divider('1.3 Situazione Limite: Protezione Record Completi (isComplete: true) da Card di Liste');
   BaseRepository.setGlobalOnlineOverride(true);
   const fullSeries = await seriesRepo.getSeriesDetails({ seriesId: 1418, language: 'it-IT' });
-  assert.equal(fullSeries.isComplete, true);
   assert.ok(fullSeries.seasons.length > 0, 'Record completo deve contenere le stagioni');
 
   // Simula ricezione di una lista trending contenente la stessa serie (ma senza stagioni)
@@ -275,10 +274,9 @@ async function main() {
     firstAirDate: seriesDetails.firstAirDate,
     numberOfSeasons: seriesDetails.numberOfSeasons,
     numberOfEpisodes: seriesDetails.numberOfEpisodes,
-    posterUrl: { it: seriesDetails.getPosterUrl('it'), en: seriesDetails.getPosterUrl('en') },
-    backdropUrl: { it: seriesDetails.getBackdropUrl('it'), en: seriesDetails.getBackdropUrl('en') },
-    voteAverage: seriesDetails.voteAverage,
-    isComplete: seriesDetails.isComplete
+    posterUrl: seriesDetails.getPosterUrl(),
+    backdropUrl: seriesDetails.getBackdropUrl(),
+    voteAverage: seriesDetails.voteAverage
   });
 
   printContract('Season (Dettaglio Stagione con Episodi)', {
@@ -287,12 +285,12 @@ async function main() {
     seasonNumber: seasonDetails.seasonNumber,
     name: seasonDetails.name,
     episodeCount: seasonDetails.episodeCount,
-    posterUrl: { it: seasonDetails.getPosterUrl('it'), en: seasonDetails.getPosterUrl('en') },
+    posterUrl: seasonDetails.getPosterUrl(),
     firstEpisodeSample: {
       id: seasonDetails.episodes[0]?.id,
       episodeNumber: seasonDetails.episodes[0]?.episodeNumber,
       name: seasonDetails.episodes[0]?.name,
-      stillUrl: seasonDetails.episodes[0]?.getStillUrl('it')
+      stillUrl: seasonDetails.episodes[0]?.getStillUrl()
     }
   });
 
@@ -303,7 +301,7 @@ async function main() {
     episodeNumber: episodeDetails.episodeNumber,
     name: episodeDetails.name,
     runtime: episodeDetails.runtime,
-    stillUrl: episodeDetails.getStillUrl('it'),
+    stillUrl: episodeDetails.getStillUrl(),
     voteAverage: episodeDetails.voteAverage
   });
 
@@ -316,10 +314,9 @@ async function main() {
     releaseDate: movieDetails.releaseDate,
     runtime: movieDetails.runtime,
     overview: movieDetails.overview.slice(0, 60) + '...',
-    posterUrl: { it: movieDetails.getPosterUrl('it'), en: movieDetails.getPosterUrl('en') },
-    backdropUrl: { it: movieDetails.getBackdropUrl('it'), en: movieDetails.getBackdropUrl('en') },
-    voteAverage: movieDetails.voteAverage,
-    isComplete: movieDetails.isComplete
+    posterUrl: movieDetails.getPosterUrl(),
+    backdropUrl: movieDetails.getBackdropUrl(),
+    voteAverage: movieDetails.voteAverage
   });
 
   // 2.3 Contratto Camei (Episodio e Film)
@@ -334,7 +331,7 @@ async function main() {
     cameoBadge: episodeCameos[0]?.cameoBadge,
     isCameoHighlight: episodeCameos[0]?.isCameoHighlight,
     isVoiceActor: episodeCameos[0]?.isVoiceActor,
-    profileUrl: episodeCameos[0]?.getProfileUrl('it')
+    profileUrl: episodeCameos[0]?.getProfileUrl()
   });
 
   printContract('Cameos in Movie (Campione Cameo in Film)', {
@@ -357,7 +354,7 @@ async function main() {
     birthday: personProfile.birthday,
     placeOfBirth: personProfile.placeOfBirth,
     knownForDepartment: personProfile.knownForDepartment,
-    profileUrl: personProfile.getProfileUrl('it')
+    profileUrl: personProfile.getProfileUrl()
   });
 
   printContract('Filmography (Campione Filmografia Attore)', {

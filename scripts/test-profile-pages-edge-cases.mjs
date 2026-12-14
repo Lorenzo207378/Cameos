@@ -200,8 +200,8 @@ test('UserRepository.getVisitorProfile reads directly from UserBackend and enric
   const cachedEpisode = new Episode({ id: 401, seriesId: 30, seasonNumber: 2, episodeNumber: 5, name: 'Ep 5' });
   const parentSeries = new Series({
     id: 30,
-    names: { it: 'Serie Madre', en: 'Parent Series' },
-    posterUrl: { it: 'https://img/poster-it.jpg', en: 'https://img/poster-en.jpg' }
+    name: 'Serie Madre',
+    posterUrl: 'https://img/poster-it.jpg'
   });
 
   const repo = new UserRepository(

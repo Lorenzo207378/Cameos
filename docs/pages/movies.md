@@ -55,7 +55,7 @@ Punti chiave del flusso:
 
 La Repository è il punto di controllo unico di **caching, deduplicazione, persistenza locale e resilienza offline**, strutturato su due classi base:
 - [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js): meccaniche generiche di persistenza, deduplicazione in-flight, TTL (`executeCatalogQuery`), fallback offline (`executeWithFallback`), caching di singole entità da lista (`_cacheEntitiesFromList`) e dettagli (`_executeEntityDetails`).
-- [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js): specializzazione per il dominio catalogo media (`_executeMediaCatalogPage`, `getGenresList`, `_executeMediaSearch`, `_searchLocalEntities`), estesa da `MovieRepository`.
+- [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js): specializzazione per il dominio catalogo media (`_executeMediaCatalogPage`, `getGenresList`, `_executeMediaSearch`), estesa da `MovieRepository`.
 
 #### Politica di esecuzione (`executeCatalogQuery` + `executeWithFallback`)
 
@@ -121,15 +121,13 @@ Database: `cameos_pwa_db` v3 gestito da [IndexedDBService.js](file:///C:/GitHub_
 
 ## Parte 2 — Visualizzazione (Struttura, Componenti, Hooks e Props)
 
-### 2.1 Struttura della pagina e meccanismo di rivelazione (`LoadingScreen` + `usePageReady`)
+### 2.1 Struttura della pagina e caricamento iniziale (`LoadingScreen` sui primi dati)
 
-`Movies.jsx` non smonta mai il contenuto mentre sta caricando: mantiene il DOM montato ma invisibile (`visibility: hidden`, `inert`, `aria-hidden="true"`) dietro `LoadingScreen` finché `isPageReady` non diventa `true`. Questo permette a `usePageReady` di misurare geometria e visibilità reale nel viewport (`getBoundingClientRect()`) ed eseguire il pre-decoding delle sole immagini visibili sopra la piega prima di mostrare la pagina senza layout shift.
+`Movies.jsx` mostra `<LoadingScreen />` al primo ingresso solo finché `!feedLoaded && trendingMovies.length === 0 && !movieError` (attesa dei primi dati Hero, senza preload immagini né DOM nascosto). Appena arrivano i primi dati (o su rivisita/cambio lingua con stato già in memoria), rende `.main-page` e lascia che ciascuno dei 14 caroselli risolva indipendentemente skeleton, card o alert con `Riprova`.
 
 ```mermaid
 flowchart TD
-    Root["Movies.jsx (.catalog-page)"]
-    Root -->|"!isPageReady"| Loader["LoadingScreen"]
-    Root --> Main["div.main-page (ref=contentRef, inert=!isPageReady)"]
+    Main["Movies.jsx (div.main-page)"]
 
     Main --> Slider["TrendingMediaCardSlider (Hero Top 10)"]
     Slider --> LatL["TrendingMediaCardLateral (side='left')"]
@@ -139,7 +137,7 @@ flowchart TD
     Main --> CatLoop["14 × MediaCarousel (carouselSections.map)"]
     CatLoop -->|"loading / error"| Place["CarouselHeading + Skeleton / Alert + Retry"]
     CatLoop -->|"items.length > 0"| Car["Carousel (useCarouselNavigation)"]
-    Car --> Head["CarouselHeading (useSingleLineFit)"]
+    Car --> Head["CarouselHeading (CSS .text-single-line + clamp)"]
     Car --> Cards["N × MediaCard"]
 
     Main --> Rev["ReviewSection (fuori scope)"]
@@ -165,9 +163,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | `useTranslation()` | `const { t, normalizedLang } = useTranslation()` | Legge lingua attiva (`'it-IT'` / `'en-US'`) e funzione di traduzione da `LanguageContext`; reagisce automaticamente al cambio lingua. |
 | `useMovieViewModel({ language })` | Wrapper di `useViewModel` (`useState` + `useSyncExternalStore` + `useEffect` lingua/rete) | Sottoscrive la pagina allo snapshot immutabile di `sharedMovieVM` in modo tearing-safe (React 19). In `Movies.jsx` vengono **destrutturati solo slice e metodi usati** (mai l'intero oggetto `movieViewModel` nelle dipendenze di memo/effetti). |
-| `useRef(null)` | `contentRef` | Fornisce a `usePageReady` il riferimento diretto al contenitore `.main-page` per ispezionare solo i nodi visibili nel viewport senza query globali su `document`. |
-| `usePageReady(contentRef, movieState)` | [usePageReady.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/usePageReady.js) (`useState` + `useEffect` + `requestAnimationFrame` + `preloadImages`) | Attende esclusivamente il completamento di `[data-catalog-loading="true"]` e `.carousel-loading` **visibili nel viewport iniziale**, decodifica le relative immagini (`timeoutMs: 1200`) e `document.fonts.ready`, poi abilita `isPageReady = true` così i caroselli fuori schermo non bloccano l'apertura della pagina. |
-| `useScrollToTop('movies', isPageReady)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `history.scrollRestoration = 'manual'` (con cleanup simmetrico allo smontaggio) e riporta lo scroll a `(0, 0)` non appena `isPageReady` diventa `true`. |
+| `useScrollToTop('movies', !isInitialLoading)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/domUtils.js) | Imposta `history.scrollRestoration = 'manual'` (con cleanup simmetrico allo smontaggio) e riporta lo scroll a `(0, 0)` non appena i primi dati sono pronti. |
 | `useEffect` (fetch iniziale) | Deps: `[loadFilmsFeed, normalizedLang]` | Avvia il caricamento asincrono del feed film (1 pagina per categoria; no-op su rivisita nella stessa lingua) al mount e al cambio lingua. Le azioni provengono da campi bound del ViewModel, quindi sono referenzialmente stabili. |
 | `useMemo` (`carouselSections`) | Deps: `[upcomingMovies, categoryMovies, t]` | Costruisce la lista ordinata delle 14 sezioni tramite [getMovieCarouselSections](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js#L4-L92) passando solo `{ upcomingMovies, categoryMovies }`: evita ricalcoli inutili quando cambiano altri campi di `movieViewModel` (es. `trendingMovies`, `categoryPagination`, `loading`). |
 | `useMemo` (`loadMoreByCategory`) | Deps: `[loadMoviesFromCategory, loadUpcomingMovies, normalizedLang]` | Costruisce la mappa `{ [key]: () => void }` sulle chiavi statiche `MOVIE_CATEGORY_KEYS` inoltrando esplicitamente `language: normalizedLang`. È `useMemo` (non `useCallback`) perché produce un oggetto di 14 callback, impossibile da generare con `useCallback` dentro `.map()` per le Rules of Hooks. |
@@ -176,21 +172,14 @@ flowchart TD
 
 #### Hook chiave nei componenti figli di `Movies.jsx`
 
-- **`useCarouselNavigation`** ([useCarouselNavigation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/useCarouselNavigation.js)): gestisce frecce sinistra/destra, `ResizeObserver` sul track, prefetch allo scroll (`shouldTriggerLoadMore`) e caricamento singolo a fine riga (`scrollAfterLoadRef`). Usa **`useEffectEvent`** (React 19) per invocare `onLoadMore` dal `useEffect` senza ri-sottoscrivere `ResizeObserver`.
-- **`useSingleLineFit`** ([domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L137-L161)): usato in `CarouselHeading` con `useLayoutEffect` + `ResizeObserver` + `document.fonts.ready` per scalare i titoli su una riga singola rispettando `--text-min-size` prima del paint, evitando flicker.
+- **`useCarouselNavigation`** ([useCarouselNavigation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/useCarouselNavigation.js)): gestisce frecce sinistra/destra, `ResizeObserver` sul track, prefetch allo scroll e caricamento singolo a fine riga.
 - **`useDevice`** (`DeviceContext`): usato in `TrendingMediaCardMain` (badge compatto `#rank` su mobile).
 
 ---
 
 ### 2.3 Componenti e Parametri (Props)
 
-#### 1. `LoadingScreen` ([LoadingScreen.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx))
-| Prop | Tipo | Default | Ruolo |
-| :--- | :--- | :--- | :--- |
-| `message` | `string` | `t('common.loading')` | Testo mostrato sotto lo spinner |
-| `className` | `string` | `''` | Classi extra (`"catalog-loading-screen"` in `Movies.jsx`) |
-
-#### 2. `TrendingMediaCardSlider` ([TrendingMediaCardSlider.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/TrendingMediaCardSlider.jsx))
+#### 1. `TrendingMediaCardSlider` ([TrendingMediaCardSlider.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/TrendingMediaCardSlider.jsx))
 Slider Hero con rotazione automatica ogni 7 s (in pausa su hover, focus tastiera `onFocus`/`onBlur` e mentre la card attiva è girata sul retro), swipe touch orizzontale e `safeCurrentIndex` per clamping sicuro se la lista cambia lunghezza.
 
 | Prop | Tipo | Default | Ruolo |

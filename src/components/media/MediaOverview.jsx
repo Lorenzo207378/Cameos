@@ -64,7 +64,7 @@ export default function MediaOverview({ media, type = 'movie' }) {
 
   if (!media) return null;
 
-  const overviewText = media.getOverview(langKey) || t('detail.overviewUnavailable');
+  const overviewText = media.overview || t('detail.overviewUnavailable');
   const releaseYear = (isMovie ? media.releaseDate : media.firstAirDate)?.slice(0, 4);
   const runtimeHours = isMovie ? media.getRuntime(langKey) : null;
   const genres = isEpisode ? [] : media.getGenres(langKey);

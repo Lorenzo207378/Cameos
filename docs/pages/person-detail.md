@@ -52,7 +52,7 @@ Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo 
 
 - **Derivazione dati pagina (`PersonViewModel.getPersonPageData`)** ([PersonViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/PersonViewModel.js#L58-L71)):
   - Verifica corrispondenza `String(personProfile?.id) === String(personId)`; in caso di mismatch restituisce `person: null` e array vuoti (impedendo flash di crediti/camei di una persona precedente).
-  - Separa i crediti di recitazione (`credits`, da cui esclude i media presenti in `cameos`) dai crediti creativi (`creativeCredits`: regia, sceneggiatura e creazione, mantenuti visibili anche in presenza di cameo) tramite `selectPersonCredits` ([formatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters.js#L328-L372)).
+  - Separa i crediti di recitazione (`credits`, da cui esclude i media presenti in `cameos`) dai crediti creativi (`creativeCredits`: regia, sceneggiatura e creazione, mantenuti visibili anche in presenza di cameo) tramite `selectPersonCredits` ([personFilmography.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/personFilmography.js)).
 
 ---
 
@@ -98,8 +98,8 @@ Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo 
 | `language` / `normalizedLang` | Hook → VM → Repo → API | `'it-IT'` o `'en-US'` | Governa lingua di biografia e titoli filmografia/camei, partizionamento cache per lingua e ricaricamento live su cambio lingua. |
 | `force` | `handleRetryPerson` → `loadPersonFilmography` | `true` (solo su Retry) | Su errore rete/offline, bypassa il TTL di 5 minuti se online preservando il fallback IndexedDB se offline. |
 | `minPopularity` | `extractActorCameos` (default `DEFAULT_CAMEO_MIN_POPULARITY`) | `2` (omesso nella View) | Soglia unificata (`CameoViewModel.js`) condivisa tra film, serie, episodi e pagina persona. |
-| `size` | `person.getProfileUrl(langKey, 'h632')` / `'w185'` | `'h632'` (`src` + `421w`), `'w185'` (`185w`) | Garantisce ritratto nitido su schermi desktop/Retina (`.actor-header-portrait` fino a `192px` → `384px` a 2× DPR) allineando preload hero e `<img>`. |
-| `langKey` | Getter di `Person`, `Cameo`, `MediaCard` | `'it'` o `'en'` | Traduzione live di ritratto, titoli camei (`getMediaTitle`), date (`formatDate`), badge dipartimento e stato anagrafico. |
+| `size` | `person.getProfileUrl('h632')` / `'w185'` | `'h632'` (`src` + `421w`), `'w185'` (`185w`) | Garantisce ritratto nitido su schermi desktop/Retina (`.actor-header-portrait` fino a `192px` → `384px` a 2× DPR) tramite `src` e `srcSet` nativi. |
+| `langKey` | `PersonHeader`, `PersonBiography`, `MediaCard` | `'it'` o `'en'` | Traduzione live di date (`formatDate`), badge dipartimento, etichette UI e stato anagrafico; i campi testuali del modello arrivano già nella lingua attiva. |
 
 ---
 
@@ -107,9 +107,9 @@ Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo 
 
 ### 2.1 Struttura della pagina e gestione degli stati (Loading, Errore, Not-Found, Cambio lingua)
 
-La route `/person/:id` (e `/actor/:id`) in [App.jsx](file:///C:/GitHub_Repositories/Cameos/src/App.jsx#L57-L58) monta `<PersonDetail key={pathname} />`, che monta `<PersonProfile key={id ?? ''} id={id} />`: la `key` dipende solo da `id` (mai da `langKey`), così il cambio persona azzera `revealedPersonId` e lo stato espanso di `PersonBiography`, mentre il cambio lingua (`IT ↔ EN`) aggiorna la pagina dal vivo **senza unmount né `<LoadingScreen />`**.
+La route `/person/:id` (e `/actor/:id`) in [App.jsx](file:///C:/GitHub_Repositories/Cameos/src/App.jsx#L57-L58) monta `<PersonDetail key={pathname} />`, che monta `<PersonProfile key={id ?? ''} id={id} />`: la `key` dipende solo da `id` (mai da `langKey`), così il cambio persona azzera lo stato espanso di `PersonBiography`, mentre il cambio lingua (`IT ↔ EN`) aggiorna la pagina dal vivo **senza unmount né `<LoadingScreen />`**.
 
-Il gate immagini (`useMovieImagesReady(personId, profileSrc)`) precarica **solo il ritratto hero (`h632`)** con timeout massimo di `1200ms`; i poster dei caroselli sotto la piega restano delegati al `loading="lazy"` + `srcSet` nativo di `MediaCard`.
+La pagina rivela immediatamente il contenuto non appena il profilo è caricato (nessun gate bloccante di preload immagini); sia il ritratto hero sia i poster dei caroselli si affidano al caricamento nativo del browser (`srcSet` e `loading="lazy"`).
 
 ```mermaid
 flowchart TD
@@ -136,12 +136,11 @@ flowchart TD
 | `useTranslation` | `PersonDetail`, `PersonHeader`, `PersonBiography`, `PersonCameos`, `PersonFilmography` | Fornisce `t`, `formatTranslation`, `langKey`, `language` e `normalizedLang` dal `LanguageContext` per traduzioni live e formattazione date. |
 | `usePersonViewModel` | `PersonProfile` | Sottoscrive `sharedPersonVM` via `useSyncExternalStore`, sincronizza lingua/connettività ed espone `personProfile`, `requestedPersonId`, `personError`, `isPersonLoading`, `loadPersonFilmography`, `getPersonPageData`. |
 | `useCameoViewModel` | `PersonProfile` | Espone `extractActorCameos` per derivare sincronicamente i camei dal `Person` caricato senza chiamate HTTP. |
-| `useState` | `PersonProfile`, `PersonBiography` | Stato UI strettamente locale: `revealedPersonId` (mantiene montata la pagina durante il cambio lingua) e `isBioExpanded` (espansione biografia). |
+| `useState` | `PersonBiography` | Stato UI strettamente locale `isBioExpanded` (espansione biografia). |
 | `useEffect` | `PersonProfile` | Avvia `loadPersonFilmography` al mount e al cambio di `id` o `normalizedLang` (deduplicato dal Repository in StrictMode). |
 | `useCallback` | `PersonProfile` | Stabilizza `handleRetryPerson` (invia `force: true` al clic su `Riprova` in `PageNotFound`). |
 | `useMemo` | `PersonProfile` | Memoizza `extractActorCameos(activeProfile)` ricalcolandolo solo quando cambia il profilo caricato. |
-| `useMovieImagesReady` | `PersonProfile` | Precarica solo il ritratto hero `h632` con timeout `1200ms` (`IMAGE_PRELOAD_TIMEOUT_MS`), evitando blocchi su carriere con centinaia di poster. |
-| `useScrollToTop` | `PersonProfile` | Disabilita `scrollRestoration` del browser e riporta lo scroll a `(0, 0)` al cambio `id` non appena `isPageReady` diventa `true`. |
+| `useScrollToTop` | `PersonProfile` | Disabilita `scrollRestoration` del browser e riporta lo scroll a `(0, 0)` al cambio `id` non appena `person` è caricato. |
 | `useGoBack` | `PersonProfile` | Torna alla schermata precedente nella history dell'app oppure al fallback `APP_ROUTES.movies` su accesso diretto. |
 | `useId` | `PersonBiography` | Genera un `id` stabile per collegare `aria-controls` del pulsante `"Leggi tutto"` al paragrafo biografia. |
 | `useCarouselNavigation` | `Carousel` (usato da `PersonFilmography` e `PersonCameos`) | Gestisce stato abilitato/disabilitato delle frecce, scorrimento per pagina e `ResizeObserver` sui caroselli orizzontali. |
@@ -161,7 +160,7 @@ flowchart TD
 
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
-| `person` | `Person \| null` | — | Modello persona da cui legge `name`, `knownForDepartment` (localizzato sui 5 ruoli principali `Acting`/`Directing`/`Writing`/`Production`/`Creator`), `isAlive`, `deathday`, `popularity` (1 solo `<CountUp>`), `birthday`, `placeOfBirth`, `alsoKnownAs` (deduplicati, max 4) e `getProfileUrl(langKey, 'h632' / 'w185')`. |
+| `person` | `Person \| null` | — | Modello persona da cui legge `name`, `knownForDepartment` (localizzato sui 5 ruoli principali `Acting`/`Directing`/`Writing`/`Production`/`Creator`), `isAlive`, `deathday`, `popularity` (1 solo `<CountUp>`), `birthday`, `placeOfBirth`, `alsoKnownAs` (deduplicati, max 4) e `getProfileUrl('h632' / 'w185')`. |
 | `onGoBack` | `() => void` | `undefined` | Callback del pulsante indietro; se omessa il pulsante non viene renderizzato. |
 | `className` | `string` | `''` | Classi utility di spaziatura esterna (`mb-3 mb-md-4`). |
 
@@ -184,4 +183,4 @@ flowchart TD
 
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
-| `cameos` | `Array<Cameo>` | `[]` | Lista di camei di carriera derivati via Opzione 1A (se vuota ritorna `null`); risolve il titolo tramite `cameo.getMediaTitle(langKey)` / `mediaTitles`, mostra la didascalia del ruolo e l'eventuale badge `uncredited`. |
+| `cameos` | `Array<Cameo>` | `[]` | Lista di camei di carriera derivati via Opzione 1A (se vuota ritorna `null`); legge `cameo.mediaTitle`, mostra la didascalia del ruolo e l'eventuale badge `uncredited`. |

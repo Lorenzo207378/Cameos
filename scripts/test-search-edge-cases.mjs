@@ -15,14 +15,15 @@ function createFixture() {
     },
     [type === 'movie' ? 'searchMovies' : 'searchSeries']: async (params = {}) => {
       calls.push({ kind: 'media', type, ...params });
+      const isEn = String(params.language || '').startsWith('en');
       return {
         page: params.page,
         total_pages: 2,
         results: [
           new Model({
             id: params.page,
-            titles: { it: `Film ${params.page} IT`, en: `Movie ${params.page} EN` },
-            names: { it: `Serie ${params.page} IT`, en: `Series ${params.page} EN` },
+            title: isEn ? `Movie ${params.page} EN` : `Film ${params.page} IT`,
+            name: isEn ? `Series ${params.page} EN` : `Serie ${params.page} IT`,
             popularity: 10
           })
         ]

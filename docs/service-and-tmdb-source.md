@@ -89,7 +89,7 @@ Per evitare chiamate multiple in cascata quando si apre una scheda di dettaglio,
 #### Come funzionano i filtri lingua sui dati `append`
 - **`append_to_response` esplicito dal chiamante**: se un Backend richiede un dettaglio leggero senza crediti (`appendCredits: false` → `append_to_response: ''`), `_fetchDetail` rispetta l'override aggiungendo solo `images` (e **non** reinserendo `credits` o `videos` di default).
 - **`include_image_language=<langKey>,null`**: chiede a TMDB esclusivamente i poster/backdrop nella lingua attiva (`it` oppure `en`) più le immagini senza testo (`null`), riducendo la dimensione del JSON rispetto a tutte le lingue del mondo.
-- **`include_video_language=<langKey>,en,null`**: se la lingua attiva è `it`, chiede nella stessa chiamata sia i video italiani sia eventuali trailer ufficiali inglesi/neutri (molti titoli su TMDB hanno solo il trailer originale). `Movie/Series/Season/Episode.getTrailer(lang)` seleziona sempre prima i video nella lingua attiva e ricade su `en` solo se assenti.
+- **`include_video_language=<langKey>,en,null`**: se la lingua attiva è `it`, chiede nella stessa chiamata sia i video italiani sia eventuali trailer ufficiali inglesi/neutri (molti titoli su TMDB hanno solo il trailer originale). `Movie/Series/Season/Episode.getTrailersByPlatform(lang)` (`Trailer.selectByPlatform`) seleziona sempre prima i video nella lingua attiva per ciascuna piattaforma (YouTube/Vimeo) e ricade su `en` solo se assenti.
 
 #### Esempi concreti di URL generati da `ApiService`
 
@@ -133,14 +133,14 @@ Subito dopo `await response.json()` e `cloneApiPayload(rawData)`, `ApiService.fe
 
    Se `data[targetKey]` non è già stato valorizzato da `data.images`, costruisce `${apiService.imageBaseUrl}/${size}${path}` (es. `https://image.tmdb.org/t/p/w500/abc.jpg`), oppure il placeholder SVG se `path` è nullo; rimuove poi `data[pathKey]`.
 
-### Stadio 2 — Risoluzione della taglia nei Modelli (`resolveLocalizedImage`)
+### Stadio 2 — Risoluzione della taglia nei Modelli (`resolveImageUrl`)
 
-Nei modelli (`Movie`, `Series`, `Season`, `Episode`, `Person`, `Cameo`), i getter `getPosterUrl(lang, size)`, `getBackdropUrl(lang, size)`, `getStillUrl(lang, size)` e `getProfileUrl(lang, size)` delegano a `resolveLocalizedImage` ([modelUtils.js](file:///C:/GitHub_Repositories/Cameos/src/models/utils/modelUtils.js#L106-L114)):
-- Gestisce direttamente le stringhe URL (e resta retrocompatibile con eventuali vecchie mappe `{ it, en }` già presenti in cache).
+Nei modelli (`Movie`, `Series`, `Season`, `Episode`, `Person`, `Cameo`), i getter `getPosterUrl(size)`, `getBackdropUrl(size)`, `getStillUrl(size)` e `getProfileUrl(size)` delegano a `resolveImageUrl` ([modelUtils.js](file:///C:/GitHub_Repositories/Cameos/src/models/utils/modelUtils.js)):
+- Opera direttamente sulla stringa URL piatta salvata sul modello (con fallback al placeholder SVG di default se assente).
 - Quando la View passa un parametro `size` esplicito (es. `'w1280'` per il backdrop desktop), riscrive il segmento `/t/p/<oldSize>/` nell'URL TMDB senza toccare URL esterni né placeholder SVG.
 
 ### Stadio 3 — Ottimizzazione responsive in UI (`imageUtils.js`)
 
-Nella View, [imageUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/imageUtils.js) adatta la risoluzione alla larghezza effettiva dello schermo:
+Nella View, [imageUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/imageUtils.js) adatta la risoluzione alla larghezza effettiva dello schermo:
 - **`buildTmdbSrcSet(url, isWide)`**: genera l'attributo HTML `srcSet` con 3 tagli TMDB (`w185`, `w342`, `w500` per poster/profili; `w185`, `w300`, `w780` per still/backdrop) abbinati a `sizes`, permettendo al browser di scaricare solo la risoluzione realmente necessaria.
 - **`getDetailBackdropSize(isMobile)`**: restituisce `'w780'` su mobile e `'w1280'` su desktop/tablet; lo stesso URL esatto è condiviso tra `DetailBackdrop` e `MediaTrailerCard` per evitare doppi download della stessa immagine di sfondo.

@@ -13,7 +13,7 @@ Per la costruzione delle chiamate HTTP verso TMDB, i parametri `append_to_respon
 
 - [IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js): wrapper W3C IndexedDB (`cameos_pwa_db` v3) con fallback in-memory automatico nei test Node headless. Ogni object store usa `cacheKey` come chiave primaria e definisce indici secondari dichiarativi (`STORE_INDEXES`).
 - [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js): motore unico di **deduplicazione in-flight**, **TTL (`CATALOG_CACHE_TTL_MS = 300_000 ms` = 5 min)**, **Network-First con fallback offline**, salvataggio non distruttivo delle liste (`_cacheEntitiesFromList`) e gestione dettagli entità (`_executeEntityDetails`, `_getLocalEntity`).
-- [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js): estende `BaseRepository` con le operazioni condivise di catalogo paginato (`_executeMediaCatalogPage`), registri generi (`getGenresList`), ricerca media (`_executeMediaSearch`) e ricerca locale offline (`_searchLocalEntities`).
+- [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js): estende `BaseRepository` con le operazioni condivise di catalogo paginato (`_executeMediaCatalogPage`), registri generi (`getGenresList`) e ricerca media (`_executeMediaSearch`).
 - Repository di dominio: [MovieRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js), [SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js), [PersonRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/person/PersonRepository.js).
 
 ---
@@ -124,7 +124,5 @@ Cameos è una WebApp pensata per funzionare online; la cache IndexedDB offre una
   1. Controlla `exact` (`storage.get(storeName, exactKey)`). Se `exact.isComplete === true`, lo restituisce subito.
   2. Altrimenti cerca sull'indice secondario filtrando **esclusivamente** `record.language === lang` (per preferire un record completo della stessa lingua rispetto a un `:basic` o `:summary`, oppure usare il sommario nella stessa lingua se è l'unica copia disponibile).
   3. Se in IndexedDB non esiste alcuna copia per `lang` (anche se esiste una copia in un'altra lingua), restituisce `null` → `executeWithFallback` lancia un errore controllato offline e la UI mostra lo stato di errore con pulsante **Riprova**.
-- **Liste e Query (`STORES.QUERIES`)**:
-  - Lookup esatto per `cacheKey` contenente `language=<lang>`. Se assente offline → errore controllato.
-- **Ricerca locale per titolo (`MediaCatalogRepository._searchLocalEntities`)** ([MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js#L115-L145)):
-  - Quando una ricerca per titolo non è in `STORES.QUERIES` offline, scansiona gli store `MOVIES`/`SERIES` filtrando subito `record.language !== language`: restituisce solo corrispondenze presenti nella lingua attiva (preferendo i record `isComplete: true`).
+- **Liste, Ricerche e Query (`STORES.QUERIES`)**:
+  - Lookup esatto per `cacheKey` contenente `language=<lang>`. Le ricerche già eseguite nella lingua attiva vengono servite da `STORES.QUERIES`; se assenti offline → errore controllato senza scansione dell'intero store locale.

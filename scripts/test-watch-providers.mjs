@@ -14,7 +14,7 @@ for (const Model of [Movie, Series]) {
       { provider_id: 5, provider_name: 'HBO Max Amazon Channel' }
     ];
     const providersList = [existing, raw, ...blocked];
-    const media = new Model({ watchProviders: providersList });
+    const media = new Model({ watchProviders: { flatrate: providersList } });
 
     assert.equal(media.getWatchProviders, undefined, 'Model must not have getWatchProviders getter');
     assert.ok(Array.isArray(media.watchProviders), 'media.watchProviders must be an array of formatted categories');

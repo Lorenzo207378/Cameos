@@ -54,7 +54,7 @@ Meccanismi principali:
 
 La Repository centralizza **TTL, deduplicazione delle richieste concorrenti, persistenza IndexedDB e fallback offline**:
 - [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js) gestisce `executeCatalogQuery`, `executeWithFallback` e `_cacheEntitiesFromList`.
-- [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js) fornisce `_executeMediaCatalogPage`, `getGenresList`, `_executeMediaSearch` e `_searchLocalEntities`.
+- [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js) fornisce `_executeMediaCatalogPage`, `getGenresList` e `_executeMediaSearch`.
 - [SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js) estende `MediaCatalogRepository`.
 
 #### Politica di esecuzione (`executeCatalogQuery` + `executeWithFallback`)
@@ -126,25 +126,23 @@ Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositori
 
 ## Parte 2 — Visualizzazione (Struttura, Componenti, Hooks e Props)
 
-### 2.1 Struttura della pagina e meccanismo di rivelazione (`LoadingScreen` + `usePageReady`)
+### 2.1 Struttura della pagina e caricamento iniziale (`LoadingScreen` sui primi dati)
 
-Come `Movies.jsx`, anche `TVSeries.jsx` mantiene il contenuto montato ma nascosto (`visibility: hidden`, `inert`, `aria-hidden="true"`) dietro `LoadingScreen` finché `isPageReady` non diventa `true`. In questo modo `usePageReady` misura i soli elementi visibili nel viewport iniziale (`getBoundingClientRect()`), attende il completamento dei loro loader e decodifica le immagini visibili prima di rivelare la pagina senza layout shift.
+Come `Movies.jsx`, `TVSeries.jsx` mostra `<LoadingScreen />` al primo ingresso solo finché `!feedLoaded && trendingSeries.length === 0 && !seriesError` (senza preload immagini né DOM nascosto). Appena arrivano i primi dati (o su rivisita/cambio lingua), rende `.main-page` e lascia che ciascun carosello risolva autonomamente skeleton, card o alert con `Riprova`.
 
 ```mermaid
 flowchart TD
-    Root["TVSeries.jsx (.catalog-page)"]
-    Root -->|"!isPageReady"| Loader["LoadingScreen"]
-    Root --> Main["div.main-page (ref=contentRef, inert=!isPageReady)"]
+    Main["TVSeries.jsx (div.main-page)"]
 
     Main --> Slider["TrendingMediaCardSlider (Hero Top 10, type='tv')"]
     Slider --> LatL["TrendingMediaCardLateral (side='left')"]
     Slider --> Hero["TrendingMediaCardMain (3D flip fronte/retro)"]
     Slider --> LatR["TrendingMediaCardLateral (side='right')"]
 
-    Main --> CatLoop["13 × MediaCarousel (carouselSections.map, type='tv')"]
+    Main --> CatLoop["MediaCarousel per categoria (carouselSections.map, type='tv')"]
     CatLoop -->|"loading / error"| Place["CarouselHeading + Skeleton / Alert + Retry"]
     CatLoop -->|"items.length > 0"| Car["Carousel (useCarouselNavigation)"]
-    Car --> Head["CarouselHeading (useSingleLineFit)"]
+    Car --> Head["CarouselHeading (CSS .text-single-line + clamp)"]
     Car --> Cards["N × MediaCard (badge stagioni + upcomingSeason)"]
 
     Main --> Rev["ReviewSection (fuori scope)"]
@@ -186,9 +184,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | `useTranslation()` | `const { t, normalizedLang } = useTranslation()` | Legge lingua attiva (`'it-IT'` / `'en-US'`) e traduttore da `LanguageContext`. |
 | `useSeriesViewModel({ language })` | Wrapper di `useViewModel` (`useState` + `useSyncExternalStore` + `useEffect` lingua/rete) | Sottoscrive la pagina allo snapshot immutabile di `sharedSeriesVM` (tearing-safe in React 19). `TVSeries.jsx` destruttura solo slice e azioni usate evitando di mettere l'oggetto `seriesViewModel` nelle dipendenze di memo/effetti. |
-| `useRef(null)` | `contentRef` | Riferimento al contenitore `.main-page` passato a `usePageReady` per limitare l'attesa ai soli caroselli nel viewport iniziale. |
-| `usePageReady(contentRef, seriesState)` | [usePageReady.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/usePageReady.js) (`useState` + `useEffect` + `requestAnimationFrame` + `preloadImages`) | Attende il completamento dei loader `[data-catalog-loading="true"]` e `.carousel-loading` nel viewport iniziale, pre-decodifica le relative immagini (`timeoutMs: 1200`) e `document.fonts.ready`, poi rivela la pagina. |
-| `useScrollToTop('tv-series', isPageReady)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Disabilita il ripristino automatico dello scroll del browser (con cleanup allo smontaggio) e porta la vista a `(0, 0)` quando `isPageReady` diventa `true`. |
+| `useScrollToTop('tv-series', !isInitialLoading)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/domUtils.js) | Disabilita il ripristino automatico dello scroll del browser (con cleanup allo smontaggio) e porta la vista a `(0, 0)` non appena i primi dati sono pronti. |
 | `useEffect` (fetch iniziale) | Deps: `[loadSeriesFeed, normalizedLang]` | Avvia il caricamento del feed Serie TV (1 pagina per categoria; no-op su rivisita nella stessa lingua) al mount e al cambio lingua. Le azioni sono metodi bound del ViewModel e restano stabili tra render. |
 | `useMemo` (`carouselSections`) | Deps: `[upcomingSeries, categorySeries, t]` | Costruisce le 13 sezioni ordinate tramite [getSeriesCarouselSections](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js#L95-L177) passando solo `{ upcomingSeries, categorySeries }`, evitando ricalcoli quando variano `trendingSeries`, `categoryPagination` o `loading`. |
 | `useMemo` (`loadMoreByCategory`) | Deps: `[loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]` | Genera la mappa `{ [key]: () => void }` per le 13 chiavi statiche `SERIES_CATEGORY_KEYS` passando esplicitamente `language: normalizedLang`. Usa `useMemo` invece di `useCallback` perché produce un dizionario di callback fuori dal ciclo `.map()` nel rispetto delle Rules of Hooks. |
@@ -197,21 +193,14 @@ flowchart TD
 
 #### Hook chiave nei componenti figli di `TVSeries.jsx`
 
-- **`useCarouselNavigation`** ([useCarouselNavigation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/useCarouselNavigation.js)): gestisce navigazione a frecce, `ResizeObserver` sul track, prefetch allo scroll (`shouldTriggerLoadMore`) e caricamento singolo a fine riga usando `useEffectEvent` (React 19).
-- **`useSingleLineFit`** ([domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L137-L161)): scala i titoli dei caroselli su una riga singola in `useLayoutEffect` + `ResizeObserver` prima del paint.
+- **`useCarouselNavigation`** ([useCarouselNavigation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/use/useCarouselNavigation.js)): gestisce navigazione a frecce, `ResizeObserver` sul track, prefetch allo scroll e caricamento singolo a fine riga.
 - **`useDevice`** (`DeviceContext`): adatta il layout di `TrendingMediaCardMain` tra mobile e desktop.
 
 ---
 
 ### 2.3 Componenti e Parametri (Props)
 
-#### 1. `LoadingScreen` ([LoadingScreen.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx))
-| Prop | Tipo | Default | Ruolo |
-| :--- | :--- | :--- | :--- |
-| `message` | `string` | `t('common.loading')` | Testo mostrato sotto lo spinner |
-| `className` | `string` | `''` | Classi extra (`"catalog-loading-screen"` in `TVSeries.jsx`) |
-
-#### 2. `TrendingMediaCardSlider` ([TrendingMediaCardSlider.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/TrendingMediaCardSlider.jsx))
+#### 1. `TrendingMediaCardSlider` ([TrendingMediaCardSlider.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/TrendingMediaCardSlider.jsx))
 Slider Hero con rotazione automatica ogni 7 s (pausa su hover, `onFocus`/`onBlur` e mentre la card è girata sul retro), swipe touch orizzontale e `safeCurrentIndex`. Con `type="tv"` apre le rotte `/tv-series/:id` e mostra il badge numero stagioni o anno di debutto.
 
 | Prop | Tipo | Default | Ruolo |

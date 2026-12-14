@@ -4,13 +4,25 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useDevice } from '../../contexts/DeviceContext.jsx';
 import MediaPreferencesBar from '../media/MediaPreferencesBar.jsx';
-import { useKeepExpandedCardAnchored } from '../../utils/dom/domUtils.js';
-import { resolveEpisodeView } from '../../utils/formatters.js';
+import { formatDate } from '../../utils/formatters/itemFormatters.js';
 import { buildTmdbSrcSet } from '../../utils/dom/imageUtils.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import { IMAGE_PLACEHOLDERS } from '../../models/utils/modelUtils.js';
 import '../../css/common/mediaIconButton.css';
 import '../../css/tv/tvSeasonsSection.css';
+
+function resolveEpisodeView(episode, details, { epNum, normalizedLang, t, formatTranslation }) {
+  const airDate = details?.airDate || episode.airDate;
+  const vote = details?.voteAverage ?? episode.voteAverage;
+  return {
+    epTitle: details?.name || episode.name || formatTranslation(t('detail.episodeLabel'), { number: epNum }),
+    epOverview: details?.overview || episode.overview || t('detail.overviewUnavailable'),
+    stillSrc: details?.getStillUrl?.() || episode.getStillUrl?.() || details?.stillUrl || episode.stillUrl || IMAGE_PLACEHOLDERS.STILL,
+    runtime: details?.runtime ?? episode.runtime,
+    formattedAirDate: airDate ? formatDate(airDate, normalizedLang) : null,
+    rating: vote > 0 ? Number(vote).toFixed(1) : null
+  };
+}
 
 /**
  * TVEpisodeCard
@@ -31,7 +43,7 @@ export default function TVEpisodeCard({
   defaultExpanded = false,
   onLoadEpisodeDetails = undefined
 }) {
-  const { t, langKey, normalizedLang, formatTranslation } = useTranslation();
+  const { t, normalizedLang, formatTranslation } = useTranslation();
   const { isMobile } = useDevice();
 
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
@@ -95,12 +107,16 @@ export default function TVEpisodeCard({
     if (isExpanded) fetchDetailsIfMissing();
   }, [isExpanded, fetchDetailsIfMissing]);
 
-  useKeepExpandedCardAnchored(cardRef, isExpanded);
+  useEffect(() => {
+    if (isExpanded && cardRef.current && !cardRef.current.nextElementSibling) {
+      cardRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [isExpanded]);
 
   if (!episode) return null;
 
   const { epTitle, epOverview, stillSrc, runtime, formattedAirDate, rating } = resolveEpisodeView(
-    episode, details, { epNum, langKey, normalizedLang, t, formatTranslation }
+    episode, details, { epNum, normalizedLang, t, formatTranslation }
   );
   const episodeLink = sId && sNum !== null && sNum !== undefined ? APP_ROUTES.episode(sId, sNum, epNum) : '#';
 

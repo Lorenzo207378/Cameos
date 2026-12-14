@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { formatRequestDate } from '../../utils/formatters.js';
+import { formatRequestDate } from '../../utils/formatters/itemFormatters.js';
 import FriendCard from './FriendCard.jsx';
 
 /**

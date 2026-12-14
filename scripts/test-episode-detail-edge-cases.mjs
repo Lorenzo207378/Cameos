@@ -25,8 +25,9 @@ test('SeriesViewModel.loadEpisodeDetails supports options+force, validates numer
   let returnNullEpisode = false;
 
   const repo = {
-    async getSeriesDetails({ seriesId }) {
-      return new Series({ id: seriesId, names: { it: 'Serie IT', en: 'Series EN' }, numberOfSeasons: 2 });
+    async getSeriesDetails({ seriesId, language }) {
+      const isEn = String(language || '').startsWith('en');
+      return new Series({ id: seriesId, name: isEn ? 'Series EN' : 'Serie IT', numberOfSeasons: 2 });
     },
     async getSeasonDetails({ seriesId, seasonNumber }) {
       return new Season({ seriesId, seasonNumber, episodes: [] });
@@ -35,12 +36,13 @@ test('SeriesViewModel.loadEpisodeDetails supports options+force, validates numer
       episodeCalls.push(params);
       if (failEpisode) throw new Error('Episode network offline');
       if (returnNullEpisode) return null;
+      const isEn = String(params.language || '').startsWith('en');
       return new Episode({
         id: 500 + Number(params.episodeNumber),
         seriesId: params.seriesId,
         seasonNumber: params.seasonNumber,
         episodeNumber: params.episodeNumber,
-        names: { it: `Ep ${params.episodeNumber} IT`, en: `Ep ${params.episodeNumber} EN` },
+        name: `Ep ${params.episodeNumber} ${isEn ? 'EN' : 'IT'}`,
         runtime: 45
       });
     }
@@ -123,7 +125,7 @@ test('SeriesViewModel.loadEpisodeDetails supports options+force, validates numer
     getEpisodeDetails: (params) => (
       Number(params.episodeNumber) === 1
         ? slowOld.promise
-        : Promise.resolve(new Episode({ id: 2, ...params, names: { it: 'Ep 2', en: 'Ep 2' } }))
+        : Promise.resolve(new Episode({ id: 2, ...params, name: 'Ep 2' }))
     )
   }));
   const pendingOld = raceVm.loadEpisodeDetails({ seriesId: 77, seasonNumber: 1, episodeNumber: 1 });
@@ -141,13 +143,10 @@ test('Episode model extracts deduplicated directors/writers, sizes still URLs an
     seriesId: 1418,
     seasonNumber: 3,
     episodeNumber: 16,
-    names: { it: 'Acquisizione', en: 'The Excelsior Acquisition' },
-    overviews: { it: 'Trama IT', en: 'Plot EN' },
+    name: 'Acquisizione',
+    overview: 'Trama IT',
     runtime: 75,
-    stillUrl: {
-      it: 'https://image.tmdb.org/t/p/w300/still-it.jpg',
-      en: 'https://image.tmdb.org/t/p/w300/still-en.jpg'
-    },
+    stillUrl: 'https://image.tmdb.org/t/p/w300/still-it.jpg',
     crew: [
       { id: 10, name: 'Mark Cendrowski', job: 'Director', department: 'Directing' },
       { id: 10, name: 'Mark Cendrowski', job: 'Director', department: 'Directing' },
@@ -159,8 +158,7 @@ test('Episode model extracts deduplicated directors/writers, sizes still URLs an
 
   assert.deepEqual(episode.getDirectors().map((d) => d.name), ['Mark Cendrowski']);
   assert.deepEqual(episode.getWriters().map((w) => w.name), ['Chuck Lorre', 'Bill Prady']);
-  assert.equal(episode.getStillUrl('en', 'w1280'), 'https://image.tmdb.org/t/p/w1280/still-en.jpg');
-  assert.equal(episode.getStillUrl('it', 'w1280'), 'https://image.tmdb.org/t/p/w1280/still-it.jpg');
+  assert.equal(episode.getStillUrl('w1280'), 'https://image.tmdb.org/t/p/w1280/still-it.jpg');
   assert.equal(episode.getRuntime('it'), '1h 15m');
   assert.equal(episode.getRuntime('en'), '1h 15m');
 
@@ -185,14 +183,14 @@ test('SeriesRepository.getEpisodeDetails falls back offline on force:true and pr
         seriesId,
         seasonNumber,
         episodeNumber,
-        names: { it: 'Episodio Completo IT', en: 'Full Episode EN' },
-        overviews: { it: 'Trama Completa IT', en: 'Full Plot EN' },
+        name: 'Episodio Completo IT',
+        overview: 'Trama Completa IT',
         runtime: 22,
         cast: [{ id: 1, name: 'Regular Cast', character: 'Sheldon' }],
         crew: [{ id: 10, name: 'Director One', job: 'Director', department: 'Directing' }],
         cameos: [{ id: 7624, name: 'Stan Lee', character: 'Himself', isCameoHighlight: true }],
-        videosByLanguage: {
-          it: [{ id: 'v1', key: 'epYtKey', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'it' }]
+        videos: {
+          results: [{ id: 'v1', key: 'epYtKey', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'it' }]
         }
       });
     }
@@ -210,7 +208,7 @@ test('SeriesRepository.getEpisodeDetails falls back offline on force:true and pr
     language: 'it-IT',
     force: true
   });
-  assert.equal(offlineEp.getName('en'), 'Full Episode EN');
+  assert.equal(offlineEp.name, 'Episodio Completo IT');
   assert.equal(offlineEp.getDirectors()[0]?.name, 'Director One');
   assert.ok(offlineEp.cameos[0] instanceof Cameo);
   assert.equal(offlineEp.cameos[0].name, 'Stan Lee');

@@ -52,7 +52,7 @@ export default function TVSeasonsSection({
   onRetry,
   className = ''
 }) {
-  const { t, langKey, normalizedLang, formatTranslation } = useTranslation();
+  const { t, normalizedLang, formatTranslation } = useTranslation();
   const { isMobile, isDesktop } = useDevice();
   const { loadEpisodeDetails } = useSeriesViewModel({ language: normalizedLang });
 
@@ -79,7 +79,7 @@ export default function TVSeasonsSection({
       media={activeSeason}
       placement="inline"
       variant="card"
-      fallbackImage={series.getBackdropUrl?.(langKey, getDetailBackdropSize(isMobile))}
+      fallbackImage={series.getBackdropUrl?.(getDetailBackdropSize(isMobile))}
       ctaLabel={formatTranslation(t('detail.watchSeasonTrailer'), { number: selectedSeasonNumber })}
     />
   );

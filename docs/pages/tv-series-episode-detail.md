@@ -29,7 +29,7 @@ Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeries
 2. **Cast, Crew, Camei e Trailer nello stesso payload**: il modello `Episode` espone in memoria senza ulteriori richieste HTTP:
    - `cameos` e `cast` disgiunti: derivati in memoria da `CameoViewModel.getEpisodeCastAndCameos(episode)` (`extractCameosFromGuestStars` + `excludeCameosFromCast`);
    - `episode.getDirectors()` / `episode.getWriters()`: regia e sceneggiatura estratte da `episode.crew` tramite `selectCrewByRole`;
-   - `episode.trailers` / `episode.getTrailer(langKey)`: eventuali trailer o teaser YouTube/Vimeo nella lingua richiesta (con fallback inglese lato TMDB tramite `include_video_language`).
+   - `episode.trailers` / `episode.getTrailersByPlatform(langKey)`: eventuali trailer o teaser YouTube/Vimeo nella lingua richiesta (con fallback inglese lato TMDB tramite `include_video_language`).
 
 ---
 
@@ -72,7 +72,7 @@ Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeries
   - Invocata sincronicamente in memoria da `CameoViewModel.extractEpisodeCameos` / `getEpisodeCastAndCameos` sulle `episode.guestStars`, deduplicandole tramite `dedupeCast`, analizzandole con `analyzeCameoRole` (ruoli `Self`, `Cameo`, `Uncredited`, `Voice`) e applicando la soglia unificata `minPopularity = DEFAULT_CAMEO_MIN_POPULARITY` (`2`).
   - Costruisce istanze `Cameo` ordinate per popolarità decrescente, assegnando `cameoBadge` (`Cameo (Se stesso)`, `Cameo`, `Special Guest Star`), e filtra `star.isCameoHighlight` tenendo `cast` e `cameos` disgiunti via `excludeCameosFromCast`.
 - **Modello dominio `Episode`** ([Episode.js](file:///C:/GitHub_Repositories/Cameos/src/models/Episode.js)):
-  - Normalizza testi (`getName`, `getOverview`), fotogramma ridimensionabile (`getStillUrl(langKey, 'w1280')`), durata localizzata (`getRuntime(langKey)`), cast deduplicato ed epurato dai camei tramite `excludeCameosFromCast(dedupeCast(...), this.cameos)` ([formatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters.js)), `getDirectors()` / `getWriters()` ([Episode.js](file:///C:/GitHub_Repositories/Cameos/src/models/Episode.js)) via `selectCrewByRole`, e `getTrailer(langKey)`.
+  - Normalizza testi (`getName`, `getOverview`), fotogramma ridimensionabile (`getStillUrl(langKey, 'w1280')`), durata localizzata (`getRuntime(langKey)`), cast deduplicato tramite `dedupeCast(...)` ([personFormatters.js](file:///C:/GitHub_Repositories/Cameos/src/utils/formatters/personFormatters.js)) e separato dai camei via `CameoViewModel.getEpisodeCastAndCameos`, `getDirectors()` / `getWriters()` ([Episode.js](file:///C:/GitHub_Repositories/Cameos/src/models/Episode.js)) via `selectCrewByRole`, e `getTrailersByPlatform(langKey)`.
 
 ---
 
@@ -96,7 +96,7 @@ Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeries
 
 ### 2.1 Struttura della pagina e gestione degli stati (Loading, Errore, Not-Found, Cambio lingua)
 
-La route `/series/:id/season/:seasonNumber/episode/:episodeNumber` in [App.jsx](file:///C:/GitHub_Repositories/Cameos/src/App.jsx#L51) monta `<TVSeriesEpisodeDetail key={pathname} />`, che a sua volta monta `<TVSeriesEpisodeDetailContent key={`${id ?? ''}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`} />` ([TVSeriesEpisodeDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/TVSeriesEpisodeDetail.jsx#L23-L34)) per azzerare in modo deterministico lo stato locale `revealedEpisodeKey` al cambio episodio.
+La route `/series/:id/season/:seasonNumber/episode/:episodeNumber` in [App.jsx](file:///C:/GitHub_Repositories/Cameos/src/App.jsx#L51) monta `<TVSeriesEpisodeDetail key={pathname} />`, che a sua volta monta `<TVSeriesEpisodeDetailContent key={`${id ?? ''}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`} />` ([TVSeriesEpisodeDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/TVSeriesEpisodeDetail.jsx)) per azzerare in modo deterministico lo stato interno al cambio episodio mantenendo montata la pagina sul cambio lingua.
 
 ```mermaid
 flowchart TD
@@ -119,8 +119,7 @@ flowchart TD
 ```
 
 #### Stati di visualizzazione
-- **Loading iniziale**: mostra [LoadingScreen](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx) finché `episode` non corrisponde alla tripla di route, `!loading` è vero e `useMovieImagesReady(episodeId, backdropSrc)` ha decodificato lo still del backdrop (`1200 ms` timeout).
-- **Rivelazione sticky al cambio lingua (`revealedEpisodeKey`)**: una volta rivelata la pagina per `routeKey`, cambiare lingua `IT <-> EN` mantiene montata la pagina senza mostrare `<LoadingScreen />` mentre `loadEpisodeDetails` risolve la copia nella nuova lingua tramite `SeriesRepository` (TTL hit locale o 1 GET remoto), aggiornando titolo, trama, badge stagione/episodio, scheda tecnica, durata e trailer.
+- **Loading iniziale e cambio lingua live**: mostra [LoadingScreen](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx) solo finché `episode` non corrisponde alla tripla di route (nessun gate bloccante di preload immagini). Una volta caricato, cambiare lingua `IT <-> EN` mantiene montata la pagina senza mostrare `<LoadingScreen />` mentre `loadEpisodeDetails` risolve la copia nella nuova lingua tramite `SeriesRepository` (TTL hit locale o 1 GET remoto), aggiornando titolo, trama, badge stagione/episodio, scheda tecnica, durata e trailer.
 - **Errore di rete vs Risorsa non trovata**: con `!loading && !episode`, renderizza [PageNotFound](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx): se `episodeError` è valorizzato passa `onRetry={handleRetryEpisode}` (`role="alert"`, titolo `t('common.error')`, `Riprova` con `force: true`); altrimenti mostra la pagina 404 generica senza `role="alert"`.
 - **Route malformate non numeriche**: grazie a `isValidEpisodeRoute`, URL come `/series/888/season/abc/episode/1` hanno immediatamente `loading === false`, `episode === null` ed `episodeError === null`, approdando subito a `PageNotFound` con 0 chiamate di rete.
 
@@ -134,11 +133,9 @@ flowchart TD
 | `useTranslation()` | `{ t, langKey, normalizedLang }` | Fornisce dizionario, chiave corta (`'it'`/`'en'`) per i getter di `Episode` e tag esteso per `useSeriesViewModel` / `loadEpisodeDetails`. |
 | `useDevice()` | `{ isMobile }` | Adatta il margine inferiore del wrapper di `MediaOverview` (`mb-1` mobile vs `mb-3` desktop). |
 | `useSeriesViewModel({ language })` | Destrutturati `requestedEpisode`, `isEpisodeLoading`, `loadEpisodeDetails`, `getEpisodeForRoute` | Sottoscrive `sharedSeriesVM` in modo tearing-safe destrutturando solo slice e azioni usati dalla pagina. |
-| `useState` | `revealedEpisodeKey` (`string \| null`) | Traccia se la route corrente è già stata rivelata, impedendo ritorni a `<LoadingScreen />` durante il cambio lingua live. |
 | `useEffect` | Deps: `[id, seasonNumber, episodeNumber, normalizedLang, loadEpisodeDetails]` | Avvia il caricamento dell'episodio al mount, al cambio di uno dei tre parametri di route e al cambio lingua (delegando a `SeriesRepository` il lookup TTL per lingua). |
 | `useCallback` (`handleRetryEpisode`) | Deps: `[id, seasonNumber, episodeNumber, normalizedLang, loadEpisodeDetails]` | Callback stabile passata a `PageNotFound.onRetry` per forzare un nuovo tentativo con `force: true`. |
-| `useMovieImagesReady(episodeId, backdropSrc)` | [imageUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/imageUtils.js) | Precarica e decodifica lo still backdrop (`w780`/`w1280`) prima della rivelazione iniziale (timeout 1200 ms). |
-| `useScrollToTop(routeKey, isPageReady)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `scrollRestoration = 'manual'` e riporta lo scroll a `(0, 0)` a pagina pronta. |
+| `useScrollToTop(routeKey, Boolean(episode))` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/domUtils.js) | Imposta `scrollRestoration = 'manual'` e riporta lo scroll a `(0, 0)` non appena i dati dell'episodio sono pronti. |
 | `useGoBack(id ? APP_ROUTES.seriesOf(id) : APP_ROUTES.series)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L55-L60) | Torna indietro nella history interna o ripiega sulla scheda della serie madre (o su `/series`) in caso di accesso diretto. |
 
 ---
@@ -151,7 +148,7 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | `DetailBackdrop` | [MediaDetailLayout.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx) | `src={backdropSrc}` (`episode.getStillUrl(langKey, getDetailBackdropSize(isMobile))`) | Usa il fotogramma still dell'episodio (`w780` mobile / `w1280` desktop) come sfondo hero con sfumatura scura. |
 | `PageNotFound` | [PageNotFound.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx) | `onRetry={episodeError ? handleRetryEpisode : undefined}` | Distingue errore di rete (`role="alert"` + pulsante `Riprova`) da episodio assente o route malformata (404 generica). |
-| `MediaTrailerCard` | [MediaTrailerCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaTrailerCard.jsx) | `media={episode}` | Mostra l'anteprima video dell'episodio se `episode.getTrailer(langKey)` è presente; altrimenti non renderizza nulla. |
+| `MediaTrailerCard` | [MediaTrailerCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaTrailerCard.jsx) | `media={episode}` | Mostra l'anteprima video dell'episodio se `episode.getTrailersByPlatform(langKey)` restituisce almeno un trailer; altrimenti non renderizza nulla. |
 | `MediaOverview` | [MediaOverview.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaOverview.jsx) | `media={episode}`, `type="episode"` | Mostra trama localizzata, pillola `Stagione X • Episodio Y` / `Season X • Episode Y` e le due pillole di valutazione (TMDb e Cameos via `MediaRatingPill`). |
 | `MediaDetail` | [MediaDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetail.jsx) | `media={episode}`, `type="episode"` | Scheda tecnica con miniatura still (`getStillUrl`), numero stagione, numero episodio, data di messa in onda e durata localizzata. |
 | `CastCarousel` | [CastCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CastCarousel.jsx) | `cast={cast}`, `title={t('cast.titleSimple')}` | Carosello orizzontale del cast regolare e guest star non cameo; si nasconde se vuoto. |

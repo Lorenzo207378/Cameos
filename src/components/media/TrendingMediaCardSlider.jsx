@@ -10,20 +10,18 @@ import '../../css/common/text.css';
 import '../../css/media/trendingMediaCardSlider.css';
 
 /**
- * Prepara i soli dati usati dalle card, delegando la localizzazione al modello.
+ * Prepara i soli dati usati dalle card dal modello nella lingua attiva.
  * @param {import('../../models/Movie.js').Movie|import('../../models/Series.js').Series} item
  * @param {'movie'|'tv'} type
- * @param {string} langKey
  * @param {(path: string) => string} t
  * @param {(text: string, params?: Object<string, *>) => string} formatTranslation
  * @returns {Object|null}
  */
-function extractMediaPresentation(item, type, langKey, t, formatTranslation) {
+function extractMediaPresentation(item, type, t, formatTranslation) {
     if (!item) return null;
 
     const isMovie = type === 'movie';
-    const overview = item.getOverview(langKey);
-    const overviewSnippet = overview || t('slider.plotUpdating');
+    const overviewSnippet = item.overview || t('slider.plotUpdating');
 
     let extraBadge;
     if (!isMovie && 'numberOfSeasons' in item && item.numberOfSeasons) {
@@ -37,13 +35,13 @@ function extractMediaPresentation(item, type, langKey, t, formatTranslation) {
 
     const itemId = item.id ?? '';
     const titleText = isMovie
-        ? ('getTitle' in item ? item.getTitle(langKey) : '')
-        : ('getName' in item ? item.getName(langKey) : '');
+        ? ('title' in item ? item.title : '')
+        : ('name' in item ? item.name : '');
 
     return {
         detailPath: isMovie ? APP_ROUTES.movie(itemId) : APP_ROUTES.seriesOf(itemId),
         title: titleText || t('slider.unknownTitle'),
-        backdropSrc: item.getBackdropUrl(langKey),
+        backdropSrc: item.getBackdropUrl(),
         rating: (Number(item?.voteAverage) || 0).toFixed(1),
         extraBadge,
         overviewSnippet
@@ -66,7 +64,7 @@ const EMPTY_ITEMS = [];
  * @param {() => void} [props.onRetry]
  */
 export default function TrendingMediaCardSlider({ items = EMPTY_ITEMS, type = 'movie', className = '', loading = false, error = null, onRetry = undefined }) {
-    const { t, langKey, formatTranslation } = useTranslation();
+    const { t, formatTranslation } = useTranslation();
 
     const [currentIndex, setCurrentIndex] = useState(0);
     const [slideDirection, setSlideDirection] = useState('');
@@ -124,9 +122,9 @@ export default function TrendingMediaCardSlider({ items = EMPTY_ITEMS, type = 'm
 
     const prevIndex = (safeCurrentIndex - 1 + total) % total;
     const nextIndex = (safeCurrentIndex + 1) % total;
-    const prevMedia = extractMediaPresentation(items[prevIndex], type, langKey, t, formatTranslation);
-    const currentMedia = extractMediaPresentation(items[safeCurrentIndex], type, langKey, t, formatTranslation);
-    const nextMedia = extractMediaPresentation(items[nextIndex], type, langKey, t, formatTranslation);
+    const prevMedia = extractMediaPresentation(items[prevIndex], type, t, formatTranslation);
+    const currentMedia = extractMediaPresentation(items[safeCurrentIndex], type, t, formatTranslation);
+    const nextMedia = extractMediaPresentation(items[nextIndex], type, t, formatTranslation);
 
     return (
         <section

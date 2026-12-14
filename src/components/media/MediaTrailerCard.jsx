@@ -51,13 +51,13 @@ export default function MediaTrailerCard({
 
   if (!media || !activeTrailer) return null;
 
-  const mediaTitle = media.getTitle?.(langKey) || media.getName?.(langKey);
+  const mediaTitle = media.title || media.name;
   const backdropSize = getDetailBackdropSize(isMobile);
   const coverSrc =
-    media.getBackdropUrl?.(langKey, backdropSize)
-    || media.getStillUrl?.(langKey, backdropSize)
+    media.getBackdropUrl?.(backdropSize)
+    || media.getStillUrl?.(backdropSize)
     || fallbackImage
-    || media.getPosterUrl?.(langKey);
+    || media.getPosterUrl?.();
 
   const ctaText = ctaLabel || t('detail.watchTrailer');
   const label = `${ctaText} - ${mediaTitle || activeTrailer.name}`;

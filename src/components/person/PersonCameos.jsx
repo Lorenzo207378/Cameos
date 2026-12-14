@@ -13,21 +13,19 @@ import '../../css/actor/actorCameos.css';
  * @returns {import('react').ReactElement|null}
  */
 export default function PersonCameos({ cameos = [] }) {
-  const { t, langKey } = useTranslation();
+  const { t } = useTranslation();
 
   if (!cameos || cameos.length === 0) return null;
 
   const cameoCards = cameos.map((cameo) => {
-    const mediaTitle = cameo.getMediaTitle?.(langKey) || cameo.title || cameo.mediaTitle || '';
+    const mediaTitle = cameo.mediaTitle || cameo.title || '';
     return {
       type: /** @type {'movie'|'tv'} */ (cameo.mediaType === 'tv' ? 'tv' : 'movie'),
       media: {
         id: cameo.mediaId,
         title: mediaTitle,
         name: mediaTitle,
-        titles: cameo.mediaTitles || undefined,
-        names: cameo.mediaTitles || undefined,
-        posterUrl: cameo.getPosterUrl?.(langKey) || cameo.posterUrl,
+        posterUrl: cameo.getPosterUrl?.() || cameo.posterUrl,
         voteAverage: cameo.voteAverage,
         releaseDate: cameo.releaseDate,
         firstAirDate: cameo.firstAirDate

@@ -15,15 +15,7 @@
   padding-bottom: calc(clamp(1rem, 3vw, 2.5rem) + env(safe-area-inset-bottom, 0px));
   min-width: 0;
   padding-inline: var(--main-page-gutter);
-}
-
-.main-page:not(.main-page-preparing) {
   animation: iosPageEnter 380ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
-}
-
-/* Prepare real carousel geometry behind the loader without adding page height or focus targets. */
-.main-page.main-page-preparing {
-  visibility: hidden;
 }
 
 .catalog-page {
@@ -44,16 +36,6 @@
     /* Deep black gradient foundation */
     linear-gradient(180deg, rgba(5, 7, 10, 0.35) 0%, rgba(3, 4, 6, 0.85) 60%, #030406 100%);
   overflow-x: hidden;
-}
-
-.catalog-page-preparing {
-  height: 100dvh;
-  overflow: hidden;
-}
-
-.catalog-page > .catalog-loading-screen {
-  position: absolute !important;
-  inset: 0;
 }
 
 /* The initial left spacing scrolls away with the cards. */

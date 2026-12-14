@@ -1,6 +1,3 @@
-import { useEffect, useState } from 'react';
-
-const IMAGE_PRELOAD_TIMEOUT_MS = 1200;
 const TMDB_IMAGE_URL_REGEX = /^(https:\/\/image\.tmdb\.org\/t\/p\/)\w+(\/.+)$/;
 const TMDB_POSTER_WIDTHS = [185, 342, 500];
 const TMDB_STILL_WIDTHS = [185, 300, 780];
@@ -94,24 +91,4 @@ export function preloadImages(urls, onReady, { timeoutMs = 0, referrerPolicy = u
       image.onerror = null;
     });
   };
-}
-
-/** Image readiness belongs to the full URL set, including changes for the same page or language. */
-export function useImagesReady(pageKey, urls, { timeoutMs = 0 } = {}) {
-  const sourcesKey = JSON.stringify([...new Set(urls.filter(Boolean))]);
-  const requestKey = pageKey === null ? null : `${pageKey}:${sourcesKey}`;
-  const [readyKey, setReadyKey] = useState(/** @type {string|null} */ (null));
-
-  useEffect(() => {
-    if (requestKey === null) return undefined;
-    return preloadImages(JSON.parse(sourcesKey), () => setReadyKey(requestKey), { timeoutMs });
-  }, [requestKey, sourcesKey, timeoutMs]);
-
-  return requestKey !== null && readyKey === requestKey;
-}
-
-export function useMovieImagesReady(movieId, backdropSrc, posterSrc) {
-  const urls = [backdropSrc, posterSrc].filter((src) => typeof src === 'string' && src.startsWith('http'));
-  // Failed or slow images must not keep the page on the loading screen.
-  return useImagesReady(movieId, urls, { timeoutMs: IMAGE_PRELOAD_TIMEOUT_MS });
 }

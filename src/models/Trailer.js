@@ -1,3 +1,5 @@
+import { DEFAULT_LANGUAGE_KEY, SUPPORTED_LANGUAGE_KEYS, resolveLangKey } from '../utils/language/languages.js';
+
 const VIDEO_URL_BUILDERS = Object.freeze({
   YouTube: (key) => ({
     directUrl: `https://www.youtube.com/watch?v=${key}`,
@@ -45,5 +47,52 @@ export class Trailer {
     const urls = VIDEO_URL_BUILDERS[this.site]?.(this.key);
     this.directUrl = data.directUrl || urls?.directUrl || '';
     this.embedUrl = data.embedUrl || urls?.embedUrl || '';
+  }
+
+  /**
+   * Normalize, filter and sort TMDB video payloads (Trailer with Teaser fallback).
+   * @param {Array<Object>|{ results?: Array<Object> }|null|undefined} source
+   * @returns {Array<Trailer>}
+   */
+  static fromVideos(source) {
+    const rawEntries = Array.isArray(source) ? source : (Array.isArray(source?.results) ? source.results : []);
+    const seen = new Set();
+    return rawEntries
+      .filter((item) => item && SUPPORTED_TRAILER_SITES.includes(item.site) && SUPPORTED_TRAILER_TYPES.includes(item.type))
+      .map((item) => (item instanceof Trailer ? item : new Trailer(item)))
+      .filter((trailer) => {
+        const key = `${trailer.site}:${trailer.key}:${trailer.language || ''}`;
+        if (!trailer.key || !trailer.embedUrl || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .sort((a, b) =>
+        (a.type === 'Trailer' ? 0 : 1) - (b.type === 'Trailer' ? 0 : 1)
+        || Number(b.official) - Number(a.official)
+        || SUPPORTED_TRAILER_SITES.indexOf(a.site) - SUPPORTED_TRAILER_SITES.indexOf(b.site)
+        || String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''))
+      );
+  }
+
+  /**
+   * Select the best Trailer (or Teaser fallback) per video platform, preferring the requested language.
+   * @param {Array<Trailer>} [trailers=[]]
+   * @param {string} [lang='it']
+   * @returns {Array<Trailer>}
+   */
+  static selectByPlatform(trailers = [], lang = DEFAULT_LANGUAGE_KEY) {
+    if (!Array.isArray(trailers) || !trailers.length) return [];
+    const preferredLang = resolveLangKey(lang);
+    const languageOrder = [preferredLang, ...SUPPORTED_LANGUAGE_KEYS.filter((key) => key !== preferredLang)];
+
+    return SUPPORTED_TRAILER_SITES.flatMap((site) => {
+      const siteTrailers = trailers.filter((item) => item?.site === site);
+      if (!siteTrailers.length) return [];
+      for (const langKey of languageOrder) {
+        const match = siteTrailers.find((item) => item.language && resolveLangKey(item.language) === langKey);
+        if (match) return [match];
+      }
+      return [siteTrailers[0]];
+    });
   }
 }

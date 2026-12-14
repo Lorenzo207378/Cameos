@@ -38,10 +38,10 @@ export class MediaCatalogBackend {
    */
   _mapPaginatedResults(data = {}, mapItem = (item) => item) {
     return {
+      ...data,
       page: data.page ?? 1,
       total_pages: data.total_pages ?? 1,
       total_results: data.total_results ?? 0,
-      ...data,
       results: (data.results || []).map(mapItem)
     };
   }

@@ -4,11 +4,10 @@ import { Movie } from '../src/models/Movie.js';
 import { isVideoMedia, isExcludedMedia } from '../src/utils/media/mediaLabels.js';
 import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
 import { PersonBackend } from '../src/backend/person/PersonBackend.js';
-import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
+import { buildPersonFilmography, selectPersonCredits } from '../src/viewmodel/person/personFilmography.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { SearchViewModel } from '../src/viewmodel/search/SearchViewModel.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
-import { selectPersonCredits } from '../src/utils/formatters.js';
 import { MAX_SEARCH_PAGE_BATCH } from '../src/utils/media/search.js';
 
 const records = [
@@ -48,7 +47,7 @@ test('all movie search criteria exclude video records before model construction 
   assert.deepEqual((await backend.searchMovies({ searchBy: 'genre', genreId: 28, page: 2 })).results.map((item) => item.id), [2, 3]);
 });
 
-test('query cache rehydration and local title fallback exclude known videos while retaining unknown legacy records', async () => {
+test('query cache rehydration excludes known videos while uncached offline title queries fail cleanly', async () => {
   const storage = new IndexedDBService();
   const repository = new MovieRepository(new MovieBackend(), storage);
   const cacheKey = repository.buildCacheKey('search_movies', { query: 'cached', page: 1, language: 'it-IT' });
@@ -62,9 +61,7 @@ test('query cache rehydration and local title fallback exclude known videos whil
   for (const item of records) {
     await storage.put(STORES.MOVIES, { cacheKey: `movie:${item.id}:it-IT`, id: item.id, language: 'it-IT', data: { ...item, title: 'Shared title' } });
   }
-  const local = await repository.searchMovies({ query: 'Shared title' });
-  assert.deepEqual(local.results.map((item) => item.id), [2, 3]);
-  assert.equal(local.total_results, 2);
+  await assert.rejects(() => repository.searchMovies({ query: 'Shared title' }));
 });
 
 test('filmography applies the same rule to cast, crew and cached creative credits', async () => {

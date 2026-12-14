@@ -4,6 +4,7 @@ import { Season } from '../../models/Season.js';
 import { Episode } from '../../models/Episode.js';
 import { TALK_SHOW_GENRE_ID, getExcludedGenresParam, isExcludedMedia } from '../../utils/media/mediaLabels.js';
 import { SERIES_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
+import { insertRandomly } from '../../utils/formatters/itemFormatters.js';
 import { MediaCatalogBackend } from '../base/MediaCatalogBackend.js';
 
 const GENERIC_SEASON_NAME_REGEX = /^(stagione|season)\s+\d+$/i;
@@ -35,22 +36,6 @@ export function findUpcomingSeason(detail, today) {
     return { seasonNumber: nextEpisode.season_number, name: null, airDate: nextEpisode.air_date };
   }
   return null;
-}
-
-/**
- * Insert extra items at random positions into a shallow copy of baseList.
- * @template T
- * @param {Array<T>} baseList
- * @param {Array<T>} extraItems
- * @returns {Array<T>}
- */
-function insertRandomly(baseList, extraItems) {
-  const merged = [...baseList];
-  for (const item of extraItems) {
-    const index = Math.floor(Math.random() * (merged.length + 1));
-    merged.splice(index, 0, item);
-  }
-  return merged;
 }
 
 /**

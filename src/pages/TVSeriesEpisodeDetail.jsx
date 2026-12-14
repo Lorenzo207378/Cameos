@@ -1,7 +1,7 @@
 import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import PropTypes from 'prop-types';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import CastCarousel from '../components/media/CastCarousel.jsx';
 import CameoCarousel from '../components/cameo/CameoCarousel.jsx';
@@ -15,7 +15,7 @@ import PageNotFound from './PageNotFound.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
-import { getDetailBackdropSize, useMovieImagesReady } from '../utils/dom/imageUtils.js';
+import { getDetailBackdropSize } from '../utils/dom/imageUtils.js';
 import { useSeriesViewModel, useCameoViewModel } from '../viewmodel/useViewModel.js';
 import '../css/common/text.css';
 import '../css/common/carouselControls.css';
@@ -41,7 +41,7 @@ export default function TVSeriesEpisodeDetail() {
  * @param {string} [props.episodeNumber]
  */
 function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined, episodeNumber = undefined }) {
-  const { t, langKey, normalizedLang } = useTranslation();
+  const { t, normalizedLang } = useTranslation();
   const { isMobile } = useDevice();
 
   const {
@@ -54,7 +54,6 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
   const loading = isEpisodeLoading(id, seasonNumber, episodeNumber);
 
   const routeKey = `${id ?? ''}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`;
-  const [revealedEpisodeKey, setRevealedEpisodeKey] = useState(/** @type {string|null} */ (null));
 
   useEffect(() => {
     if (id && seasonNumber !== undefined && episodeNumber !== undefined) {
@@ -94,16 +93,9 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
       ? requestedEpisode.error
       : null;
 
-  const episodeId = episode ? String(episode.id) : null;
-  const backdropSrc = episode?.getStillUrl(langKey, getDetailBackdropSize(isMobile));
-  const isImageReady = useMovieImagesReady(episodeId, backdropSrc);
-  const isReadyNow = Boolean(episode && isImageReady && !loading);
-  if (isReadyNow && revealedEpisodeKey !== routeKey) {
-    setRevealedEpisodeKey(routeKey);
-  }
-  const isPageReady = isReadyNow || Boolean(episode && revealedEpisodeKey === routeKey);
+  const backdropSrc = episode?.getStillUrl(getDetailBackdropSize(isMobile));
 
-  useScrollToTop(routeKey, isPageReady);
+  useScrollToTop(routeKey, Boolean(episode));
 
   const goBack = useGoBack(id ? APP_ROUTES.seriesOf(id) : APP_ROUTES.series);
 
@@ -111,11 +103,11 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
     return <PageNotFound onRetry={episodeError ? handleRetryEpisode : undefined} />;
   }
 
-  if (!isPageReady || !episode) {
+  if (!episode) {
     return <LoadingScreen />;
   }
 
-  const episodeTitle = episode.getName(langKey);
+  const episodeTitle = episode.name;
   const directors = episode.getDirectors();
   const writers = episode.getWriters();
 

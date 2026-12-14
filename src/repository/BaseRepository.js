@@ -224,12 +224,11 @@ export class BaseRepository {
    * @param {function(new:T, Object)} ModelClass
    * @param {Object} [options={}]
    * @param {Function} [options.onSaveItems] - Receives the fresh results to cache them as individual entities
-   * @param {Function} [options.searchLocal] - Used offline when the exact query was never cached
    * @param {boolean} [options.cache=true] - Reuse catalog results until their fixed TTL expires
    * @param {boolean} [options.force=false] - Refresh even when the catalog cache is still fresh
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<*> }>}
    */
-  async _executePaginatedQuery(queryKey, fetchRemote, ModelClass, { onSaveItems = undefined, searchLocal = undefined, cache = true, force = false } = {}) {
+  async _executePaginatedQuery(queryKey, fetchRemote, ModelClass, { onSaveItems = undefined, cache = true, force = false } = {}) {
     const saveLocal = async (freshResponse) => {
       await this.storage.put(STORES.QUERIES, {
         cacheKey: queryKey,
@@ -244,7 +243,7 @@ export class BaseRepository {
       const cached = prefetchedRecord !== undefined
         ? prefetchedRecord
         : await this.storage.get(STORES.QUERIES, queryKey);
-      if (!cached?.data) return searchLocal ? searchLocal() : null;
+      if (!cached?.data) return null;
       return {
         ...cached.data,
         results: (cached.data.results || []).map((item) => new ModelClass(item))

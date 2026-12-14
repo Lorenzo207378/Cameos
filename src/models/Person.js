@@ -1,5 +1,4 @@
-import { DEFAULT_LANGUAGE_KEY } from '../utils/language/languages.js';
-import { IMAGE_PLACEHOLDERS, normalizeLanguagesImage, resolveLocalizedImage } from './utils/modelUtils.js';
+import { IMAGE_PLACEHOLDERS, resolveImageUrl } from './utils/modelUtils.js';
 
 /**
  * Person
@@ -17,24 +16,20 @@ export class Person {
     this.birthday = data.birthday || null;
     this.deathday = data.deathday || null;
     this.placeOfBirth = data.placeOfBirth || data.place_of_birth || null;
-    this.gender = Number(data.gender) || 0;
     this.knownForDepartment = data.knownForDepartment || data.known_for_department || '';
     this.popularity = Number(data.popularity) || 0;
-    this.profileUrl = normalizeLanguagesImage(data.profileUrl || (data.profile_path ? `https://image.tmdb.org/t/p/w185${data.profile_path}` : null));
-    this.imdbId = data.imdbId || data.imdb_id || null;
-    this.homepage = data.homepage || '';
+    this.profileUrl = (typeof data.profileUrl === 'string' && data.profileUrl) || (data.profile_path ? `https://image.tmdb.org/t/p/w185${data.profile_path}` : null);
 
     this.tvCredits = data.tvCredits || data.tv_credits || null;
     this.movieCredits = data.movieCredits || data.movie_credits || null;
   }
 
   /**
-   * @param {string} [lang='it']
    * @param {string} [size]
    * @returns {string}
    */
-  getProfileUrl(lang = DEFAULT_LANGUAGE_KEY, size = undefined) {
-    return resolveLocalizedImage(this.profileUrl, lang, IMAGE_PLACEHOLDERS.PROFILE, size);
+  getProfileUrl(size = undefined) {
+    return resolveImageUrl(this.profileUrl, IMAGE_PLACEHOLDERS.PROFILE, size);
   }
 
   /** @returns {boolean} */

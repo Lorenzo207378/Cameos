@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import { useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { formatDate } from '../../utils/formatters.js';
+import { formatDate } from '../../utils/formatters/itemFormatters.js';
 import { buildTmdbSrcSet } from '../../utils/dom/imageUtils.js';
 import { IMAGE_PLACEHOLDERS } from '../../models/utils/modelUtils.js';
 import GlareHover from '../reactbits/GlareHover.jsx';
@@ -95,8 +95,8 @@ export default function MediaDetail({ media, type = 'movie' }) {
   if (!media) return null;
 
   const isEpisode = type === 'episode';
-  const title = type === 'movie' ? media.getTitle(langKey) : media.getName(langKey);
-  const posterSrc = media.getPosterUrl(langKey);
+  const title = type === 'movie' ? (media.title || '') : (media.name || '');
+  const posterSrc = media.getPosterUrl();
   const posterSrcSet = buildTmdbSrcSet(posterSrc, isEpisode);
   const fallbackPoster = isEpisode ? IMAGE_PLACEHOLDERS.STILL : IMAGE_PLACEHOLDERS.POSTER;
   const rows = buildDetailRows(media, type, title, langKey, language || langKey, t('common.notAvailable'));

@@ -18,7 +18,7 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import { getReviewsForTarget } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
-import { getDetailBackdropSize, useMovieImagesReady } from '../utils/dom/imageUtils.js';
+import { getDetailBackdropSize } from '../utils/dom/imageUtils.js';
 import { useMovieViewModel, useCameoViewModel } from '../viewmodel/useViewModel.js';
 import '../css/common/text.css';
 import '../css/common/carouselControls.css';
@@ -26,7 +26,7 @@ import '../css/common/mediaDetailPage.css';
 
 export default function MovieDetail() {
   const { id } = useParams();
-  const { t, langKey, normalizedLang } = useTranslation();
+  const { t, normalizedLang } = useTranslation();
   const { isMobile } = useDevice();
   const movieViewModel = useMovieViewModel({ language: normalizedLang });
   const cameoViewModel = useCameoViewModel({ language: normalizedLang });
@@ -37,7 +37,6 @@ export default function MovieDetail() {
   const activeMovieError = String(requestedMovieId) === String(id) ? movieError : null;
 
   const [isProvidersModalOpen, setIsProvidersModalOpen] = useState(false);
-  const [revealedMovieId, setRevealedMovieId] = useState(/** @type {string|null} */ (null));
 
   useEffect(() => {
     if (id) {
@@ -66,16 +65,9 @@ export default function MovieDetail() {
     return movie ? getReviewsForTarget(`movie:${movie.id}`) : [];
   }, [movie]);
 
-  const movieId = movie ? String(movie.id) : null;
-  const backdropSrc = movie?.getBackdropUrl(langKey, getDetailBackdropSize(isMobile));
-  const isImageReady = useMovieImagesReady(movieId, backdropSrc);
-  const isReadyNow = Boolean(movie && movieId === String(id) && isImageReady && !loading);
-  if (isReadyNow && revealedMovieId !== movieId) {
-    setRevealedMovieId(movieId);
-  }
-  const isPageReady = isReadyNow || Boolean(movie && movieId === String(id) && revealedMovieId === movieId);
+  const backdropSrc = movie?.getBackdropUrl(getDetailBackdropSize(isMobile));
 
-  useScrollToTop(id, isPageReady);
+  useScrollToTop(id, Boolean(movie));
 
   const goBack = useGoBack(APP_ROUTES.movies);
 
@@ -83,12 +75,12 @@ export default function MovieDetail() {
     return <PageNotFound onRetry={activeMovieError ? handleRetryMovie : undefined} />;
   }
 
-  if (!isPageReady || !movie) {
+  if (!movie) {
     return <LoadingScreen />;
   }
 
-  const movieTitle = movie.getTitle(langKey);
-  const movieTagline = movie.getTagline(langKey);
+  const movieTitle = movie.title;
+  const movieTagline = movie.tagline;
 
   const directors = movie.getDirectors();
   const writers = movie.getWriters();

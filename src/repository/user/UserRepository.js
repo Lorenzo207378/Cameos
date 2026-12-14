@@ -437,13 +437,9 @@ export class UserRepository extends BaseRepository {
       /** @type {Record<string, any>} */
       const patch = {};
       if (!season.seriesName) {
-        patch.seriesNames = series.names;
         patch.seriesName = series.name;
       }
-      const hasPoster = typeof season.posterUrl === 'string'
-        ? Boolean(season.posterUrl)
-        : Boolean(season.posterUrl && Object.values(season.posterUrl).some(Boolean));
-      if (!hasPoster && series.posterUrl) {
+      if (!season.posterUrl && series.posterUrl) {
         patch.posterUrl = series.posterUrl;
       }
       if (Object.keys(patch).length > 0) {
@@ -474,16 +470,9 @@ export class UserRepository extends BaseRepository {
       /** @type {Record<string, any>} */
       const patch = {};
       if (!episode.seriesName) {
-        patch.seriesNames = series.names;
         patch.seriesName = series.name;
       }
-      const hasStill = typeof episode.stillUrl === 'string'
-        ? Boolean(episode.stillUrl)
-        : Boolean(episode.stillUrl && Object.values(episode.stillUrl).some(Boolean));
-      const hasPoster = typeof episode.posterUrl === 'string'
-        ? Boolean(episode.posterUrl)
-        : Boolean(episode.posterUrl && Object.values(episode.posterUrl).some(Boolean));
-      if (!hasStill && !hasPoster && series.posterUrl) {
+      if (!episode.stillUrl && !episode.posterUrl && series.posterUrl) {
         patch.posterUrl = series.posterUrl;
       }
       if (Object.keys(patch).length > 0) {

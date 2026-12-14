@@ -26,7 +26,7 @@ function entries() {
     named(7, 'video', { video: true }),
     named(8, 'short', { genre_ids: [], vote_count: 0, runtime: 5 }),
     named(9, 'TV movie', { genre_ids: [10770] }),
-    { id: 10, titles: { it: 'Shared Emmy Awards', en: 'Shared Emmy Awards' }, names: { it: 'Shared Emmy Awards', en: 'Shared Emmy Awards' } },
+    { id: 10, title: 'Shared Emmy Awards', name: 'Shared Emmy Awards' },
     named(11, 'guest appearance', { character: 'Self - Presenter' })
   ];
 }
@@ -78,7 +78,7 @@ for (const { kind, search, prefix, Backend, Repository, Model, store } of types)
     }
   });
 
-  test(`${kind}: offline title fallback filters saved entities before computing local totals`, async () => {
+  test(`${kind}: offline uncached title search fails without scanning entity store`, async () => {
     const storage = new IndexedDBService();
     const repository = new Repository(new Backend(), storage);
     repository.setOnlineOverride(false);
@@ -86,10 +86,7 @@ for (const { kind, search, prefix, Backend, Repository, Model, store } of types)
     for (const record of records) {
       await storage.put(store, { cacheKey: `${kind}:${record.id}:it-IT`, id: record.id, language: 'it-IT', data: new Model(record) });
     }
-    const response = await repository[search]({ query: 'Shared' });
-    assert.deepEqual(ids(response.results), [1, 8, 9]);
-    assert.equal(response.total_results, 3);
-    assert.equal(response.total_pages, 1);
+    await assert.rejects(() => repository[search]({ query: 'Shared' }));
   });
 }
 

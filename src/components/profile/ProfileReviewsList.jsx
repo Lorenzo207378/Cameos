@@ -1,20 +1,14 @@
 import PropTypes from 'prop-types';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { resolveLocalizedText } from '../../models/utils/modelUtils.js';
 import '../../css/common/mediaIconButton.css';
 
 /**
  * @param {any} media
  * @param {Object|null|undefined} review
- * @param {string} langKey
  * @returns {string}
  */
-function resolveReviewTitle(media, review, langKey) {
-  return (
-    resolveLocalizedText(media?.titles || media?.names || media?.title || media?.name, langKey)
-    || review?.targetKey
-    || ''
-  );
+function resolveReviewTitle(media, review) {
+  return media?.title || media?.name || review?.targetKey || '';
 }
 
 /**
@@ -35,7 +29,7 @@ export default function ProfileReviewsList({
   isCollapsed = false,
   onToggleCollapse = undefined
 }) {
-  const { t, langKey } = useTranslation();
+  const { t } = useTranslation();
 
   return (
     <aside className="profile-reviews-panel d-flex flex-column w-100 h-100">
@@ -77,7 +71,7 @@ export default function ProfileReviewsList({
               >
                 <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
                   <h3 className="profile-review-card-title text-single-line mb-0">
-                    {resolveReviewTitle(media, review, langKey)}
+                    {resolveReviewTitle(media, review)}
                   </h3>
                   {review?.rating !== null && review?.rating !== undefined && (
                     <span className="badge bg-dark text-warning border border-warning border-opacity-25 flex-shrink-0">

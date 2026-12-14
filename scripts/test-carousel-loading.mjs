@@ -28,8 +28,7 @@ import { Movie } from '/src/models/Movie.js';
 import { Cameo } from '/src/models/Cameo.js';
 import { LanguageProvider, useTranslation } from '/src/contexts/LanguageContext.jsx';
 import { AuthContext } from '/src/contexts/AuthContext.jsx';
-import { useMovieImagesReady } from '/src/utils/dom/imageUtils.js';
-import { useGoBack, useSingleLineFit } from '/src/utils/dom/domUtils.js';
+import { useGoBack } from '/src/utils/dom/domUtils.js';
 import CarouselHeading from '/src/components/CarouselHeading.jsx';
 import SearchBar from '/src/components/navbar/SearchBar.jsx';
 import MediaProvidersSection from '/src/components/media/MediaProvidersSection.jsx';
@@ -229,16 +228,17 @@ window.mountMoviesRetryAndRevisit = async () => {
   let failWar = true;
   window.moviesEdgeStats = { warCalls: 0 };
   window.recoverMoviesSections = () => { failWar = false; };
-  const media = (prefix, id) => new Movie({id,titles:{it:prefix+' IT '+id,en:prefix+' EN '+id},release_date:'2099-01-01',status:'Planned'});
+  const isEn = (lang) => String(lang || '').startsWith('en');
+  const media = (prefix, id, lang) => new Movie({id,title:prefix+(isEn(lang)?' EN ':' IT ')+id,release_date:'2099-01-01',status:'Planned'});
   vm.repository = {
-    getTrendingMovies: async () => ({results:[1,2].map(id => new Movie({id,titles:{it:'Trend IT '+id,en:'Trend EN '+id},release_date:'2020-01-01'}))}),
-    getUpcomingMovies: async ({page}) => ({results:Array.from({length:12},(_,i)=>media('Upcoming',page*100+i)),page,total_pages:2}),
-    getMoviesByCategory: async (key,{page}) => {
+    getTrendingMovies: async ({language}={}) => ({results:[1,2].map(id => new Movie({id,title:(isEn(language)?'Trend EN ':'Trend IT ')+id,release_date:'2020-01-01'}))}),
+    getUpcomingMovies: async ({page,language}) => ({results:Array.from({length:12},(_,i)=>media('Upcoming',page*100+i,language)),page,total_pages:2}),
+    getMoviesByCategory: async (key,{page,language}) => {
       if (key === 'war') {
         window.moviesEdgeStats.warCalls++;
         if (failWar) throw new Error('War unavailable');
       }
-      return {results:Array.from({length:12},(_,i)=>media(key,page*100+i)),page,total_pages:2};
+      return {results:Array.from({length:12},(_,i)=>media(key,page*100+i,language)),page,total_pages:2};
     }
   };
   function MoviesContainer() {
@@ -265,16 +265,17 @@ window.mountSeriesRetryAndRevisit = async () => {
   let failSoap = true;
   window.seriesEdgeStats = { soapCalls: 0 };
   window.recoverSeriesSections = () => { failSoap = false; };
-  const item = (prefix, id) => new Series({id,names:{it:prefix+' IT '+id,en:prefix+' EN '+id},first_air_date:'2099-01-01',status:'Planned'});
+  const isEn = (lang) => String(lang || '').startsWith('en');
+  const item = (prefix, id, lang) => new Series({id,name:prefix+(isEn(lang)?' EN ':' IT ')+id,first_air_date:'2099-01-01',status:'Planned'});
   vm.repository = {
-    getTrendingSeries: async () => ({results:[1,2].map(id => new Series({id,names:{it:'Serie Trend IT '+id,en:'Series Trend EN '+id},first_air_date:'2020-01-01'}))}),
-    getUpcomingSeries: async ({page}) => ({results:Array.from({length:12},(_,i)=>item('Upcoming',page*100+i)),page,total_pages:2}),
-    getSeriesByCategory: async (key,{page}) => {
+    getTrendingSeries: async ({language}={}) => ({results:[1,2].map(id => new Series({id,name:(isEn(language)?'Series Trend EN ':'Serie Trend IT ')+id,first_air_date:'2020-01-01'}))}),
+    getUpcomingSeries: async ({page,language}) => ({results:Array.from({length:12},(_,i)=>item('Upcoming',page*100+i,language)),page,total_pages:2}),
+    getSeriesByCategory: async (key,{page,language}) => {
       if (key === 'soap') {
         window.seriesEdgeStats.soapCalls++;
         if (failSoap) throw new Error('Soap unavailable');
       }
-      return {results:Array.from({length:12},(_,i)=>item(key,page*100+i)),page,total_pages:2};
+      return {results:Array.from({length:12},(_,i)=>item(key,page*100+i,language)),page,total_pages:2};
     }
   };
   function SeriesContainer() {
@@ -364,11 +365,10 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
     ['episode:1418:3:16', new Episode({
       id: 501,
       seriesId: 1418,
-      seriesNames: { it: 'The Big Bang Theory', en: 'The Big Bang Theory' },
       seriesName: 'The Big Bang Theory',
       seasonNumber: 3,
       episodeNumber: 16,
-      names: { it: "L'acquisizione di Excelsior e una lunghissima avventura nel negozio di fumetti" },
+      name: "L'acquisizione di Excelsior e una lunghissima avventura nel negozio di fumetti",
       airDate: '2010-03-01',
       voteAverage: 8.6,
       cameos: [new Cameo({ actorId: 7624, actorName: 'Stan Lee', character: 'Himself' })]
@@ -376,11 +376,10 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
     ['episode:1396:5:14', new Episode({
       id: 502,
       seriesId: 1396,
-      seriesNames: { it: 'Breaking Bad', en: 'Breaking Bad' },
       seriesName: 'Breaking Bad',
       seasonNumber: 5,
       episodeNumber: 14,
-      names: { it: 'Ozymandias' },
+      name: 'Ozymandias',
       airDate: '2013-09-15',
       voteAverage: 9.8,
       cameos: [new Cameo({ actorId: 99, actorName: 'Guest', character: 'Cameo' })]
@@ -396,7 +395,7 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
     ['movie:12', new Movie({ id: 12, title: 'Film Terzo', release_date: '2022-08-01', vote_average: 8.0 })],
     ['tv:20', new Series({ id: 20, name: 'Serie Profilo', first_air_date: '2022-01-01', numberOfSeasons: 3, vote_average: 8.5 })],
     ['tv:21', new Series({ id: 21, name: 'Altra Serie', first_air_date: '2021-01-01', numberOfSeasons: 2, vote_average: 8.1 })],
-    ['season:30:2', new Season({ id: 301, seriesId: 30, seriesNames: { it: 'Stagione Serie' }, seriesName: 'Stagione Serie', seasonNumber: 2, airDate: '2023-01-01', voteAverage: 8.7 })]
+    ['season:30:2', new Season({ id: 301, seriesId: 30, seriesName: 'Stagione Serie', seasonNumber: 2, airDate: '2023-01-01', voteAverage: 8.7 })]
   ]);
   const mockUser = new User({
     uid: 'u_profile_test',
@@ -536,64 +535,67 @@ window.mountMovieDetailEdge = async (mode = 'error', initialEntry = '/movie/777'
     watchProviders: { IT: { flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '' }] } }
   }).watchProviders));
 
-  const buildMovie = () => new Movie({
-    id: 777,
-    titles: { it: 'Film Dettaglio IT', en: 'Detail Movie EN' },
-    taglines: { it: 'Tagline IT', en: 'Tagline EN' },
-    overviews: { it: 'Trama completa in italiano.', en: 'Full overview in English.' },
-    release_date: '2024-05-10',
-    runtime: 135,
-    budget: 120_000_000,
-    revenue: 0,
-    status: 'Released',
-    genres: [{ id: 28, name: 'Action' }, { id: 878, name: 'Science Fiction' }],
-    backdropUrl: { it: svgBg('#112233'), en: svgBg('#332211') },
-    posterUrl: { it: svgBg('#223344'), en: svgBg('#443322') },
-    watchProviders: rawSerializedProviders,
-    cast: [
-      { id: 1, name: 'Attore Principale', character: 'Himself', order: 0, popularity: 90 },
-      { id: 2, name: 'Co-star 2', character: 'Role 2', order: 1, popularity: 50 },
-      { id: 3, name: 'Co-star 3', character: 'Role 3', order: 2, popularity: 40 },
-      { id: 4, name: 'Co-star 4', character: 'Role 4', order: 3, popularity: 35 },
-      { id: 5, name: 'Co-star 5', character: 'Role 5', order: 4, popularity: 30 },
-      { id: 6, name: 'Co-star 6', character: 'Role 6', order: 5, popularity: 25 },
-      { id: 7, name: 'Co-star 7', character: 'Role 7', order: 6, popularity: 20 },
-      { id: 8, name: 'Co-star 8', character: 'Role 8', order: 7, popularity: 15 },
-      { id: 99, name: 'Star Cameo', character: 'Himself (uncredited)', order: 12, popularity: 28 }
-    ],
-    crew: [{ id: 20, name: 'Regista Test', job: 'Director', department: 'Directing' }],
-    recommendations: {
-      page: 1,
-      total_pages: 2,
-      results: Array.from({ length: 15 }, (_, idx) => ({
-        id: 5000 + idx,
-        titles: { it: 'Film Correlato ' + (idx + 1) + ' IT', en: 'Related Movie ' + (idx + 1) + ' EN' },
-        release_date: '2023-04-01',
-        vote_average: 7.8,
-        genre_ids: [28, 878],
-        posterUrl: svgBg('#1f2937')
-      }))
-    },
-    similar: {
-      page: 1,
-      total_pages: 2,
-      results: Array.from({ length: 10 }, (_, idx) => ({
-        id: 6000 + idx,
-        titles: { it: 'Film Simile ' + (idx + 1) + ' IT', en: 'Similar Movie ' + (idx + 1) + ' EN' },
-        release_date: '2022-09-10',
-        vote_average: 7.4,
-        genre_ids: [28],
-        posterUrl: svgBg('#1f2937')
-      }))
-    }
-  });
+  const buildMovie = (language) => {
+    const isEn = String(language || '').startsWith('en');
+    return new Movie({
+      id: 777,
+      title: isEn ? 'Detail Movie EN' : 'Film Dettaglio IT',
+      tagline: isEn ? 'Tagline EN' : 'Tagline IT',
+      overview: isEn ? 'Full overview in English.' : 'Trama completa in italiano.',
+      release_date: '2024-05-10',
+      runtime: 135,
+      budget: 120_000_000,
+      revenue: 0,
+      status: 'Released',
+      genres: [{ id: 28, name: 'Action' }, { id: 878, name: 'Science Fiction' }],
+      backdropUrl: svgBg(isEn ? '#332211' : '#112233'),
+      posterUrl: svgBg(isEn ? '#443322' : '#223344'),
+      watchProviders: rawSerializedProviders,
+      cast: [
+        { id: 1, name: 'Attore Principale', character: 'Himself', order: 0, popularity: 90 },
+        { id: 2, name: 'Co-star 2', character: 'Role 2', order: 1, popularity: 50 },
+        { id: 3, name: 'Co-star 3', character: 'Role 3', order: 2, popularity: 40 },
+        { id: 4, name: 'Co-star 4', character: 'Role 4', order: 3, popularity: 35 },
+        { id: 5, name: 'Co-star 5', character: 'Role 5', order: 4, popularity: 30 },
+        { id: 6, name: 'Co-star 6', character: 'Role 6', order: 5, popularity: 25 },
+        { id: 7, name: 'Co-star 7', character: 'Role 7', order: 6, popularity: 20 },
+        { id: 8, name: 'Co-star 8', character: 'Role 8', order: 7, popularity: 15 },
+        { id: 99, name: 'Star Cameo', character: 'Himself (uncredited)', order: 12, popularity: 28 }
+      ],
+      crew: [{ id: 20, name: 'Regista Test', job: 'Director', department: 'Directing' }],
+      recommendations: {
+        page: 1,
+        total_pages: 2,
+        results: Array.from({ length: 15 }, (_, idx) => ({
+          id: 5000 + idx,
+          title: isEn ? 'Related Movie ' + (idx + 1) + ' EN' : 'Film Correlato ' + (idx + 1) + ' IT',
+          release_date: '2023-04-01',
+          vote_average: 7.8,
+          genre_ids: [28, 878],
+          posterUrl: svgBg('#1f2937')
+        }))
+      },
+      similar: {
+        page: 1,
+        total_pages: 2,
+        results: Array.from({ length: 10 }, (_, idx) => ({
+          id: 6000 + idx,
+          title: isEn ? 'Similar Movie ' + (idx + 1) + ' EN' : 'Film Simile ' + (idx + 1) + ' IT',
+          release_date: '2022-09-10',
+          vote_average: 7.4,
+          genre_ids: [28],
+          posterUrl: svgBg('#1f2937')
+        }))
+      }
+    });
+  };
 
   vm.repository = {
     getMovieDetails: async (params) => {
       window.movieDetailEdgeStats.detailCalls.push(params);
       if (currentMode === 'error') throw new Error('Network offline');
       if (currentMode === 'not-found') return null;
-      return buildMovie();
+      return buildMovie(params?.language);
     }
   };
   reviewRepository.getMediaStats = async () => new MediaStats({ mediaType: 'movie', mediaId: 777 });
@@ -623,9 +625,9 @@ window.mountTrailerNetworkEdge = async () => {
   ]);
   const media = new Movie({
     id: 888,
-    titles: { it: 'Film Trailer', en: 'Trailer Movie' },
+    title: 'Film Trailer',
     videos: {
-      it: [{ key: 'abc12345', site: 'YouTube', type: 'Trailer', official: true, name: 'Official Trailer' }]
+      results: [{ key: 'abc12345', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'it', name: 'Official Trailer' }]
     }
   });
   root.render(h(StrictMode, { key: ++generation },
@@ -664,61 +666,65 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
   window.setSeriesDetailMode = (nextMode) => { currentMode = nextMode; };
 
   const svgBg = (color) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="18"><rect width="32" height="18" fill="' + color + '"/></svg>');
-  const buildSeries = () => new Series({
-    id: 888,
-    names: { it: 'Serie Dettaglio IT', en: 'Detail Series EN' },
-    taglines: { it: 'Tagline Serie IT', en: 'Series Tagline EN' },
-    overviews: { it: 'Trama serie in italiano.', en: 'Full series plot in English.' },
-    first_air_date: '2022-03-15',
-    last_air_date: '2025-06-20',
-    status: 'Returning Series',
-    numberOfSeasons: 3,
-    numberOfEpisodes: 25,
-    genres: [{ id: 18, name: 'Drama' }, { id: 10765, name: 'Sci-Fi & Fantasy' }],
-    backdropUrl: { it: svgBg('#112233'), en: svgBg('#332211') },
-    posterUrl: { it: svgBg('#223344'), en: svgBg('#443322') },
-    aggregate_credits: {
-      cast: [
-        { id: 1, name: 'Regular Lead', total_episode_count: 50, popularity: 95, roles: [{ character: 'Hero' }] },
-        { id: 77, name: 'Guest Star', total_episode_count: 1, popularity: 30, roles: [{ character: 'Himself (uncredited)' }] }
-      ]
-    },
-    created_by: [{ id: 5, name: 'Creator Test' }],
-    recommendations: {
-      page: 1,
-      total_pages: 2,
-      results: Array.from({ length: 15 }, (_, idx) => ({
-        id: 8000 + idx,
-        names: { it: 'Serie Correlata ' + (idx + 1) + ' IT', en: 'Related Series ' + (idx + 1) + ' EN' },
-        first_air_date: '2023-02-01',
-        vote_average: 8.1,
-        genre_ids: [18, 10765],
-        posterUrl: svgBg('#1f2937')
-      }))
-    },
-    similar: {
-      page: 1,
-      total_pages: 2,
-      results: Array.from({ length: 10 }, (_, idx) => ({
-        id: 9000 + idx,
-        names: { it: 'Serie Simile ' + (idx + 1) + ' IT', en: 'Similar Series ' + (idx + 1) + ' EN' },
-        first_air_date: '2021-11-12',
-        vote_average: 7.7,
-        genre_ids: [18],
-        posterUrl: svgBg('#1f2937')
-      }))
-    }
-  });
+  const buildSeries = (language) => {
+    const isEn = String(language || '').startsWith('en');
+    return new Series({
+      id: 888,
+      name: isEn ? 'Detail Series EN' : 'Serie Dettaglio IT',
+      tagline: isEn ? 'Series Tagline EN' : 'Tagline Serie IT',
+      overview: isEn ? 'Full series plot in English.' : 'Trama serie in italiano.',
+      first_air_date: '2022-03-15',
+      last_air_date: '2025-06-20',
+      status: 'Returning Series',
+      numberOfSeasons: 3,
+      numberOfEpisodes: 25,
+      genres: [{ id: 18, name: 'Drama' }, { id: 10765, name: 'Sci-Fi & Fantasy' }],
+      backdropUrl: svgBg(isEn ? '#332211' : '#112233'),
+      posterUrl: svgBg(isEn ? '#443322' : '#223344'),
+      aggregate_credits: {
+        cast: [
+          { id: 1, name: 'Regular Lead', total_episode_count: 50, popularity: 95, roles: [{ character: 'Hero' }] },
+          { id: 77, name: 'Guest Star', total_episode_count: 1, popularity: 30, roles: [{ character: 'Himself (uncredited)' }] }
+        ]
+      },
+      created_by: [{ id: 5, name: 'Creator Test' }],
+      recommendations: {
+        page: 1,
+        total_pages: 2,
+        results: Array.from({ length: 15 }, (_, idx) => ({
+          id: 8000 + idx,
+          name: isEn ? 'Related Series ' + (idx + 1) + ' EN' : 'Serie Correlata ' + (idx + 1) + ' IT',
+          first_air_date: '2023-02-01',
+          vote_average: 8.1,
+          genre_ids: [18, 10765],
+          posterUrl: svgBg('#1f2937')
+        }))
+      },
+      similar: {
+        page: 1,
+        total_pages: 2,
+        results: Array.from({ length: 10 }, (_, idx) => ({
+          id: 9000 + idx,
+          name: isEn ? 'Similar Series ' + (idx + 1) + ' EN' : 'Serie Simile ' + (idx + 1) + ' IT',
+          first_air_date: '2021-11-12',
+          vote_average: 7.7,
+          genre_ids: [18],
+          posterUrl: svgBg('#1f2937')
+        }))
+      }
+    });
+  };
 
   vm.repository = {
     getSeriesDetails: async (params) => {
       window.seriesDetailEdgeStats.detailCalls.push(params);
       if (currentMode === 'error') throw new Error('Series network offline');
       if (currentMode === 'not-found') return null;
-      return buildSeries();
+      return buildSeries(params?.language);
     },
     getSeasonDetails: async (params) => {
       window.seriesDetailEdgeStats.seasonCalls.push(params);
+      const isEn = String(params?.language || '').startsWith('en');
       const seasonNum = Number(params.seasonNumber);
       const isMultiEpisodeSeason = seasonNum >= 2;
       if (isMultiEpisodeSeason) {
@@ -728,30 +734,31 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
         seriesId: params.seriesId,
         seasonNumber: params.seasonNumber,
         videos: seasonNum === 2
-          ? { it: [{ key: 's2trailer', site: 'YouTube', type: 'Trailer', official: true, name: 'Season 2 Trailer' }] }
+          ? { results: [{ key: 's2trailer', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'it', name: 'Season 2 Trailer' }] }
           : {},
         episodes: isMultiEpisodeSeason
           ? Array.from({ length: 12 }, (_, idx) => ({
               id: seasonNum * 100 + idx + 1,
               episodeNumber: idx + 1,
-              names: { it: 'Episodio S' + seasonNum + '-' + (idx + 1) + ' IT', en: 'Episode S' + seasonNum + '-' + (idx + 1) + ' EN' },
-              overviews: { it: 'Trama S' + seasonNum + ' IT', en: 'Plot S' + seasonNum + ' EN' },
+              name: isEn ? 'Episode S' + seasonNum + '-' + (idx + 1) + ' EN' : 'Episodio S' + seasonNum + '-' + (idx + 1) + ' IT',
+              overview: isEn ? 'Plot S' + seasonNum + ' EN' : 'Trama S' + seasonNum + ' IT',
               airDate: '2024-01-01',
               voteAverage: 8.5,
               runtime: 48
             }))
           : [
-              { id: 101, episodeNumber: 1, names: { it: 'Pilota IT', en: 'Pilot EN' }, overviews: { it: 'Trama pilota IT', en: 'Pilot plot EN' } }
+              { id: 101, episodeNumber: 1, name: isEn ? 'Pilot EN' : 'Pilota IT', overview: isEn ? 'Pilot plot EN' : 'Trama pilota IT' }
             ]
       });
     },
     getEpisodeDetails: async (params) => {
       window.seriesDetailEdgeStats.episodeCalls.push(params);
+      const isEn = String(params?.language || '').startsWith('en');
       return new Episode({
         ...params,
         id: 101,
-        names: { it: 'Pilota Arricchito IT', en: 'Enriched Pilot EN' },
-        overviews: { it: 'Trama arricchita IT', en: 'Enriched plot EN' },
+        name: isEn ? 'Enriched Pilot EN' : 'Pilota Arricchito IT',
+        overview: isEn ? 'Enriched plot EN' : 'Trama arricchita IT',
         airDate: '2022-03-15',
         voteAverage: 8.7,
         runtime: 52
@@ -808,25 +815,28 @@ window.mountEpisodeDetailEdge = async (mode = 'error', initialEntry = '/series/8
   window.setEpisodeDetailMode = (nextMode) => { currentMode = nextMode; };
 
   const svgStill = (color) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="18"><rect width="32" height="18" fill="' + color + '"/></svg>');
-  const buildEpisode = (params) => new Episode({
-    id: 901,
-    seriesId: params.seriesId,
-    seasonNumber: params.seasonNumber,
-    episodeNumber: params.episodeNumber,
-    names: { it: 'Episodio Dettaglio IT', en: 'Episode Detail EN' },
-    overviews: { it: 'Trama completa episodio in italiano.', en: 'Complete episode plot in English.' },
-    airDate: '2010-03-01',
-    runtime: 75,
-    voteAverage: 8.8,
-    voteCount: 42,
-    stillUrl: { it: svgStill('#112233'), en: svgStill('#332211') },
-    cast: [{ id: 1, name: 'Regular Actor', character: 'Sheldon' }],
-    crew: [
-      { id: 10, name: 'Director Ep', job: 'Director', department: 'Directing' },
-      { id: 20, name: 'Writer Ep', job: 'Teleplay', department: 'Writing' }
-    ],
-    cameos: [{ id: 7624, name: 'Stan Lee', character: 'Himself (uncredited)', isCameoHighlight: true }]
-  });
+  const buildEpisode = (params) => {
+    const isEn = String(params?.language || '').startsWith('en');
+    return new Episode({
+      id: 901,
+      seriesId: params.seriesId,
+      seasonNumber: params.seasonNumber,
+      episodeNumber: params.episodeNumber,
+      name: isEn ? 'Episode Detail EN' : 'Episodio Dettaglio IT',
+      overview: isEn ? 'Complete episode plot in English.' : 'Trama completa episodio in italiano.',
+      airDate: '2010-03-01',
+      runtime: 75,
+      voteAverage: 8.8,
+      voteCount: 42,
+      stillUrl: svgStill(isEn ? '#332211' : '#112233'),
+      cast: [{ id: 1, name: 'Regular Actor', character: 'Sheldon' }],
+      crew: [
+        { id: 10, name: 'Director Ep', job: 'Director', department: 'Directing' },
+        { id: 20, name: 'Writer Ep', job: 'Teleplay', department: 'Writing' }
+      ],
+      cameos: [{ id: 7624, name: 'Stan Lee', character: 'Himself (uncredited)', isCameoHighlight: true }]
+    });
+  };
 
   vm.repository = {
     getEpisodeDetails: async (params) => {
@@ -1019,12 +1029,10 @@ window.mountHome = async (kind, fail = false, blockedCategory = kind === 'movie'
   document.body.classList.add('background-color');
   viewModels.resetSharedViewModels();
   const vm = kind === 'movie' ? viewModels.getSharedMovieViewModel() : viewModels.getSharedSeriesViewModel();
+  const trendingGate = new Promise(resolve => { window.finishHomeTrending = resolve; });
   const categoryGate = new Promise(resolve => { window.finishHomeCategory = resolve; });
   const fillGate = new Promise(resolve => { window.finishHomeFill = resolve; });
-  const imageGate = new Promise(resolve => { window.finishHomeImages = resolve; });
-  const NativeImage = window.Image;
-  window.Image = class extends NativeImage { decode() { window.homeStats.imageCalls++; return Promise.all([super.decode(),imageGate]); } };
-  window.homeStats = {fillCalls:0,initialCalls:0,imageCalls:0};
+  window.homeStats = {fillCalls:0,initialCalls:0};
   const media = id => kind === 'movie'
     ? new Movie({id,title:'Home Film '+id,release_date:'2099-01-01',status:'Planned'})
     : new Series({id,name:'Home Serie '+id,first_air_date:'2099-01-01'});
@@ -1043,15 +1051,17 @@ window.mountHome = async (kind, fail = false, blockedCategory = kind === 'movie'
     } else window.homeStats.initialCalls++;
     return {results:[media(page)],page,total_pages:30};
   };
-  const trending = async () => ({results:[1,2,3].map(id=>kind === 'movie'
-    ? new Movie({id,title:'Home Film '+id,release_date:'2020-01-01'})
-    : new Series({id,name:'Home Serie '+id,first_air_date:'2020-01-01'}))});
+  const trending = async () => {
+    await trendingGate;
+    return {results:[1,2,3].map(id=>kind === 'movie'
+      ? new Movie({id,title:'Home Film '+id,release_date:'2020-01-01'})
+      : new Series({id,name:'Home Serie '+id,first_air_date:'2020-01-01'}))};
+  };
   vm.repository = kind === 'movie'
     ? {getMoviesByCategory:category,getUpcomingMovies:upcoming,getTrendingMovies:trending}
     : {getSeriesByCategory:category,getUpcomingSeries:upcoming,getTrendingSeries:trending};
   window.restoreHome = () => {
     document.body.classList.remove('background-color');
-    window.Image = NativeImage;
     viewModels.resetSharedViewModels();
   };
   root.render(h(StrictMode,{key:++generation},h(MemoryRouter,null,
@@ -1097,13 +1107,14 @@ window.mountMovieCategoryEdge = async (mode = 'error-initial', initialEntry = '/
       if (currentMode === 'error-page3' && page === 3) {
         throw new Error('Append page 3 failure');
       }
+      const isEn = String(params?.language || '').startsWith('en');
       return {
         page,
         total_pages: 3,
         results: [
           new Movie({
             id: page * 100 + 1,
-            titles: { it: 'Film ' + page + ' IT', en: 'Movie ' + page + ' EN' },
+            title: isEn ? 'Movie ' + page + ' EN' : 'Film ' + page + ' IT',
             release_date: '2024-01-01',
             vote_average: 7.5
           })
@@ -1152,13 +1163,14 @@ window.mountSeriesCategoryEdge = async (mode = 'error-initial', initialEntry = '
       if (currentMode === 'error-page3' && page === 3) {
         throw new Error('Append series page 3 failure');
       }
+      const isEn = String(params?.language || '').startsWith('en');
       return {
         page,
         total_pages: 3,
         results: [
           new Series({
             id: page * 100 + 1,
-            names: { it: 'Serie ' + page + ' IT', en: 'Series ' + page + ' EN' },
+            name: isEn ? 'Series ' + page + ' EN' : 'Serie ' + page + ' IT',
             first_air_date: '2024-01-01',
             vote_average: 8.2
           })
@@ -1213,12 +1225,13 @@ window.mountSearchEdge = async (mode = 'ok', initialEntry = '/Cameos/search?q=dr
       if (currentMode === 'filtered-empty-batch' && page <= 3) {
         return { page, total_pages: 4, results: [] };
       }
+      const isEn = String(params.language || '').startsWith('en');
       return {
         page,
         total_pages: currentMode === 'filtered-empty-batch' ? 4 : 2,
         results: Array.from({ length: 12 }, (_, idx) => new Movie({
           id: page * 100 + idx + 1,
-          titles: { it: 'Film P' + page + '-' + (idx + 1) + ' IT', en: 'Movie P' + page + '-' + (idx + 1) + ' EN' },
+          title: isEn ? 'Movie P' + page + '-' + (idx + 1) + ' EN' : 'Film P' + page + '-' + (idx + 1) + ' IT',
           release_date: '2024-01-01',
           vote_average: 8.1
         }))
@@ -1279,11 +1292,19 @@ window.mountSearchEdge = async (mode = 'ok', initialEntry = '/Cameos/search?q=dr
 };
 window.mountTranslatedCards = async () => {
   const {Series} = await import('/src/models/Series.js');
-  const movie = new Movie({id:1,titles:{it:'Film italiano',en:'English film'}});
-  const series = new Series({id:2,names:{it:'Serie italiana',en:'English series'}});
+  const localizedMovies = {
+    it: new Movie({id:1,title:'Film italiano'}),
+    en: new Movie({id:1,title:'English film'})
+  };
+  const localizedSeries = {
+    it: new Series({id:2,name:'Serie italiana'}),
+    en: new Series({id:2,name:'English series'})
+  };
   function Cards() {
-    const {setLanguage} = useTranslation();
+    const {langKey,setLanguage} = useTranslation();
     window.changeCardLanguage = setLanguage;
+    const movie = localizedMovies[langKey] || localizedMovies.it;
+    const series = localizedSeries[langKey] || localizedSeries.it;
     return h('div',null,h(MediaCarousel,{title:'Film',items:[movie]}),
       h(MediaCarousel,{title:'Series',items:[series],type:'tv'}));
   }
@@ -1322,34 +1343,16 @@ window.mountSingleRowFilmography = () => {
         h(PersonFilmography,{credits:[]}),
         h(PersonFilmography,{credits,title:'Regia e Sceneggiatura',rows:1}))))));
 };
-window.mountImageReadiness = () => {
-  const NativeImage = window.Image;
-  const images = [];
-  window.Image = class { constructor() { images.push(this); } decode() { return Promise.resolve(); } };
-  window.completeDetailImage = () => images.at(-1).onload();
-  window.captureDetailImage = () => { window.completeStaleDetailImage = images.at(-1).onload; };
-  window.restoreImageConstructor = () => { window.Image = NativeImage; };
-  function Readiness() {
-    const [source,setSource] = useState('https://example.test/first.jpg');
-    window.changeDetailImage = setSource;
-    const ready = useMovieImagesReady('same-media-id',source);
-    return h('span',{id:'detail-image-ready'},String(ready));
-  }
-  root.render(h(StrictMode,{key:++generation},h(Readiness)));
-};
 window.mountTextFit = () => {
   function Heading() {
-    const textRef = useRef(null);
-    const [width,setWidth] = useState(300);
-    const [text,setText] = useState('Una selezione speciale di film');
-    useSingleLineFit(textRef,textRef,[text]);
+    const [width,setWidth] = useState(260);
+    const [text,setText] = useState('Un titolo molto lungo che supera anche lo spazio disponibile nel contenitore');
     window.resizeFit = setWidth;
     window.changeFitText = setText;
     return h('div',{id:'fit-container',style:{width}},
-      h('h3',{ref:textRef,className:'text-single-line',id:'fit-heading',style:{fontSize:32}},text),
+      h('h3',{className:'text-single-line',id:'fit-heading'},text),
       h(CarouselHeading,{title:text,subtitle:text,titleLink:'/Cameos/movies/category/action'}));
   }
-  document.documentElement.style.fontSize = '24px';
   root.render(h(StrictMode,{key:++generation},h(MemoryRouter,null,h(Heading))));
 };
 window.verifyNativeCache = async () => {
@@ -1443,7 +1446,7 @@ const server = await createServer({
     if (normalizedId.endsWith('/src/components/media/MediaCard.jsx')) {
       return code.replace(
         /export default function MediaCard\(([^)]+)\)\s*\{/,
-        (match, param) => `${match} globalThis.__onMediaCardRender?.(${param}?.item?.titles?.it || ${param}?.item?.names?.it || '');`
+        (match, param) => `${match} globalThis.__onMediaCardRender?.(${param}?.item?.title || ${param}?.item?.name || '');`
       );
     }
     if (normalizedId.endsWith('/src/components/media/TrendingMediaCardSlider.jsx')) {
@@ -1900,16 +1903,11 @@ try {
   for (const [kind,width] of [['movie',393],['tv',393],['movie',1600],['tv',1600]]) {
     await viewport(width);
     await evaluate('window.mountHome('+JSON.stringify(kind)+')');
-    await until('window.homeStats.initialCalls > 0 && Boolean(document.querySelector(".cameos-loading-screen"))', 'Home starts with the loading screen');
-    assert.equal(await evaluate('getComputedStyle(document.querySelector(".main-page")).visibility'), 'hidden');
-    assert.ok(await evaluate('Boolean(document.querySelector(".main-page[inert][aria-hidden=true]"))'), 'Preparing content is not interactive');
-    await until('window.homeStats.imageCalls > 0', 'Visible images are prepared before reveal');
-    assert.ok(await evaluate('Boolean(document.querySelector(".cameos-loading-screen"))'), 'Visible image decoding keeps the loader');
-    await evaluate('window.finishHomeImages()');
-    await until('!document.querySelector(".cameos-loading-screen")', 'Ready viewport reveals without waiting for offscreen content');
+    await until('window.homeStats.initialCalls > 0 && Boolean(document.querySelector(".cameos-loading-screen"))', 'Home shows LoadingScreen while awaiting initial data');
+    await evaluate('window.finishHomeTrending()');
+    await until('!document.querySelector(".cameos-loading-screen") && Boolean(document.querySelector(".trending-card-active"))', 'Home reveals as soon as initial data arrives without waiting for offscreen categories');
     assert.equal(await evaluate('getComputedStyle(document.querySelector(".main-page")).visibility'), 'visible');
-    assert.equal(await evaluate('Boolean(document.querySelector(".main-page[inert]"))'), false);
-    assert.ok(await evaluate('Boolean(document.querySelector(".catalog-placeholder-track"))'), 'Offscreen category is still pending');
+    assert.ok(await evaluate('Boolean(document.querySelector(".catalog-placeholder-track"))'), 'Pending category renders placeholder track independently');
     if (process.env.CATALOG_SCREENSHOTS) {
       const shot = await send('Page.captureScreenshot', {format:'png'});
       const path = join(tmpdir(), 'cameos-catalog-'+kind+'-'+width+'.png');
@@ -1924,26 +1922,16 @@ try {
     await until('window.homeStats.fillCalls === 1 && !document.querySelector(".carousel-loading")', 'Manual next click loads page 2');
     assert.equal(await evaluate('Boolean(document.querySelector(".cameos-loading-screen"))'), false);
     await evaluate('window.restoreHome()');
-    console.log('PASS initial viewport loading screen: '+kind+' at '+width+'px, including visible images, manual next and offscreen requests');
+    console.log('PASS initial LoadingScreen + progressive catalog render: '+kind+' at '+width+'px, placeholders, manual next and offscreen requests');
   }
-
-  await viewport(393);
-  await evaluate('window.mountHome("movie",false,"animation")');
-  await until('window.homeStats.initialCalls > 0', 'Visible category fixture starts');
-  await evaluate('window.finishHomeFill(); window.finishHomeImages()');
-  await sleep(300);
-  assert.ok(await evaluate('Boolean(document.querySelector(".cameos-loading-screen"))'), 'An initial visible category must finish before reveal');
-  await evaluate('window.finishHomeCategory()');
-  await until('!document.querySelector(".cameos-loading-screen")', 'Visible category completion reveals the page');
-  await evaluate('window.restoreHome()');
 
   for (const kind of ['movie','tv']) {
     await evaluate('window.mountHome('+JSON.stringify(kind)+',true)');
     await until('window.homeStats.initialCalls > 0', 'Failure fixture starts');
-    await evaluate('window.finishHomeCategory(); window.finishHomeFill(); window.finishHomeImages()');
+    await evaluate('window.finishHomeTrending(); window.finishHomeCategory(); window.finishHomeFill()');
     await until('document.querySelectorAll(".main-page [role=alert]").length === 1', 'Failed category request shows local error');
     assert.ok(await evaluate('Boolean(document.querySelector(".trending-card-active"))'), 'Other content survives section errors');
-    await until('!document.querySelector(".cameos-loading-screen, .catalog-placeholder-track")', 'Errors settle without trapping the page behind the loader');
+    await until('!document.querySelector(".cameos-loading-screen, .catalog-placeholder-track")', 'Errors settle without trapping the page behind a loader');
     await evaluate('window.restoreHome()');
     console.log('PASS independent '+kind+' catalog errors');
   }
@@ -2529,36 +2517,13 @@ try {
   assert.ok(await evaluate('(()=>{const items=[...document.querySelectorAll(".actor-filmography-track-single-row .actor-filmography-item")];const top=items[0].getBoundingClientRect().top;return items.every(el=>Math.abs(el.getBoundingClientRect().top-top)<=1);})()'), 'Single-row directing/writing carousel must place all cards on one horizontal row');
   console.log('PASS single-row directing/writing filmography layout, episode counts and role labels');
 
-  await evaluate('window.mountImageReadiness()');
-  await until('document.querySelector("#detail-image-ready")?.textContent === "false"','A new detail image must start pending');
-  await evaluate('window.completeDetailImage()');
-  await until('document.querySelector("#detail-image-ready")?.textContent === "true"','The decoded detail image must become ready');
-  await evaluate('window.changeDetailImage("https://example.test/second.jpg")');
-  await until('document.querySelector("#detail-image-ready")?.textContent === "false"','A changed URL must reset readiness for the same media ID');
-  await evaluate('window.captureDetailImage(); window.changeDetailImage("https://example.test/latest.jpg")');
-  await sleep(50);
-  await evaluate('window.completeStaleDetailImage()');
-  await sleep(50);
-  assert.equal(await evaluate('document.querySelector("#detail-image-ready").textContent'),'false','A stale image callback must not reveal its replacement');
-  await evaluate('window.completeDetailImage()');
-  await until('document.querySelector("#detail-image-ready")?.textContent === "true"','Only the latest detail image may become ready');
-  await evaluate('window.restoreImageConstructor()');
-  console.log('PASS detail image readiness follows changed URLs and ignores stale completion');
-
   await evaluate('window.mountTextFit()');
-  await until('Boolean(document.querySelector("#fit-heading")?.style.fontSize)','The heading must require fitting');
-  await sleep(50);
-  assert.ok(await evaluate('document.querySelector("#fit-heading").scrollWidth <= document.querySelector("#fit-container").clientWidth+1'),'Heading fit must remain correct with a non-default root font size');
-  await evaluate('window.resizeFit(120); window.changeFitText("Un titolo molto lungo che supera anche lo spazio disponibile alla dimensione minima")');
-  await until('parseFloat(getComputedStyle(document.querySelector("#fit-heading")).fontSize) === 16.5','Fitted text must respect the CSS minimum at a custom root size');
+  await until('Boolean(document.querySelector("#fit-heading"))','Single-line heading must mount');
   assert.equal(await evaluate('getComputedStyle(document.querySelector("#fit-heading")).whiteSpace'),'nowrap');
   assert.equal(await evaluate('getComputedStyle(document.querySelector("#fit-heading")).textOverflow'),'ellipsis');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".carousel-heading p")).whiteSpace'),'nowrap');
   assert.ok(await evaluate('(()=>{const arrow=document.querySelector(".media-carousel-title-arrow").getBoundingClientRect();const link=document.querySelector(".media-carousel-title-link").getBoundingClientRect();return arrow.right <= link.right+1;})()'),'The navigation arrow must keep its space');
-  await evaluate('window.resizeFit(900); window.changeFitText("Breve")');
-  await until('parseFloat(getComputedStyle(document.querySelector("#fit-heading")).fontSize) === 32','Widening and changing text must restore the base font size');
-  await evaluate('document.documentElement.style.removeProperty("font-size")');
-  console.log('PASS single-line fitting respects custom root font sizes');
+  console.log('PASS single-line CSS truncation keeps arrow space inside CarouselHeading');
 
   await viewport(393);
   await evaluate('document.body.style.overflow="auto"; window.mountProviders()');

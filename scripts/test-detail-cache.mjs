@@ -96,7 +96,7 @@ test('list completeness heuristics cannot overwrite detail credits',async()=>{
  },storage);
  await repo.getMovieDetails({movieId:1,language:'en-US'});
  const list=await repo.getTrendingMovies({language:'en-US'});
- assert.equal(list.results[0].isComplete,true,'technical details alone are not a guarantee of credits');
+ assert.equal(list.results[0].runtime,90,'technical details alone are not a guarantee of credits');
  repo.setOnlineOverride(false);
  assert.equal((await repo.getMovieDetails({movieId:1,language:'en-US'})).cast[0].name,'Full credits');
 });

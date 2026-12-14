@@ -17,10 +17,8 @@ import MovieCategory from "./pages/MovieCategory.jsx";
 import TVSeriesCategory from "./pages/TVSeriesCategory.jsx";
 import PageNotFound from "./pages/PageNotFound.jsx";
 import { APP_ROUTES } from "./utils/appRoutes.js";
-import { usePreventPinchZoom } from "./utils/dom/domUtils.js";
 
 function App() {
-    usePreventPinchZoom();
     const { pathname } = useLocation();
 
     return (

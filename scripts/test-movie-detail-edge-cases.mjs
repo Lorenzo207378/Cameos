@@ -7,6 +7,7 @@ import { PersonViewModel } from '../src/viewmodel/person/PersonViewModel.js';
 import {
   CameoViewModel,
   MAIN_CAST_CUTOFF,
+  excludeCameosFromCast,
   extractCameosFromMovieCast,
   extractCameosFromGuestStars
 } from '../src/viewmodel/cameos/CameoViewModel.js';
@@ -16,7 +17,7 @@ import { Episode } from '../src/models/Episode.js';
 import { Person } from '../src/models/Person.js';
 import { Cameo } from '../src/models/Cameo.js';
 import { WatchProvider } from '../src/models/WatchProvider.js';
-import { excludeCameosFromCast, formatMillions, formatWatchProviders } from '../src/utils/formatters.js';
+import { formatMillions } from '../src/utils/formatters/itemFormatters.js';
 import { getLocalizedGenres } from '../src/utils/media/mediaLabels.js';
 import { translateLabel } from '../src/utils/language/translations.js';
 
@@ -39,7 +40,8 @@ test('MovieViewModel.loadMovieDetails supports options+force, validates numeric 
       calls.push(params);
       if (shouldFail) throw new Error('Movie service unavailable');
       if (returnNull) return null;
-      return new Movie({ id: params.movieId, titles: { it: 'Film IT', en: 'Movie EN' }, status: 'Released', runtime: 135 });
+      const isEn = String(params.language || '').startsWith('en');
+      return new Movie({ id: params.movieId, title: isEn ? 'Movie EN' : 'Film IT', status: 'Released', runtime: 135 });
     },
     async getTrendingMovies() {
       return { results: [], page: 1, total_pages: 1, total_results: 0 };
@@ -92,7 +94,7 @@ test('MovieViewModel.loadMovieDetails supports options+force, validates numeric 
     getMovieDetails: ({ movieId }) => {
       attempt += 1;
       if (attempt === 1) return slowFirst.promise;
-      return Promise.resolve(new Movie({ id: movieId, titles: { it: 'Film Retry', en: 'Retry Movie' } }));
+      return Promise.resolve(new Movie({ id: movieId, title: 'Film Retry' }));
     }
   }));
   const pendingFirst = raceVm.loadMovieDetails({ movieId: 200 });
@@ -173,7 +175,7 @@ test('Movie, Series, and Episode localization getters honor explicit lang indepe
   try {
     const movie = new Movie({
       id: 77,
-      titles: { it: 'Titolo IT', en: 'Title EN' },
+      title: 'Titolo IT',
       status: 'Post Production',
       runtime: 135,
       budget: 150_000_000,
@@ -186,14 +188,8 @@ test('Movie, Series, and Episode localization getters honor explicit lang indepe
         { id: 3, name: 'Lead Writer', job: 'Story', department: 'Writing' },
         { id: 4, name: 'Novel Author', job: 'Novel', department: 'Writing' }
       ],
-      posterUrl: {
-        it: 'https://image.tmdb.org/t/p/w342/poster-it.jpg',
-        en: 'https://image.tmdb.org/t/p/w342/poster-en.jpg'
-      },
-      backdropUrl: {
-        it: 'https://image.tmdb.org/t/p/w780/backdrop-it.jpg',
-        en: 'https://image.tmdb.org/t/p/w780/backdrop-en.jpg'
-      }
+      posterUrl: 'https://image.tmdb.org/t/p/w342/poster-it.jpg',
+      backdropUrl: 'https://image.tmdb.org/t/p/w780/backdrop-it.jpg'
     });
 
     assert.deepEqual(movie.getDirectors().map((d) => d.name), ['Main Director']);
@@ -212,9 +208,8 @@ test('Movie, Series, and Episode localization getters honor explicit lang indepe
     assert.equal(movie.getRuntime('it'), '2h 15m');
 
     // Explicit TMDB size parameter avoids View-level URL string replacement
-    assert.equal(movie.getBackdropUrl('en', 'w1280'), 'https://image.tmdb.org/t/p/w1280/backdrop-en.jpg');
-    assert.equal(movie.getBackdropUrl('it', 'w1280'), 'https://image.tmdb.org/t/p/w1280/backdrop-it.jpg');
-    assert.equal(movie.getPosterUrl('it', 'w500'), 'https://image.tmdb.org/t/p/w500/poster-it.jpg');
+    assert.equal(movie.getBackdropUrl('w1280'), 'https://image.tmdb.org/t/p/w1280/backdrop-it.jpg');
+    assert.equal(movie.getPosterUrl('w500'), 'https://image.tmdb.org/t/p/w500/poster-it.jpg');
 
     // Low-level helpers honor explicit lang too
     assert.equal(translateLabel('status.planned', 'en'), 'Planned');
@@ -243,7 +238,7 @@ test('Movie, Series, and Episode localization getters honor explicit lang indepe
   }
 });
 
-test('formatWatchProviders rehydrates plain IndexedDB-serialized provider groups into WatchProvider instances', () => {
+test('WatchProvider.fromPayload rehydrates plain IndexedDB-serialized provider groups into WatchProvider instances', () => {
   const originalMovie = new Movie({
     id: 500,
     watchProviders: {
@@ -258,7 +253,7 @@ test('formatWatchProviders rehydrates plain IndexedDB-serialized provider groups
   const plainSerialized = JSON.parse(JSON.stringify(originalMovie));
   assert.equal(plainSerialized.watchProviders[0].items[0] instanceof WatchProvider, false);
 
-  const rehydratedGroups = formatWatchProviders(plainSerialized.watchProviders);
+  const rehydratedGroups = WatchProvider.fromPayload(plainSerialized.watchProviders);
   assert.equal(rehydratedGroups.length, 2);
   assert.ok(rehydratedGroups[0].items[0] instanceof WatchProvider);
   assert.equal(rehydratedGroups[0].items[0].displayName, 'Netflix');
@@ -279,7 +274,7 @@ test('MovieRepository.getMovieDetails preserves complete cache offline on force:
       remoteCalls += 1;
       return new Movie({
         id: movieId,
-        titles: { it: 'Film Completo', en: 'Full Movie' },
+        title: 'Film Completo',
         status: 'Released',
         runtime: 120,
         cast: [{ id: 1, name: 'Lead Actor' }],
@@ -299,7 +294,7 @@ test('MovieRepository.getMovieDetails preserves complete cache offline on force:
   repo.setOnlineOverride(false);
   const offline = await repo.getMovieDetails({ movieId: 777, appendCredits: true, language: 'it-IT', force: true });
   assert.equal(offline.id, 777);
-  assert.equal(offline.getTitle('en'), 'Full Movie');
+  assert.equal(offline.title, 'Film Completo');
   assert.equal(offline.cast[0]?.name, 'Lead Actor');
   assert.ok(offline.watchProviders[0]?.items[0] instanceof WatchProvider);
 
@@ -322,7 +317,7 @@ test('Option 1A: CameoViewModel.extractMovieCameos derives cameos synchronously 
   }));
   const movie = new Movie({
     id: 299534,
-    titles: { it: 'Film Epico', en: 'Epic Movie' },
+    title: 'Epic Movie',
     cast: [
       ...mainCast,
       { id: 100, name: 'Stan Cameo', character: 'Cameo (uncredited)', order: 12, popularity: 5 },
@@ -340,8 +335,6 @@ test('Option 1A: CameoViewModel.extractMovieCameos derives cameos synchronously 
   assert.equal(derived[0].cameoBadge, 'Special Guest Star');
   assert.equal(derived[1].cameoBadge, 'Cameo');
   assert.equal(derived[0].mediaTitle, 'Epic Movie');
-  assert.equal(derived[0].getMediaTitle('it'), 'Film Epico');
-  assert.equal(derived[0].getMediaTitle('en'), 'Epic Movie');
 
   // Unified default threshold (DEFAULT_CAMEO_MIN_POPULARITY = 2) includes popularity >= 2 and excludes < 2
   const defaultDerived = vm.extractMovieCameos(movie, { language: 'en-US' });
@@ -359,7 +352,7 @@ test('Option 1A: CameoViewModel.extractMovieCameos derives cameos synchronously 
 test('Movie cast and cameo extractors deduplicate repeated TMDB credits per actor and merge character roles cleanly', () => {
   const rawPayload = {
     id: 1300968,
-    titles: { it: "Hunger Games - L'alba sulla mietitura", en: 'The Hunger Games: Sunrise on the Reaping' },
+    title: "Hunger Games - L'alba sulla mietitura",
     cast: [
       { id: 1, name: 'Lead Hero', character: 'Hero', order: 0, popularity: 20 },
       { id: 2, name: 'Co-Star 2', character: 'Role 2', order: 1, popularity: 12 },
@@ -377,25 +370,24 @@ test('Movie cast and cameo extractors deduplicate repeated TMDB credits per acto
     ]
   };
 
-  // Raw payload extractor collapses duplicate Woody Harrelson entries into one cameo with fuller character caption
+  // Raw payload extractor deduplicates Woody Harrelson entries into one cameo with merged character captions
   // and keeps Lead Hero out of cameos because lowest order is 0 (< MAIN_CAST_CUTOFF)
   const rawResult = extractCameosFromMovieCast(rawPayload, { language: 'it-IT', excludeMainCast: false });
   assert.deepEqual(rawResult.cameos.map((c) => c.id), [57755, 1001]);
-  assert.equal(rawResult.cameos[0].character, 'Older Haymitch Abernathy');
+  assert.equal(rawResult.cameos[0].character, 'Haymitch / Older Haymitch Abernathy');
   assert.equal(rawResult.cameos[0].order, 8);
   assert.equal(rawResult.cameos[0].isUncredited, false);
   assert.equal(rawResult.cameos[1].character, 'Austin Powers / Dr. Evil');
-  assert.equal(rawResult.cameos[1].isUncredited, false);
 
   // Hydrated Movie model also deduplicates Movie.cast for CastCarousel and produces identical cameos
   const movie = new Movie(rawPayload);
   assert.equal(movie.cast.filter((member) => member.id === 57755).length, 1);
-  assert.equal(movie.cast.find((member) => member.id === 57755)?.character, 'Older Haymitch Abernathy');
+  assert.equal(movie.cast.find((member) => member.id === 57755)?.character, 'Haymitch / Older Haymitch Abernathy');
   assert.equal(movie.cast.find((member) => member.id === 1)?.order, 0);
   const vm = new CameoViewModel({ language: 'it-IT' });
   const movieCameos = vm.extractMovieCameos(movie, { language: 'it-IT' });
   assert.deepEqual(movieCameos.map((c) => c.id), [57755, 1001]);
-  assert.equal(movieCameos[0].character, 'Older Haymitch Abernathy');
+  assert.equal(movieCameos[0].character, 'Haymitch / Older Haymitch Abernathy');
 
   // CameoViewModel.getMovieCastAndCameos delivers disjoint cast and cameos directly to the View
   const vmCredits = vm.getMovieCastAndCameos(movie, { language: 'it-IT' });
@@ -410,9 +402,9 @@ test('Movie cast and cameo extractors deduplicate repeated TMDB credits per acto
     { id: 77, name: 'Guest Actor', character: 'Older Haymitch Abernathy', popularity: 8 }
   ]);
   assert.equal(guests.length, 1);
-  assert.equal(guests[0].character, 'Older Haymitch Abernathy');
+  assert.equal(guests[0].character, 'Haymitch / Older Haymitch Abernathy');
 
-  // excludeCameosFromCast keeps CastCarousel and CameoCarousel strictly disjoint
+  // excludeCameosFromCast keeps CastCarousel and CameoCarousel strictly disjoint by actor ID
   const nonCameoCast = excludeCameosFromCast(movie.cast, movieCameos);
   assert.equal(nonCameoCast.some((member) => member.id === 57755 || member.id === 1001), false);
   assert.equal(nonCameoCast.length, 8);
@@ -420,15 +412,14 @@ test('Movie cast and cameo extractors deduplicate repeated TMDB credits per acto
     excludeCameosFromCast(
       [
         { id: 10, name: 'Chris Evans' },
-        { id: 20, name: 'Chris Evans' },
-        { name: 'Nameless Id Actor' }
+        { id: 20, name: 'Chris Evans' }
       ],
-      [{ id: '10', name: 'Chris Evans' }, { name: 'nameless id actor' }]
+      [{ id: '10', name: 'Chris Evans' }]
     ).map((m) => m.id),
     [20]
   );
 
-  // Episode model reuses shared deduplication and excludes cameos from episode.cast
+  // Episode model deduplicates cast and CameoViewModel.getEpisodeCastAndCameos excludes cameos symmetrically with Movie/Series
   const episode = new Episode({
     id: 500,
     cast: [
@@ -441,7 +432,8 @@ test('Movie cast and cameo extractors deduplicate repeated TMDB credits per acto
     ],
     cameos: [{ id: 2, name: 'Guest Cameo', character: 'Cameo' }]
   });
-  assert.deepEqual(episode.cast.map((m) => m.id), [1, 3]);
-  assert.equal(episode.cast[0].character, 'Lead Alt');
+  const episodeCredits = vm.getEpisodeCastAndCameos(episode);
+  assert.deepEqual(episodeCredits.cast.map((m) => m.id), [1, 3]);
+  assert.equal(episodeCredits.cast[0].character, 'Lead / Lead Alt');
 });
 

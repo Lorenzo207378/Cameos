@@ -2,8 +2,7 @@ import PropTypes from 'prop-types';
 import {
   IMAGE_PLACEHOLDERS,
   isMediaUpcoming,
-  resolveLocalizedImage,
-  resolveLocalizedText
+  resolveImageUrl
 } from '../../models/utils/modelUtils.js';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
@@ -35,9 +34,9 @@ function resolveMediaKind(item, type) {
  * Resolve localized title, route, subtitle metadata, badge, and artwork for a MediaCard item.
  * @param {Object<string, any>} item
  * @param {'movie'|'tv'} type
- * @param {{ langKey: string, t: (key: string) => string, formatTranslation: (text: string, params?: Object<string, *>) => string }} i18n
+ * @param {{ t: (key: string) => string, formatTranslation: (text: string, params?: Object<string, *>) => string }} i18n
  */
-function resolveMediaCardData(item, type, { langKey, t, formatTranslation }) {
+function resolveMediaCardData(item, type, { t, formatTranslation }) {
   const kind = resolveMediaKind(item, type);
   const isEpisode = kind === 'episode';
   const mediaId = item.mediaId ?? item.id;
@@ -54,10 +53,8 @@ function resolveMediaCardData(item, type, { langKey, t, formatTranslation }) {
 
   switch (kind) {
     case 'episode': {
-      seriesTitle = resolveLocalizedText(item.seriesNames || item.seriesName, langKey)
-        || `${t('cards.tvType')} ${item.seriesId}`;
-      episodeTitle = resolveLocalizedText(item.names || item.titles || item.name || item.title, langKey)
-        || formatTranslation(t('detail.episodeLabel'), { number: item.episodeNumber });
+      seriesTitle = item.seriesName || `${t('cards.tvType')} ${item.seriesId}`;
+      episodeTitle = item.name || item.title || formatTranslation(t('detail.episodeLabel'), { number: item.episodeNumber });
       title = `${seriesTitle} - ${episodeTitle}`;
       detailPath = APP_ROUTES.episode(item.seriesId, item.seasonNumber, item.episodeNumber);
       seasonsInfo = `${formatTranslation(t('detail.seasonLabel'), { number: item.seasonNumber })} • ${formatTranslation(t('detail.episodeLabel'), { number: item.episodeNumber })}`;
@@ -65,17 +62,14 @@ function resolveMediaCardData(item, type, { langKey, t, formatTranslation }) {
     }
     case 'season': {
       const seasonLabel = formatTranslation(t('detail.seasonLabel'), { number: item.seasonNumber });
-      const resolved = resolveLocalizedText(
-        item.seriesNames || item.seriesName || item.titles || item.names || item.title || item.name,
-        langKey
-      );
+      const resolved = item.seriesName || item.title || item.name || '';
       title = resolved || (item.resolutionError ? `${seasonLabel} · ${t('cards.tvType')} ${item.seriesId}` : '');
       detailPath = APP_ROUTES.seriesOf(item.seriesId, item.seasonNumber);
       seasonsInfo = seasonLabel;
       break;
     }
     case 'movie': {
-      const resolved = resolveLocalizedText(item.titles || item.names || item.title, langKey);
+      const resolved = item.title || item.name || '';
       title = resolved || (item.resolutionError ? `${t('cards.movieType')} ${mediaId}` : '');
       detailPath = APP_ROUTES.movie(mediaId);
       const releaseDate = item.releaseDate || item.release_date || item.firstAirDate || item.first_air_date;
@@ -83,7 +77,7 @@ function resolveMediaCardData(item, type, { langKey, t, formatTranslation }) {
       break;
     }
     default: {
-      const resolved = resolveLocalizedText(item.titles || item.names || item.name, langKey);
+      const resolved = item.name || item.title || '';
       title = resolved || (item.resolutionError ? `${t('cards.tvType')} ${mediaId}` : '');
       detailPath = APP_ROUTES.seriesOf(mediaId);
       const year = String(item.firstAirDate || item.first_air_date || '').slice(0, 4);
@@ -108,6 +102,9 @@ function resolveMediaCardData(item, type, { langKey, t, formatTranslation }) {
   };
   const numericRating = Number(item.voteAverage ?? item.vote_average) || 0;
   const upcomingSeason = kind === 'tv' ? item.upcomingSeason : null;
+  const rawPoster = item.posterUrl || item.stillUrl
+    || (item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : null)
+    || (item.still_path ? `https://image.tmdb.org/t/p/w300${item.still_path}` : null);
 
   return {
     isEpisode,
@@ -117,11 +114,7 @@ function resolveMediaCardData(item, type, { langKey, t, formatTranslation }) {
     episodeTitle,
     detailPath,
     fallbackPoster,
-    posterSrc: resolveLocalizedImage(
-      item.posterUrl || item.poster_path || item.stillUrl || item.still_path,
-      langKey,
-      fallbackPoster
-    ),
+    posterSrc: resolveImageUrl(rawPoster, fallbackPoster),
     numericRating,
     rating: numericRating.toFixed(1),
     seasonsInfo,
@@ -154,14 +147,14 @@ export default function MediaCard({
   variant = 'default',
   role = null
 }) {
-  const { t, langKey, formatTranslation } = useTranslation();
+  const { t, formatTranslation } = useTranslation();
 
   if (!item) return null;
 
   const {
     isEpisode, typeBadge, title, seriesTitle, episodeTitle, detailPath, fallbackPoster, posterSrc,
     numericRating, rating, seasonsInfo, hasCameos, upcomingSeason, upcomingSeasonLabel
-  } = resolveMediaCardData(item, type, { langKey, t, formatTranslation });
+  } = resolveMediaCardData(item, type, { t, formatTranslation });
   const isFilmography = variant === 'filmography' || Boolean(role);
   const isUpcoming = Boolean(upcoming || item.upcoming || isMediaUpcoming(item));
   const posterSrcSet = buildTmdbSrcSet(posterSrc, isEpisode);

@@ -1,5 +1,6 @@
 import { isExcludedMedia } from '../../utils/media/mediaLabels.js';
 import { isMediaUpcoming, normalizeMediaMetrics } from '../../models/utils/modelUtils.js';
+import { getCrewRoleKeys, mergeCastEntry } from '../../utils/formatters/personFormatters.js';
 
 /**
  * Proietta un credito di filmografia nel formato normalizzato consumato da ViewModel e card.
@@ -67,4 +68,61 @@ export function buildPersonFilmography(profile, { mediaType = 'all', sortBy = 'p
   crew.sort(comparator);
 
   return { profile, cast, crew };
+}
+
+function mediaKey(item, id = item.id) {
+  return `${item.mediaType || item.media_type || 'movie'}:${Number(id)}`;
+}
+
+/**
+ * Keep acting cameos separate while preserving creative credits for the same media.
+ * @param {{ cast?: Array<any>, crew?: Array<any> }} credits
+ * @param {Array<any>} cameos
+ * @param {'cast'|'crew'} mode
+ * @returns {Array<any>}
+ */
+export function selectPersonCredits({ cast = [], crew = [] }, cameos, mode) {
+  if (mode !== 'crew') {
+    const cameoKeys = new Set(cameos.map((cameo) => mediaKey(cameo, cameo.mediaId)));
+    /** @type {Map<string, any>} */
+    const actingCredits = new Map();
+    for (const credit of cast) {
+      if (isExcludedMedia(credit)) continue;
+      const key = mediaKey(credit);
+      if (cameoKeys.has(key)) continue;
+      const existing = actingCredits.get(key);
+      actingCredits.set(key, existing ? mergeCastEntry(existing, credit) : credit);
+    }
+    return [...actingCredits.values()];
+  }
+
+  const credits = new Map();
+  for (const credit of crew) {
+    if (isExcludedMedia(credit)) continue;
+    const roleKeys = getCrewRoleKeys(credit);
+    if (!roleKeys.length) continue;
+    const key = mediaKey(credit);
+    const existing = credits.get(key);
+    const count = Number(credit.episodeCount ?? credit.episode_count) || 0;
+    const roleCounts = { ...(existing?.creditRoleCounts || {}) };
+    for (const roleKey of roleKeys) {
+      if (count > 0) roleCounts[roleKey] = Math.max(roleCounts[roleKey] || 0, count);
+    }
+    const mergedRoleKeys = existing
+      ? [...new Set([...existing.creditRoleKeys, ...roleKeys])]
+      : roleKeys;
+    const positiveCounts = Object.values(roleCounts).filter((n) => n > 0);
+    const hasDistinctRoleCounts = mergedRoleKeys.length > 1 && new Set(positiveCounts).size > 1;
+    const mergedEpisodeCount = !hasDistinctRoleCounts && positiveCounts.length > 0
+      ? Math.max(...positiveCounts)
+      : undefined;
+    credits.set(key, {
+      ...(existing || credit),
+      creditRoleKeys: mergedRoleKeys,
+      ...(Object.keys(roleCounts).length ? { creditRoleCounts: roleCounts } : {}),
+      episodeCount: mergedEpisodeCount,
+      episode_count: mergedEpisodeCount
+    });
+  }
+  return [...credits.values()];
 }

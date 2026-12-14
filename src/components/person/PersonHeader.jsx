@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import { IMAGE_PLACEHOLDERS } from '../../models/utils/modelUtils.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { formatDate, calculateAge } from '../../utils/formatters.js';
+import { formatDate, calculateAge } from '../../utils/formatters/itemFormatters.js';
 import CountUp from '../reactbits/CountUp/CountUp.jsx';
 import GlareHover from '../reactbits/GlareHover.jsx';
 import '../../css/actor/actorHeader.css';
@@ -19,8 +19,8 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
   const { t, langKey, language, formatTranslation } = useTranslation();
   if (!person) return null;
 
-  const profileSrc = person.getProfileUrl(langKey, 'h632');
-  const profileSmallSrc = person.getProfileUrl(langKey, 'w185');
+  const profileSrc = person.getProfileUrl('h632');
+  const profileSmallSrc = person.getProfileUrl('w185');
   const profileSrcSet = profileSrc !== IMAGE_PLACEHOLDERS.PROFILE && profileSrc !== profileSmallSrc
     ? `${profileSmallSrc} 185w, ${profileSrc} 421w`
     : undefined;

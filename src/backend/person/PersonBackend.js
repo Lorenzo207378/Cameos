@@ -27,10 +27,10 @@ export class PersonBackend {
     if (!trimmedQuery) return { page: 1, total_pages: 0, total_results: 0, results: [] };
     const data = await this.apiService.searchPeople({ query: trimmedQuery, page, language });
     return {
+      ...data,
       page: data.page ?? 1,
       total_pages: data.total_pages ?? 1,
       total_results: data.total_results ?? 0,
-      ...data,
       results: (data.results || []).map((item) => new Person(item))
     };
   }
@@ -47,7 +47,7 @@ export class PersonBackend {
     if (!personId) throw new Error('personId is required');
 
     const data = await this.apiService.getPersonDetails(personId, {
-      append_to_response: appendCredits ? 'tv_credits,movie_credits' : '',
+      ...(appendCredits ? { append_to_response: 'tv_credits,movie_credits' } : {}),
       language
     });
 

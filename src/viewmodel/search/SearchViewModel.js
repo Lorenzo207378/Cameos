@@ -125,15 +125,12 @@ export class SearchViewModel extends BaseViewModel {
   }
 
   /**
-   * @param {Object<string, *>} item
+   * @param {Object<string, any>} item
    * @param {string} mediaType
-   * @param {string} language
+   * @returns {Object<string, any>}
    */
-  _mediaItem(item, mediaType, language) {
-    const title = mediaType === 'movie'
-      ? item.getTitle?.(language) || item.title
-      : item.getName?.(language) || item.name;
-    return { ...item, mediaType, [mediaType === 'movie' ? 'title' : 'name']: title };
+  _mediaItem(item, mediaType) {
+    return { ...item, mediaType };
   }
 
   async _genreSections(query, language, force = false) {
@@ -157,7 +154,7 @@ export class SearchViewModel extends BaseViewModel {
             ...(forcePage ? { force: true } : {})
           });
           totals.set(media.type, response.total_pages);
-          return { ...response, results: response.results.map((item) => this._mediaItem(item, media.type, language)) };
+          return { ...response, results: response.results.map((item) => this._mediaItem(item, media.type)) };
         }));
         return { page, total_pages: Math.max(...responses.map((response) => response.total_pages)),
           results: responses.flatMap((response) => response.results).sort((a, b) => (b.popularity || 0) - (a.popularity || 0)) };

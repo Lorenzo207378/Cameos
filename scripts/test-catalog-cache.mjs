@@ -104,7 +104,7 @@ for (const catalog of catalogs) {
     assert.equal(calls, initialCalls + 3, 'explicit force refresh reloads single page 1 for trending, upcoming and category');
     assert.equal(vm.state.categoryPagination.drama.page, 1);
     const first = vm.state[mapKey].drama[0];
-    assert.equal(Model === Movie ? first.getTitle('it') : first.getName('it'), 'Version 2');
+    assert.equal(Model === Movie ? first.title : first.name, 'Version 2');
     await vm[feed]({ categories: ['drama'], language: 'en-US' });
     assert.equal(vm.state.categoryPagination.drama.page, 1, 'a different language starts its own pagination');
   });

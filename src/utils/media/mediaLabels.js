@@ -1,5 +1,5 @@
 import { resolveLangKey } from '../language/languages.js';
-import { translate } from '../language/translations.js';
+import { translate, translateLabel } from '../language/translations.js';
 
 export const MEDIA_TYPES = Object.freeze(['movie', 'tv', 'season', 'episode']);
 
@@ -53,6 +53,20 @@ export const STATUS_KEY_MAP = Object.freeze({
   cancelled: 'canceled',
   cancellato: 'canceled'
 });
+
+/**
+ * Translate a TMDb media status string into the active (or requested) language.
+ * @param {string|null|undefined} status
+ * @param {string} [lang]
+ * @param {string} [fallbackKey='status.unknown']
+ * @returns {string}
+ */
+export function formatStatusLabel(status, lang = undefined, fallbackKey = 'status.unknown') {
+  const raw = String(status || '').trim();
+  if (!raw) return translateLabel(fallbackKey, lang);
+  const key = STATUS_KEY_MAP[raw.toLowerCase()];
+  return key ? translateLabel(`status.${key}`, lang) : raw;
+}
 
 /**
  * @param {Array<Object>} genres

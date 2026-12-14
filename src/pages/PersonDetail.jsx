@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
@@ -11,7 +11,6 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import PageNotFound from './PageNotFound.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { usePersonViewModel, useCameoViewModel } from '../viewmodel/useViewModel.js';
-import { useMovieImagesReady } from '../utils/dom/imageUtils.js';
 import '../css/common/carouselControls.css';
 import '../css/actor/actorDetail.css';
 
@@ -28,7 +27,7 @@ export default function PersonDetail() {
  * @param {string} [props.id]
  */
 function PersonProfile({ id = undefined }) {
-  const { t, normalizedLang, langKey } = useTranslation();
+  const { t, normalizedLang } = useTranslation();
   const {
     personProfile,
     requestedPersonId,
@@ -41,7 +40,6 @@ function PersonProfile({ id = undefined }) {
 
   const loading = isPersonLoading(id);
   const activePersonError = String(requestedPersonId) === String(id) ? personError : null;
-  const [revealedPersonId, setRevealedPersonId] = useState(/** @type {string|null} */ (null));
 
   useEffect(() => {
     if (id) {
@@ -65,16 +63,7 @@ function PersonProfile({ id = undefined }) {
   const rawCameos = useMemo(() => extractActorCameos(activeProfile), [activeProfile, extractActorCameos]);
   const { person, cameos: cameosList, credits, creativeCredits } = getPersonPageData(id, rawCameos);
 
-  const personId = person ? String(person.id) : null;
-  const profileSrc = person?.getProfileUrl(langKey, 'h632');
-  const isImageReady = useMovieImagesReady(personId, profileSrc);
-  const isReadyNow = Boolean(person && personId === String(id) && isImageReady && !loading);
-  if (isReadyNow && revealedPersonId !== personId) {
-    setRevealedPersonId(personId);
-  }
-  const isPageReady = isReadyNow || Boolean(person && personId === String(id) && revealedPersonId === personId);
-
-  useScrollToTop(id, isPageReady);
+  useScrollToTop(id, Boolean(person));
 
   const goBack = useGoBack(APP_ROUTES.movies);
 
@@ -82,7 +71,7 @@ function PersonProfile({ id = undefined }) {
     return <PageNotFound onRetry={activePersonError ? handleRetryPerson : undefined} />;
   }
 
-  if (!isPageReady || !person) {
+  if (!person) {
     return <LoadingScreen />;
   }
 

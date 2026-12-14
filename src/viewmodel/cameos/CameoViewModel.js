@@ -1,12 +1,25 @@
 import { BaseViewModel } from '../base/BaseViewModel.js';
 import { Cameo } from '../../models/Cameo.js';
 import { isExcludedMedia } from '../../utils/media/mediaLabels.js';
-import { UNCREDITED_REGEX, resolveLocalizedText, stripUncredited } from '../../models/utils/modelUtils.js';
-import { dedupeCast, excludeCameosFromCast, mergeCharacterRoles } from '../../utils/formatters.js';
+import { UNCREDITED_REGEX, stripUncredited } from '../../models/utils/modelUtils.js';
+import { dedupeCast, mergeCharacterRoles } from '../../utils/formatters/personFormatters.js';
 
 export const MAIN_CAST_CUTOFF = 8;
 export const MAX_SERIES_CAMEO_EPISODES = 2;
 export const DEFAULT_CAMEO_MIN_POPULARITY = 2;
+
+/**
+ * Remove actors present in `cameos` from `cast` by ID so CastCarousel and CameoCarousel stay disjoint.
+ * @param {Array<Record<string, any>>|null|undefined} cast
+ * @param {Array<Record<string, any>>|null|undefined} cameos
+ * @returns {Array<Record<string, any>>}
+ */
+export function excludeCameosFromCast(cast, cameos) {
+  if (!Array.isArray(cast) || !cast.length) return [];
+  if (!Array.isArray(cameos) || !cameos.length) return cast;
+  const cameoIds = new Set(cameos.filter((c) => c?.id !== undefined && c?.id !== null).map((c) => String(c.id)));
+  return cast.filter((member) => member?.id === undefined || member?.id === null || !cameoIds.has(String(member.id)));
+}
 
 /**
  * Regular expressions for detecting cameo conventions in character names.
@@ -108,12 +121,12 @@ export function extractCameosFromGuestStars(guestStars = [], minPopularity = DEF
  */
 export function extractCameosFromMovieCast(
   movieData,
-  { minPopularity = DEFAULT_CAMEO_MIN_POPULARITY, language = 'it-IT', excludeMainCast = false } = {}
+  { minPopularity = DEFAULT_CAMEO_MIN_POPULARITY, excludeMainCast = false } = {}
 ) {
   if (!movieData) return { cameos: [], allCast: [] };
 
   const uniqueCast = dedupeCast(movieData.cast || movieData.credits?.cast || []);
-  const mediaTitle = resolveLocalizedText(movieData.titles || movieData.title, language);
+  const mediaTitle = movieData.title || '';
 
   const allCast = uniqueCast.map((actor) => {
     const { charName, isExplicitCameo, isSelf, isVoice } = analyzeCameoRole(actor.name, actor.character);
@@ -123,7 +136,6 @@ export function extractCameosFromMovieCast(
       ...actor,
       mediaId: movieData.id,
       mediaType: 'movie',
-      mediaTitles: movieData.titles || null,
       mediaTitle,
       isCameoHighlight: isExplicitCameo || isSelf || isFamousGuest,
       cameoBadge: resolveCameoBadge(isSelf, isExplicitCameo, isFamousGuest, 'Special Guest Star'),
@@ -150,13 +162,13 @@ export function extractCameosFromMovieCast(
  */
 export function extractCameosFromSeriesCast(
   seriesData,
-  { maxEpisodes = MAX_SERIES_CAMEO_EPISODES, minPopularity = DEFAULT_CAMEO_MIN_POPULARITY, language = 'it-IT' } = {}
+  { maxEpisodes = MAX_SERIES_CAMEO_EPISODES, minPopularity = DEFAULT_CAMEO_MIN_POPULARITY } = {}
 ) {
   if (!seriesData) return [];
 
   const uniqueCast = dedupeCast(seriesData.cast || seriesData.aggregate_credits?.cast || seriesData.credits?.cast || []);
   const mediaId = seriesData.id ?? null;
-  const mediaTitle = resolveLocalizedText(seriesData.names || seriesData.name, language);
+  const mediaTitle = seriesData.name || '';
   const totalSeriesEpisodes = Number(seriesData.numberOfEpisodes ?? seriesData.number_of_episodes) || 0;
   /** @type {Array<Cameo>} */
   const seriesCameos = [];
@@ -192,7 +204,6 @@ export function extractCameosFromSeriesCast(
         isCameoHighlight: true,
         mediaId,
         mediaType: 'tv',
-        mediaTitles: seriesData.names || null,
         mediaTitle
       })
     );
@@ -238,14 +249,12 @@ export function extractActorCareerCameos(
     if (!isGuest && !isExplicitCameo && !isSelf) continue;
 
     const title = isMovie ? credit.title : credit.name;
-    const mediaTitles = (isMovie ? credit.titles : credit.names) || null;
     cameos.push(
       new Cameo({
         id: credit.id,
         mediaId: credit.id,
         mediaType,
         title,
-        mediaTitles,
         mediaTitle: title,
         name: personName,
         character: charName,

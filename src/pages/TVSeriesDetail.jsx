@@ -20,12 +20,17 @@ import TVSeasonsSection from '../components/tv/TVSeasonsSection.jsx';
 import { getReviewsForTarget } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
-import { getDetailBackdropSize, useMovieImagesReady } from '../utils/dom/imageUtils.js';
-import { parseSeasonParam } from '../utils/formatters.js';
+import { getDetailBackdropSize } from '../utils/dom/imageUtils.js';
 import { useSeriesViewModel, useCameoViewModel } from '../viewmodel/useViewModel.js';
 import '../css/common/text.css';
 import '../css/common/carouselControls.css';
 import '../css/common/mediaDetailPage.css';
+
+function parseSeasonParam(param) {
+  const raw = String(param ?? '').trim();
+  const parsed = /^\d+$/.test(raw) ? Number(raw) : 1;
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : 1;
+}
 
 export default function TVSeriesDetail() {
   const { id, seasonNumber } = useParams();
@@ -41,7 +46,7 @@ export default function TVSeriesDetail() {
  * @param {string|null} [props.seasonParam=null]
  */
 function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
-  const { t, langKey, normalizedLang } = useTranslation();
+  const { t, normalizedLang } = useTranslation();
   const { isMobile } = useDevice();
 
   const seriesViewModel = useSeriesViewModel({ language: normalizedLang });
@@ -65,7 +70,6 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
 
   const [isProvidersModalOpen, setIsProvidersModalOpen] = useState(false);
   const [selectedSeasonNumber, setSelectedSeasonNumber] = useState(() => parseSeasonParam(seasonParam));
-  const [revealedSeriesId, setRevealedSeriesId] = useState(/** @type {string|null} */ (null));
 
   useEffect(() => {
     if (id) {
@@ -146,16 +150,9 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
     return null;
   }, [id, selectedSeason, activeSeasonNumber, series, isLoadingSeason]);
 
-  const seriesId = series ? String(series.id) : null;
-  const backdropSrc = series?.getBackdropUrl(langKey, getDetailBackdropSize(isMobile));
-  const isImageReady = useMovieImagesReady(seriesId, backdropSrc);
-  const isReadyNow = Boolean(series && seriesId === String(id) && isImageReady && !loading);
-  if (isReadyNow && revealedSeriesId !== seriesId) {
-    setRevealedSeriesId(seriesId);
-  }
-  const isPageReady = isReadyNow || Boolean(series && seriesId === String(id) && revealedSeriesId === seriesId);
+  const backdropSrc = series?.getBackdropUrl(getDetailBackdropSize(isMobile));
 
-  useScrollToTop(id, isPageReady);
+  useScrollToTop(id, Boolean(series));
 
   const goBack = useGoBack(APP_ROUTES.series);
 
@@ -163,12 +160,12 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
     return <PageNotFound onRetry={activeSeriesError ? handleRetrySeries : undefined} />;
   }
 
-  if (!isPageReady || !series) {
+  if (!series) {
     return <LoadingScreen />;
   }
 
-  const seriesTitle = series.getName(langKey);
-  const seriesTagline = series.getTagline(langKey);
+  const seriesTitle = series.name;
+  const seriesTagline = series.tagline;
   const creators = series.createdBy || [];
   const directors = series.getDirectors();
   const writers = series.getWriters();

@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { dedupeCrew } from '../../utils/formatters.js';
+import { dedupeCrew } from '../../utils/formatters/personFormatters.js';
 import CreditBadge from './CreditBadge.jsx';
 import '../../css/media/crewCredits.css';
 
@@ -16,8 +16,8 @@ export default function CrewCredits({ directors = [], writers = [], creators = [
   const { t } = useTranslation();
 
   const groups = [
-    { key: 'dir', label: t('detail.directing'), labelClass: 'text-success', items: dedupeCrew(directors) },
-    { key: 'wri', label: t('detail.writing'), labelClass: 'text-info', items: dedupeCrew(writers) },
+    { key: 'dir', label: t('detail.directing'), labelClass: 'text-success', items: directors },
+    { key: 'wri', label: t('detail.writing'), labelClass: 'text-info', items: writers },
     { key: 'creator', label: t('detail.creator'), labelClass: 'text-warning', items: dedupeCrew(creators) }
   ].filter((group) => group.items.length > 0);
 
