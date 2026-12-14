@@ -76,7 +76,7 @@ export default function Movies() {
   }, [loadMoviesFromCategory, loadUpcomingMovies, normalizedLang]);
 
   const handleRetryTrending = useCallback(() => {
-    void loadTrendingMovies({ timeWindow: 'month', onlyReleased: true, language: normalizedLang, force: true });
+    void loadTrendingMovies({ language: normalizedLang, force: true });
   }, [loadTrendingMovies, normalizedLang]);
 
   return (

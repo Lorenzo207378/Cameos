@@ -62,11 +62,11 @@ flowchart LR
 | Metodo `ApiService` | Endpoint TMDB | Parametri automatici aggiunti | Usato da |
 | :--- | :--- | :--- | :--- |
 | `discoverMovie(params)` | `GET /discover/movie` | `language=<lang>` + filtri (`page`, `sort_by`, `with_genres`, `primary_release_date.lte`, `vote_count.gte`, ...) | `MovieBackend.discoverMovies`, `getMoviesByCategory` |
-| `discoverTv(params)` | `GET /discover/tv` | `language=<lang>` + filtri (`page`, `sort_by`, `with_genres`, `first_air_date.lte`, ...) | `SeriesBackend.discoverSeries`, `getSeriesByCategory`, `getUpcomingSeasons` |
-| `getUpcomingMovies(params)` | `GET /discover/movie` | `language=<lang>`, `sort_by=popularity.desc`, `primary_release_date.gte=<oggi>` | `MovieBackend.getUpcomingMovies` (0 chiamate N+1) |
-| `getUpcomingSeries(params)` | `GET /discover/tv` | `language=<lang>`, `sort_by=popularity.desc`, `first_air_date.gte=<oggi>` | `SeriesBackend.getNewUpcomingSeries` (1 GET, 0 N+1; combinato in `getUpcomingSeries` con `getUpcomingSeasons` con `with_status=0` + `insertRandomly`) |
-| `getTrendingMovies(timeWindow, params)` | `GET /discover/movie` (`month`) o `GET /trending/movie/{timeWindow}` | Se `month`: `sort_by=popularity.desc`, `primary_release_date.gte=<oggi-30gg>`, `primary_release_date.lte=<oggi>` | `MovieBackend.getTrendingMovies` |
-| `getTrendingTv(timeWindow, params)` | `GET /discover/tv` (`month`) o `GET /trending/tv/{timeWindow}` | Se `month`: `sort_by=popularity.desc`, `first_air_date.gte=<oggi-30gg>`, `first_air_date.lte=<oggi>` | `SeriesBackend.getTrendingSeries` |
+| `discoverTv(params)` | `GET /discover/tv` | `language=<lang>` + filtri (`page`, `sort_by`, `with_genres`, `first_air_date.lte`, ...) | `MediaCatalogBackend._getMediaByCategory`, `SeriesBackend._getUpcomingSeasons` |
+| `getUpcomingMovies(params)` | `GET /discover/movie` | `language=<lang>`, `sort_by=popularity.desc`, `primary_release_date.gte=<oggi>` | `MediaCatalogBackend._getUpcomingMedia` via `MovieBackend.getUpcomingMovies` (0 chiamate N+1) |
+| `getUpcomingSeries(params)` | `GET /discover/tv` | `language=<lang>`, `sort_by=popularity.desc`, `first_air_date.gte=<oggi>` | `SeriesBackend._getNewUpcomingSeries` via `MediaCatalogBackend._getUpcomingMedia` (1 GET, 0 N+1; combinato in `getUpcomingSeries` con `_getUpcomingSeasons` con `with_status=0` + `insertRandomly`) |
+| `getTrendingMovies(params)` | `GET /discover/movie` | `language=<lang>`, `sort_by=popularity.desc`, `primary_release_date.gte=<oggi-30gg>`, `primary_release_date.lte=<oggi>` | `MovieBackend.getTrendingMovies` |
+| `getTrendingTv(params)` | `GET /discover/tv` | `language=<lang>`, `sort_by=popularity.desc`, `first_air_date.gte=<oggi-30gg>`, `first_air_date.lte=<oggi>` | `SeriesBackend.getTrendingSeries` |
 | `searchMovie(params)` / `searchTv(params)` | `GET /search/movie` / `GET /search/tv` | `language=<lang>`, `query`, `page` | `BaseBackend._searchMedia` |
 | `searchMoviesByGenre({ genreId, ...rest })` / `searchSeriesByGenre(...)` | `GET /discover/movie` / `GET /discover/tv` | Estrae `genreId` e lo mappa in `with_genres=<genreId>` (senza inviare `genreId` a TMDB) | `BaseBackend._searchMedia` |
 | `searchPeople(params)` | `GET /search/person` | `language=<lang>`, `query`, `page` | `PersonBackend.searchPeople`, `BaseBackend._resolvePersonId` |

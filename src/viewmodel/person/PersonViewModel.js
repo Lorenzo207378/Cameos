@@ -1,6 +1,6 @@
 import { BaseViewModel, isValidNumericParam } from '../base/BaseViewModel.js';
 import { personRepository as defaultPersonRepository } from '../../repository/person/PersonRepository.js';
-import { isExcludedMedia } from '../../models/utils/mediaLabels.js';
+import { isExcludedMedia } from '../../utils/media/mediaLabels.js';
 import { selectPersonCredits } from '../../utils/formatters.js';
 import { buildPersonFilmography } from './personFilmography.js';
 

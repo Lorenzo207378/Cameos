@@ -1,4 +1,4 @@
-import { isExcludedMedia } from '../../models/utils/mediaLabels.js';
+import { isExcludedMedia } from '../../utils/media/mediaLabels.js';
 import { isMediaUpcoming, normalizeMediaMetrics } from '../../models/utils/modelUtils.js';
 
 /**

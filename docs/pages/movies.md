@@ -74,7 +74,7 @@ Database: `cameos_pwa_db` v3 gestito da [IndexedDBService.js](file:///C:/GitHub_
 
 | Repository & Metodo | Store principale | Formato `cacheKey` | Effetti secondari di salvataggio |
 | :--- | :--- | :--- | :--- |
-| [MovieRepository.getTrendingMovies](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L141-L158) | `STORES.QUERIES` | `trending_movies:language=<lang>&limit=10&onlyReleased=true&page=1&timeWindow=month` | Inserisce i singoli `Movie` in `STORES.MOVIES` (`movie:<id>:<lang>`, `isComplete: false`) **solo se non già presenti** |
+| [MovieRepository.getTrendingMovies](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L100-L112) | `STORES.QUERIES` | `trending_movies:language=<lang>&limit=10&page=1` | Inserisce i singoli `Movie` in `STORES.MOVIES` (`movie:<id>:<lang>`, `isComplete: false`) **solo se non già presenti** |
 | [MovieRepository.getUpcomingMovies](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L87-L102) | `STORES.QUERIES` | `upcoming_movies:language=<lang>&page=<p>` | Inserisce i singoli `Movie` in `STORES.MOVIES` (`isComplete: false`, solo se assenti) e ri-applica il filtro `isMediaUpcoming` contro la data odierna anche sui dati letti da cache |
 | [MovieRepository.getMoviesByCategory](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L114-L128) | `STORES.QUERIES` | `category_movies_<key>:categoryKey=<key>&language=<lang>&page=<p>` | Inserisce i singoli `Movie` in `STORES.MOVIES` (`isComplete: false`, solo se assenti) |
 
@@ -97,7 +97,7 @@ Database: `cameos_pwa_db` v3 gestito da [IndexedDBService.js](file:///C:/GitHub_
 
 1. **Trending (`MovieBackend.getTrendingMovies`)** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js), [BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js)):
    - Endpoint: `GET /discover/movie` nella lingua attiva con `sort_by=popularity.desc`, `primary_release_date.gte=<oggi - 30gg>`, `primary_release_date.lte=<oggi>` (finestra mobile ultimi 30 giorni).
-   - Post-processing: filtra `releaseDate <= oggi` (`onlyReleased: true`), taglia ai primi `limit: 10` e mappa in `new Movie(item)`.
+   - Post-processing: esclude generi non narrativi (`!isExcludedMedia`), taglia ai primi `limit: 10` e mappa in `new Movie(item)`.
 2. **Prossime uscite (`MovieBackend.getUpcomingMovies`)** ([MovieBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/movies/MovieBackend.js)):
    - Endpoint lista: `GET /discover/movie` nella lingua attiva con `sort_by=popularity.desc`, `primary_release_date.gte=<oggi>`.
    - Post-processing: filtra direttamente la risposta con `isMediaUpcoming(item, today)` senza chiamate N+1 aggiuntive su `/movie/{id}`, e mappa in `new Movie(item)`.
@@ -113,8 +113,6 @@ Database: `cameos_pwa_db` v3 gestito da [IndexedDBService.js](file:///C:/GitHub_
 | `language` / `normalizedLang` | Hook → VM → Repo → Backend → API | `'it-IT'` o `'en-US'` | Chiave primaria di ordinamento/fallback e partizionamento cache in `STORES.QUERIES`; assicura coerenza con la lingua attiva in `LanguageContext`. |
 | `force` | `retryByCategory`, `handleRetryTrending` | `true` (solo su Retry) | Forza il refresh bypassando la memoria in-sessione e il TTL di 5 minuti se online, mantenendo il fallback IndexedDB se offline. |
 | `append` | `loadMoreByCategory` | `true` | Indica a `loadPagination` di richiedere `currentPage + 1` e accodare i nuovi elementi (deduplicandoli per chiave stabile) impostando `loadingMore: true` invece di `loading: true`. |
-| `timeWindow` | `loadTrendingMovies` | `'month'` | Seleziona l'endpoint `/discover/movie` filtrato sugli ultimi 30 giorni per mostrare uscite recenti ad alta popolarità anziché classifiche giornaliere volatili. |
-| `onlyReleased` | `loadTrendingMovies` | `true` | Esclude dallo slider Hero titoli non ancora distribuiti, tenendoli separati nel carosello dedicato `upcoming`. |
 | `limit` (Trending) | `MovieRepository.getTrendingMovies` | `10` (default) | Coerente con lo slider Hero (massimo 10 dot / Top 10 del mese) e riduce il numero di oggetti salvati in cache. |
 | `primary_release_date.lte` | `MovieBackend.getMoviesByCategory` | data odierna (`YYYY-MM-DD`) | Impedisce che film futuri non ancora usciti appaiano nei caroselli di genere con valutazioni 0 o nulle. |
 | `vote_count.gte` | `MOVIE_CATEGORY_CONFIG.sagas` | `500` | Filtra i titoli `28,12` (Azione + Avventura) mantenendo solo grandi franchise e saghe affermate. |

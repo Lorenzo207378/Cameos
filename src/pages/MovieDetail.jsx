@@ -31,7 +31,7 @@ export default function MovieDetail() {
   const movieViewModel = useMovieViewModel({ language: normalizedLang });
   const cameoViewModel = useCameoViewModel({ language: normalizedLang });
 
-  const { selectedMovie, requestedMovieId, movieError, isMovieLoading, loadMovieDetails } = movieViewModel;
+  const { selectedMovie, requestedMovieId, movieError, isMovieLoading, loadMovieDetails, getRelatedMovies } = movieViewModel;
   const { getMovieCastAndCameos } = cameoViewModel;
   const loading = isMovieLoading(id);
   const activeMovieError = String(requestedMovieId) === String(id) ? movieError : null;
@@ -55,6 +55,11 @@ export default function MovieDetail() {
   const { cast, cameos } = useMemo(
     () => getMovieCastAndCameos(movie, { language: normalizedLang }),
     [movie, normalizedLang, getMovieCastAndCameos]
+  );
+
+  const relatedMovies = useMemo(
+    () => getRelatedMovies(movie),
+    [movie, getRelatedMovies]
   );
 
   const reviews = useMemo(() => {
@@ -178,7 +183,7 @@ export default function MovieDetail() {
         <MediaCarousel
           key={`related-movie-${movie.id}`}
           title={t('detail.relatedMedia')}
-          items={movie.relatedMedia}
+          items={relatedMovies}
           type="movie"
         />
 

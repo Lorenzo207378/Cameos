@@ -1,6 +1,6 @@
 import { BaseViewModel } from '../base/BaseViewModel.js';
 import { Cameo } from '../../models/Cameo.js';
-import { isExcludedMedia } from '../../models/utils/mediaLabels.js';
+import { isExcludedMedia } from '../../utils/media/mediaLabels.js';
 import { UNCREDITED_REGEX, resolveLocalizedText, stripUncredited } from '../../models/utils/modelUtils.js';
 import { dedupeCast, excludeCameosFromCast, mergeCharacterRoles } from '../../utils/formatters.js';
 

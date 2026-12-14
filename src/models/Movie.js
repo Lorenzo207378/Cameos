@@ -1,9 +1,8 @@
-import { getLocalizedGenres } from './utils/mediaLabels.js';
+import { getLocalizedGenres } from '../utils/media/mediaLabels.js';
 import { DEFAULT_LANGUAGE_KEY } from '../utils/language/languages.js';
 import { dedupeCast, formatMillions, formatRuntime, formatStatusLabel, formatTrailers, formatWatchProviders, selectCrewByRole, selectPreferredTrailer, selectTrailersByPlatform } from '../utils/formatters.js';
 import { Cameo } from './Cameo.js';
 import { IMAGE_PLACEHOLDERS, normalizeMediaArtwork, normalizeMediaMetrics, resolveLocalizedImage, normalizeTextFields, resolveLocalizedText, isMediaUpcoming, isUpcomingMovie } from './utils/modelUtils.js';
-import { extractRelatedMedia } from './utils/relatedMedia.js';
 
 /**
  * Movie
@@ -36,8 +35,10 @@ export class Movie {
   watchProviders;
   /** @type {Array<import('./Trailer.js').Trailer>} */
   trailers;
-  /** @type {Array<Movie>} */
-  relatedMedia;
+  /** @type {Array<Object>} */
+  recommendations;
+  /** @type {Array<Object>} */
+  similar;
 
   /**
    * @param {Object} [data={}]
@@ -93,9 +94,8 @@ export class Movie {
    * @param {Array<Object>|Object} [data.trailers] Normalized or raw trailer entries.
    * @param {Object<string, Array<Object>>} [data.videosByLanguage] Localized video entries by language.
    * @param {Array<Object>|{ results?: Array<Object> }} [data.videos] Video payload from TMDb.
-   * @param {{ results?: Array<Object> }|null} [data.recommendations]
-   * @param {{ results?: Array<Object> }|null} [data.similar]
-   * @param {Array<Object>} [data.relatedMedia]
+   * @param {Array<Object>|{ results?: Array<Object> }|null} [data.recommendations]
+   * @param {Array<Object>|{ results?: Array<Object> }|null} [data.similar]
    */
   constructor(data = {}) {
     this.id = data.id ?? null;
@@ -144,13 +144,8 @@ export class Movie {
     this.watchProviders = formatWatchProviders(data.watchProviders || data['watch/providers']?.results);
     this.trailers = formatTrailers(data.trailers || data.videosByLanguage || data.videos);
 
-    this.relatedMedia = (data.relatedMedia || data.recommendations || data.similar)
-      ? extractRelatedMedia(data, {
-          currentId: this.id,
-          genreIds: this.genreIds,
-          createModel: (item) => (item instanceof Movie ? item : new Movie(item))
-        })
-      : [];
+    this.recommendations = Array.isArray(data.recommendations) ? data.recommendations : (data.recommendations?.results || []);
+    this.similar = Array.isArray(data.similar) ? data.similar : (data.similar?.results || []);
   }
 
   /**

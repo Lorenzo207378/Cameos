@@ -181,6 +181,10 @@
   scroll-snap-type: x mandatory;
 }
 
+.carousel-track > :last-child {
+  scroll-snap-align: end;
+}
+
 /* Detail pages share their inset with edge-to-edge carousel tracks. */
 .carousel-page-padding {
   --carousel-page-gutter: 1rem;

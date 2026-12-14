@@ -1,6 +1,5 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
-import { Movie, isMediaUpcoming } from '../../models/Movie.js';
-import { EXCLUDED_MOVIE_GENRES_PARAM, isExcludedMedia } from '../../models/utils/mediaLabels.js';
+import { Movie } from '../../models/Movie.js';
 import { MOVIE_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 import { MediaCatalogBackend } from '../base/MediaCatalogBackend.js';
 
@@ -10,12 +9,13 @@ import { MediaCatalogBackend } from '../base/MediaCatalogBackend.js';
  * Transforms UI parameters into TMDB Movie API calls via ApiService and returns typed domain models (Movie).
  */
 
+/** @extends {MediaCatalogBackend<Movie>} */
 export class MovieBackend extends MediaCatalogBackend {
   /**
    * @param {import('../../service/ApiService.js').ApiService} [apiService]
    */
   constructor(apiService = defaultApiService) {
-    super(apiService, 'movie');
+    super(apiService, 'movie', Movie);
   }
 
   /**
@@ -25,16 +25,8 @@ export class MovieBackend extends MediaCatalogBackend {
    * @param {string} [params.language]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
-  async getUpcomingMovies({ page = 1, language = undefined } = {}) {
-    /** @type {import('../../service/ApiServiceHelpers.js').ApiPage} */
-    const data = await this.apiService.getUpcomingMovies({
-      page,
-      language,
-      without_genres: EXCLUDED_MOVIE_GENRES_PARAM
-    });
-    const today = new Date().toISOString().slice(0, 10);
-    const futureMovies = (data.results || []).filter((item) => isMediaUpcoming(item, today) && !isExcludedMedia(item));
-    return this._mapPaginatedResults({ ...data, results: futureMovies }, (item) => new Movie(item));
+  async getUpcomingMovies(params = {}) {
+    return this._getUpcomingMedia(params);
   }
 
   /**
@@ -47,30 +39,22 @@ export class MovieBackend extends MediaCatalogBackend {
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
   async getMoviesByCategory(categoryKey, params = {}) {
-    return this._getMediaByCategory(MOVIE_CATEGORY_CONFIG, categoryKey, params, {
-      dateField: 'primary_release_date.lte',
-      getUpcoming: (opts) => this.getUpcomingMovies(opts),
-      discoverCall: (queryParams) => this.apiService.discoverMovie(queryParams),
-      ModelClass: Movie
-    });
+    if (categoryKey === 'upcoming') {
+      return this.getUpcomingMovies(params);
+    }
+    return this._getMediaByCategory(MOVIE_CATEGORY_CONFIG, categoryKey, params);
   }
 
   /**
-   * Get trending movies (today, this week or this month)
+   * Get trending movies from the last 30 days
    * @param {Object} [params={}]
-   * @param {string} [params.timeWindow='month']
    * @param {number} [params.page=1]
    * @param {string} [params.language]
-   * @param {boolean} [params.onlyReleased]
    * @param {number} [params.limit=10]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
   async getTrendingMovies(params = {}) {
-    return this._getTrendingMedia(params, {
-      dateFields: ['releaseDate', 'release_date'],
-      trendingCall: (timeWindow, opts) => this.apiService.getTrendingMovies(timeWindow, opts),
-      ModelClass: Movie
-    });
+    return this._getTrendingMedia(params);
   }
 
   /**
@@ -80,7 +64,7 @@ export class MovieBackend extends MediaCatalogBackend {
    */
   async searchMovies(params = {}) {
     // Blank spaces are removed by the shared search normalizer.
-    return this._searchMedia('movie', params, Movie);
+    return this._searchMedia(params);
   }
 
   /**

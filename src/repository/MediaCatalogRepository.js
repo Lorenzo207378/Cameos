@@ -1,6 +1,6 @@
 import { BaseRepository, STORES } from './BaseRepository.js';
 import { normalizeMediaSearch, emptySearchPage } from '../utils/media/search.js';
-import { isExcludedMedia } from '../models/utils/mediaLabels.js';
+import { isExcludedMedia } from '../utils/media/mediaLabels.js';
 
 /**
  * MediaCatalogRepository

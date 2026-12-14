@@ -1,5 +1,6 @@
 import { MediaCatalogViewModel, isValidNumericParam } from '../base/MediaCatalogViewModel.js';
 import { seriesRepository as defaultSeriesRepository } from '../../repository/series/SeriesRepository.js';
+import { Series } from '../../models/Series.js';
 import { SERIES_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 
 const seriesCategoryKeys = Object.keys(SERIES_CATEGORY_CONFIG).filter((key) => key !== 'upcoming');
@@ -108,7 +109,7 @@ export class SeriesViewModel extends MediaCatalogViewModel {
     const language = params.language || this.language;
     return this.runAsync(
       'loadTrendingSeries',
-      () => this.repository.getTrendingSeries({ timeWindow: 'month', onlyReleased: true, ...params, language }),
+      () => this.repository.getTrendingSeries({ ...params, language }),
       (res) => this.mapPaginatedResult('trendingSeries', res)
     );
   };
@@ -148,7 +149,7 @@ export class SeriesViewModel extends MediaCatalogViewModel {
     categories = seriesCategoryKeys
   } = {}) => {
     return this._loadMediaFeed('loadSeriesFeed', [
-      this.loadTrendingSeries({ timeWindow: 'month', onlyReleased: true, language, force }),
+      this.loadTrendingSeries({ language, force }),
       this.loadUpcomingSeries({ language, force }),
       this.loadSeriesFromCategoryList(categories, { language, force })
     ]);
@@ -425,4 +426,11 @@ export class SeriesViewModel extends MediaCatalogViewModel {
       && Number(episode.seasonNumber) === Number(seasonNumber)
       && Number(episode.episodeNumber) === Number(episodeNumber) ? episode : null;
   };
+
+  /**
+   * Derive deduplicated related TV series in TMDB order from the loaded detail model.
+   * @param {Series|null|undefined} series
+   * @returns {Array<Series>}
+   */
+  getRelatedSeries = (series) => this._extractRelatedMedia(series, Series);
 }

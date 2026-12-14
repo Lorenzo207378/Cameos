@@ -76,7 +76,7 @@ export default function TVSeries() {
   }, [loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]);
 
   const handleRetryTrending = useCallback(() => {
-    void loadTrendingSeries({ timeWindow: 'month', onlyReleased: true, language: normalizedLang, force: true });
+    void loadTrendingSeries({ language: normalizedLang, force: true });
   }, [loadTrendingSeries, normalizedLang]);
 
   return (

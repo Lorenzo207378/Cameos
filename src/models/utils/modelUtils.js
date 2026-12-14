@@ -1,5 +1,5 @@
 import { DEFAULT_LANGUAGE_KEY, SUPPORTED_LANGUAGE_KEYS, resolveLangKey } from '../../utils/language/languages.js';
-import { MEDIA_TYPES } from './mediaLabels.js';
+import { MEDIA_TYPES } from '../../utils/media/mediaLabels.js';
 
 /**
  * Shared domain utilities for models, repositories, and viewmodels.

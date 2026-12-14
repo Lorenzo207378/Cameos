@@ -2,11 +2,40 @@ import { apiService as defaultApiService } from '../../service/ApiService.js';
 import { Series } from '../../models/Series.js';
 import { Season } from '../../models/Season.js';
 import { Episode } from '../../models/Episode.js';
-import { isMediaUpcoming } from '../../models/utils/modelUtils.js';
-import { EXCLUDED_TV_WITH_TALK_GENRES_PARAM } from '../../models/utils/mediaLabels.js';
+import { TALK_SHOW_GENRE_ID, getExcludedGenresParam, isExcludedMedia } from '../../utils/media/mediaLabels.js';
 import { SERIES_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
-import { findUpcomingSeason } from './upcomingSeason.js';
 import { MediaCatalogBackend } from '../base/MediaCatalogBackend.js';
+
+const GENERIC_SEASON_NAME_REGEX = /^(stagione|season)\s+\d+$/i;
+
+/**
+ * Identify the next upcoming season (> 1) for a returning TV series.
+ * @param {Record<string, any>|null|undefined} detail
+ * @param {string} today
+ * @returns {{ seasonNumber: number, name: string|null, airDate: string }|null}
+ */
+export function findUpcomingSeason(detail, today) {
+  if (!detail) return null;
+
+  const futureSeason = (detail.seasons || []).find(
+    (season) => (season.season_number ?? season.seasonNumber) > 1 && season.air_date && season.air_date >= today
+  );
+  if (futureSeason) {
+    const trimmed = typeof futureSeason.name === 'string' ? futureSeason.name.trim() : '';
+    const name = trimmed && !GENERIC_SEASON_NAME_REGEX.test(trimmed) ? trimmed : null;
+    return {
+      seasonNumber: futureSeason.season_number ?? futureSeason.seasonNumber,
+      name,
+      airDate: futureSeason.air_date
+    };
+  }
+
+  const nextEpisode = detail.next_episode_to_air;
+  if (nextEpisode?.episode_number === 1 && nextEpisode.season_number > 1 && nextEpisode.air_date >= today) {
+    return { seasonNumber: nextEpisode.season_number, name: null, airDate: nextEpisode.air_date };
+  }
+  return null;
+}
 
 /**
  * Insert extra items at random positions into a shallow copy of baseList.
@@ -28,13 +57,14 @@ function insertRandomly(baseList, extraItems) {
  * SeriesBackend
  * Scope: Handles TV series listing, searching, filtering, and hierarchical navigation (series -> seasons -> episodes).
  * Transforms UI parameters into TMDB API calls via ApiService and returns typed domain models (Series, Season, Episode).
+ * @extends {MediaCatalogBackend<Series>}
  */
 export class SeriesBackend extends MediaCatalogBackend {
   /**
    * @param {import('../../service/ApiService.js').ApiService} [apiService]
    */
   constructor(apiService = defaultApiService) {
-    super(apiService, 'tv');
+    super(apiService, 'tv', Series);
   }
 
   /**
@@ -63,16 +93,8 @@ export class SeriesBackend extends MediaCatalogBackend {
    * @param {string} [params.language]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
-  async getNewUpcomingSeries({ page = 1, language = undefined } = {}) {
-    /** @type {import('../../service/ApiServiceHelpers.js').ApiPage} */
-    const data = await this.apiService.getUpcomingSeries({
-      page,
-      language,
-      without_genres: EXCLUDED_TV_WITH_TALK_GENRES_PARAM
-    });
-    const today = new Date().toISOString().slice(0, 10);
-    const futureSeries = (data.results || []).filter((item) => isMediaUpcoming(item, today));
-    return this._mapPaginatedResults({ ...data, results: futureSeries }, (item) => new Series(item));
+  async _getNewUpcomingSeries(params = {}) {
+    return this._getUpcomingMedia(params, TALK_SHOW_GENRE_ID);
   }
 
   /**
@@ -82,7 +104,7 @@ export class SeriesBackend extends MediaCatalogBackend {
    * @param {string} [params.language]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
-  async getUpcomingSeasons({ page = 1, language = undefined } = {}) {
+  async _getUpcomingSeasons({ page = 1, language = undefined } = {}) {
     const today = new Date().toISOString().slice(0, 10);
     /** @type {import('../../service/ApiServiceHelpers.js').ApiPage} */
     const data = await this.apiService.discoverTv({
@@ -90,17 +112,18 @@ export class SeriesBackend extends MediaCatalogBackend {
       'air_date.gte': today,
       'first_air_date.lte': today,
       with_status: '0',
-      without_genres: EXCLUDED_TV_WITH_TALK_GENRES_PARAM,
+      without_genres: getExcludedGenresParam('tv', TALK_SHOW_GENRE_ID),
       page,
       language
     });
 
-    // La concorrenza HTTP e' gestita centralmente dalla coda di ApiService.
+    // Scarta i candidati esclusi prima di avviare le chiamate `/tv/{id}`
+    const candidates = (data.results || []).filter((item) => !isExcludedMedia(item, TALK_SHOW_GENRE_ID));
     const enriched = await Promise.all(
-      (data.results || []).map((item) => this._enrichUpcomingSeasonItem(item, today, language))
+      candidates.map((item) => this._enrichUpcomingSeasonItem(item, today, language))
     );
 
-    const returningSeries = enriched.filter((item) => Boolean(item) && isMediaUpcoming(item, today));
+    const returningSeries = enriched.filter(Boolean);
     return this._mapPaginatedResults({ ...data, results: returningSeries }, (item) => new Series(item));
   }
 
@@ -113,8 +136,8 @@ export class SeriesBackend extends MediaCatalogBackend {
    */
   async getUpcomingSeries({ page = 1, language = undefined } = {}) {
     const [newSeriesData, upcomingSeasonsData] = await Promise.all([
-      this.getNewUpcomingSeries({ page, language }),
-      this.getUpcomingSeasons({ page, language }).catch(() => ({ page, total_pages: 1, total_results: 0, results: [] }))
+      this._getNewUpcomingSeries({ page, language }),
+      this._getUpcomingSeasons({ page, language }).catch(() => ({ page, total_pages: 1, total_results: 0, results: [] }))
     ]);
 
     return {
@@ -135,30 +158,22 @@ export class SeriesBackend extends MediaCatalogBackend {
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
   async getSeriesByCategory(categoryKey, params = {}) {
-    return this._getMediaByCategory(SERIES_CATEGORY_CONFIG, categoryKey, params, {
-      dateField: 'first_air_date.lte',
-      getUpcoming: (opts) => this.getUpcomingSeries(opts),
-      discoverCall: (queryParams) => this.apiService.discoverTv(queryParams),
-      ModelClass: Series
-    });
+    if (categoryKey === 'upcoming') {
+      return this.getUpcomingSeries(params);
+    }
+    return this._getMediaByCategory(SERIES_CATEGORY_CONFIG, categoryKey, params);
   }
 
   /**
-   * Get trending TV series (today, this week or this month)
+   * Get trending TV series from the last 30 days
    * @param {Object} [params={}]
-   * @param {string} [params.timeWindow='month']
    * @param {number} [params.page=1]
    * @param {string} [params.language]
-   * @param {boolean} [params.onlyReleased]
    * @param {number} [params.limit=10]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
   async getTrendingSeries(params = {}) {
-    return this._getTrendingMedia(params, {
-      dateFields: ['firstAirDate', 'first_air_date'],
-      trendingCall: (timeWindow, opts) => this.apiService.getTrendingTv(timeWindow, opts),
-      ModelClass: Series
-    });
+    return this._getTrendingMedia(params);
   }
 
   /**
@@ -168,7 +183,7 @@ export class SeriesBackend extends MediaCatalogBackend {
    */
   async searchSeries(params = {}) {
     // Blank spaces are removed by the shared search normalizer.
-    return this._searchMedia('tv', params, Series);
+    return this._searchMedia(params);
   }
 
   /**

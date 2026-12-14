@@ -115,29 +115,23 @@ export class SeriesRepository extends MediaCatalogRepository {
   /**
    * Get trending TV series (Network-First + IndexedDB Fallback)
    * @param {Object} [params={}]
-   * @param {string} [params.timeWindow='month']
    * @param {number} [params.page=1]
    * @param {string} [params.language]
-   * @param {boolean} [params.onlyReleased=true]
    * @param {number} [params.limit=10]
    * @param {boolean} [params.force=false]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
   async getTrendingSeries(params = {}) {
-    const timeWindow = params.timeWindow ?? 'month';
-    const onlyReleased = params.onlyReleased ?? true;
     const limit = params.limit ?? 10;
     return this._executeMediaCatalogPage(Series, {
       prefix: 'trending_series',
       queryParams: {
-        timeWindow,
         page: params.page ?? 1,
-        onlyReleased,
         limit
       },
       language: params.language,
       force: params.force,
-      fetchRemote: (lang) => this.backend.getTrendingSeries({ ...params, timeWindow, onlyReleased, limit, language: lang }),
+      fetchRemote: (lang) => this.backend.getTrendingSeries({ ...params, limit, language: lang }),
       saveItems: (results, lang) => this._saveSeriesItemsFromList(results, lang)
     });
   }

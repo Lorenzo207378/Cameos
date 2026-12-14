@@ -17,7 +17,7 @@ import { Person } from '../src/models/Person.js';
 import { Cameo } from '../src/models/Cameo.js';
 import { WatchProvider } from '../src/models/WatchProvider.js';
 import { excludeCameosFromCast, formatMillions, formatWatchProviders } from '../src/utils/formatters.js';
-import { getLocalizedGenres } from '../src/models/utils/mediaLabels.js';
+import { getLocalizedGenres } from '../src/utils/media/mediaLabels.js';
 import { translateLabel } from '../src/utils/language/translations.js';
 
 function deferred() {

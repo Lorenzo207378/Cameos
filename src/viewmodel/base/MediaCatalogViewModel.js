@@ -1,5 +1,6 @@
 import { BaseViewModel, isValidNumericParam } from './BaseViewModel.js';
 import { loadCategoryPagination } from './pagination.js';
+import { isExcludedMedia } from '../../utils/media/mediaLabels.js';
 
 export { isValidNumericParam };
 
@@ -76,5 +77,28 @@ export class MediaCatalogViewModel extends BaseViewModel {
    */
   loadPagination(options) {
     return loadCategoryPagination(this, options);
+  }
+
+  /**
+   * Deriva in memoria i media correlati da `recommendations` e `similar` gia' presenti sul dettaglio,
+   * preservando l'ordine TMDB e rimuovendo duplicati, self e contenuti esclusi.
+   * @protected
+   * @template T
+   * @param {{ id?: number|string|null, recommendations?: Array<Object>, similar?: Array<Object> }|null|undefined} media
+   * @param {function(new:T, Object)} ModelClass
+   * @returns {Array<T>}
+   */
+  _extractRelatedMedia(media, ModelClass) {
+    if (!media) return [];
+    const seenIds = new Set(media.id !== null && media.id !== undefined ? [String(media.id)] : []);
+    const results = [];
+    for (const item of [...(media.recommendations || []), ...(media.similar || [])]) {
+      if (!item || item.id === null || item.id === undefined) continue;
+      const key = String(item.id);
+      if (seenIds.has(key) || isExcludedMedia(item)) continue;
+      seenIds.add(key);
+      results.push(item instanceof ModelClass ? item : new ModelClass(item));
+    }
+    return results;
   }
 }

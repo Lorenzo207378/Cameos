@@ -25,8 +25,8 @@ async function main() {
   const upcomingSeries = await seriesBackend.getUpcomingSeries({ page: 1 });
   console.log(`Upcoming TV: ${upcomingSeries.results.length} serie. Prima: "${upcomingSeries.results[0]?.name}"`);
 
-  const trendingSeries = await seriesBackend.getTrendingSeries({ timeWindow: 'month', onlyReleased: true });
-  console.log(`Trending TV (onlyReleased): ${trendingSeries.results.length} serie. Prima: "${trendingSeries.results[0]?.name}"`);
+  const trendingSeries = await seriesBackend.getTrendingSeries();
+  console.log(`Trending TV: ${trendingSeries.results.length} serie. Prima: "${trendingSeries.results[0]?.name}"`);
 
   const crimeSeries = await seriesBackend.getSeriesByCategory('crime', { page: 1 });
   console.log(`Category Crime TV: ${crimeSeries.results.length} serie. Prima: "${crimeSeries.results[0]?.name}"`);

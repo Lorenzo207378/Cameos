@@ -1,26 +1,25 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
+import { isMediaUpcoming } from '../../models/utils/modelUtils.js';
 import { normalizeMediaSearch, emptySearchPage } from '../../utils/media/search.js';
-import {
-  EXCLUDED_MOVIE_GENRES_PARAM,
-  EXCLUDED_TV_GENRES_PARAM,
-  EXCLUDED_TV_WITH_TALK_GENRES_PARAM,
-  TALK_SHOW_GENRE_ID,
-  isExcludedMedia
-} from '../../models/utils/mediaLabels.js';
+import { getExcludedGenresParam, isExcludedMedia } from '../../utils/media/mediaLabels.js';
 
 /**
  * MediaCatalogBackend
  * Operazioni remote condivise esclusivamente dai backend di catalogo TMDB (MovieBackend e SeriesBackend):
- * categorie, trending, generi e ricerca per titolo o genere.
+ * prossime uscite, categorie, trending, generi e ricerca per titolo o genere.
+ * @template T
  */
 export class MediaCatalogBackend {
   /**
    * @param {import('../../service/ApiService.js').ApiService} [apiService]
    * @param {'movie'|'tv'} [mediaType='movie']
+   * @param {function(new:T, Object)} [ModelClass]
    */
-  constructor(apiService = defaultApiService, mediaType = 'movie') {
+  constructor(apiService = defaultApiService, mediaType = 'movie', ModelClass = undefined) {
     this.apiService = apiService;
     this.mediaType = mediaType;
+    /** @type {function(new:T, Object)} */
+    this.ModelClass = /** @type {any} */ (ModelClass);
   }
 
   /**
@@ -48,107 +47,99 @@ export class MediaCatalogBackend {
   }
 
   /**
-   * Recupera una categoria del catalogo (o delega al feed `upcoming`).
-   * @template T
+   * Recupera le nuove uscite strettamente future nella lingua attiva (1 GET, 0 chiamate N+1).
+   * @param {{ page?: number, language?: string }} [params={}]
+   * @param {number|string|Array<number|string>} [allowGenres]
+   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<T> }>}
+   */
+  async _getUpcomingMedia(params = {}, allowGenres = undefined) {
+    const { page = 1, language = undefined } = params || {};
+    const queryParams = {
+      page,
+      language,
+      without_genres: getExcludedGenresParam(this.mediaType, allowGenres)
+    };
+    const data = this.mediaType === 'movie'
+      ? await this.apiService.getUpcomingMovies(queryParams)
+      : await this.apiService.getUpcomingSeries(queryParams);
+    const today = new Date().toISOString().slice(0, 10);
+    const futureItems = (data.results || []).filter(
+      (item) => isMediaUpcoming(item, today) && !isExcludedMedia(item, allowGenres)
+    );
+    return this._mapPaginatedResults({ ...data, results: futureItems }, (item) => new this.ModelClass(item));
+  }
+
+  /**
+   * Recupera una categoria di genere del catalogo tramite `/discover`.
    * @param {Record<string, any>} categoryConfigMap
    * @param {string} categoryKey
-   * @param {Record<string, any>|undefined} params
-   * @param {{
-   *   dateField: string,
-   *   getUpcoming: (opts: { page: number, language?: string }) => Promise<any>,
-   *   discoverCall: (queryParams: Record<string, any>) => Promise<Record<string, any>>,
-   *   ModelClass: function(new:T, Object)
-   * }} config
+   * @param {Record<string, any>} [params={}]
+   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<T> }>}
    */
-  async _getMediaByCategory(
-    categoryConfigMap,
-    categoryKey,
-    params,
-    { dateField, getUpcoming, discoverCall, ModelClass }
-  ) {
-    const { page = 1, language = undefined, sortBy = 'popularity.desc' } = params || {};
-    if (categoryKey === 'upcoming') {
-      return getUpcoming({ page, language });
-    }
-
+  async _getMediaByCategory(categoryConfigMap, categoryKey, params = {}) {
+    const { page = 1, language, sortBy = 'popularity.desc' } = params || {};
     const categoryConfig = categoryConfigMap[categoryKey] || {};
     const today = new Date().toISOString().slice(0, 10);
-    const isTalkCategory = categoryConfig.genreId === TALK_SHOW_GENRE_ID;
-    const withoutGenres = this.mediaType === 'movie'
-      ? EXCLUDED_MOVIE_GENRES_PARAM
-      : (isTalkCategory ? EXCLUDED_TV_WITH_TALK_GENRES_PARAM : EXCLUDED_TV_GENRES_PARAM);
-
-    // Interroga `/discover` limitando ai titoli gia' usciti (<= oggi) ed escludendo generi non narrativi.
-    const data = await discoverCall({
+    const isMovie = this.mediaType === 'movie';
+    const dateField = isMovie ? 'primary_release_date.lte' : 'first_air_date.lte';
+    const queryParams = {
       page,
       sort_by: sortBy,
       [dateField]: today,
       language,
-      without_genres: withoutGenres,
+      without_genres: getExcludedGenresParam(this.mediaType, categoryConfig.genreId),
       ...(categoryConfig.genreId ? { with_genres: categoryConfig.genreId } : {}),
       ...(categoryConfig.additionalParams || {})
-    });
+    };
 
-    const filteredResults = (data.results || []).filter((item) => isTalkCategory || !isExcludedMedia(item));
-    return this._mapPaginatedResults({ ...data, results: filteredResults }, (item) => new ModelClass(item));
+    // Interroga `/discover` limitando ai titoli gia' usciti (<= oggi) ed escludendo generi non narrativi.
+    const data = isMovie
+      ? await this.apiService.discoverMovie(queryParams)
+      : await this.apiService.discoverTv(queryParams);
+
+    const filteredResults = (data.results || []).filter((item) => !isExcludedMedia(item, categoryConfig.genreId));
+    return this._mapPaginatedResults({ ...data, results: filteredResults }, (item) => new this.ModelClass(item));
   }
 
   /**
-   * Recupera i titoli di tendenza applicando eventuale filtro sugli gia' usciti e limite risultati.
-   * @template T
-   * @param {Record<string, any>|undefined} params
-   * @param {{
-   *   dateFields: [string, string],
-   *   trendingCall: (timeWindow: string, opts: { page: number, language?: string, without_genres?: string }) => Promise<Record<string, any>>,
-   *   ModelClass: function(new:T, Object)
-   * }} config
+   * Recupera i titoli di tendenza già usciti applicando filtri di esclusione e limite risultati.
+   * @param {Record<string, any>} [params={}]
+   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<T> }>}
    */
-  async _getTrendingMedia(params, { dateFields, trendingCall, ModelClass }) {
-    const {
-      timeWindow = 'month',
-      page = 1,
-      language = undefined,
-      onlyReleased = undefined,
-      limit = 10
-    } = params || {};
+  async _getTrendingMedia(params = {}) {
+    const { page = 1, language, limit = 10 } = params || {};
+    const isMovie = this.mediaType === 'movie';
+    const queryParams = {
+      page,
+      language,
+      without_genres: getExcludedGenresParam(this.mediaType)
+    };
 
-    const withoutGenres = this.mediaType === 'movie'
-      ? EXCLUDED_MOVIE_GENRES_PARAM
-      : EXCLUDED_TV_GENRES_PARAM;
-    const data = await trendingCall(timeWindow, { page, language, without_genres: withoutGenres });
-    let items = (data.results || []).filter((item) => !isExcludedMedia(item));
+    const data = isMovie
+      ? await this.apiService.getTrendingMovies(queryParams)
+      : await this.apiService.getTrendingTv(queryParams);
 
-    // Esclude i titoli non ancora usciti se richiesto dallo slider hero.
-    if (onlyReleased) {
-      const today = new Date().toISOString().slice(0, 10);
-      items = items.filter((item) => {
-        const releaseDate = item[dateFields[0]] || item[dateFields[1]];
-        return !releaseDate || releaseDate <= today;
-      });
-    }
+    const items = (data.results || [])
+      .filter((item) => !isExcludedMedia(item))
+      .slice(0, limit > 0 ? limit : undefined);
 
-    if (typeof limit === 'number' && limit > 0) {
-      items = items.slice(0, limit);
-    }
-
-    return this._mapPaginatedResults({ ...data, results: items }, (item) => new ModelClass(item));
+    return this._mapPaginatedResults({ ...data, results: items }, (item) => new this.ModelClass(item));
   }
 
   /**
    * Ricerca remota condivisa tra MovieBackend e SeriesBackend (titolo o genere).
-   * @template T
-   * @param {'movie'|'tv'} mediaType
-   * @param {import('../../utils/media/search.js').MediaSearchParams} params
-   * @param {function(new:T, Object)} ModelClass
+   * @param {import('../../utils/media/search.js').MediaSearchParams} [params={}]
+   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<T> }>}
    */
-  async _searchMedia(mediaType, params, ModelClass) {
+  async _searchMedia(params = {}) {
     const search = normalizeMediaSearch(params);
     const { searchBy, query, page, language } = search;
+    const isMovie = this.mediaType === 'movie';
     let data;
 
     if (searchBy === 'title') {
       if (!query) return emptySearchPage();
-      data = mediaType === 'movie'
+      data = isMovie
         ? await this.apiService.searchMovie({ query, page, language })
         : await this.apiService.searchTv({ query, page, language });
     } else {
@@ -160,7 +151,7 @@ export class MediaCatalogBackend {
         genreId = genresData.genres?.find((genre) => genre.name.toLowerCase() === targetGenre)?.id;
         if (!genreId) return emptySearchPage(page);
       }
-      data = mediaType === 'movie'
+      data = isMovie
         ? await this.apiService.searchMoviesByGenre({ genreId, page, language })
         : await this.apiService.searchSeriesByGenre({ genreId, page, language });
     }
@@ -169,7 +160,7 @@ export class MediaCatalogBackend {
     // il secondo verifica anche i titoli risolti sul modello di dominio.
     const results = (data.results || [])
       .filter((item) => !isExcludedMedia(item))
-      .map((item) => new ModelClass(item))
+      .map((item) => new this.ModelClass(item))
       .filter((model) => !isExcludedMedia(model));
 
     return { ...data, results };

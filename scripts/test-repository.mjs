@@ -226,7 +226,7 @@ async function main() {
   assert.ok(categorySeries.results.every((s) => s instanceof Series), 'every category series result must be Series instance');
   console.log(`Online Category Crime Series salvate in IndexedDB: ${categorySeries.results.length} serie.`);
 
-  const trendingSeries = await seriesRepo.getTrendingSeries({ timeWindow: 'month', page: 1, language: 'it-IT', onlyReleased: true });
+  const trendingSeries = await seriesRepo.getTrendingSeries({ page: 1, language: 'it-IT' });
   assert.ok(Array.isArray(trendingSeries.results), 'seriesRepo.getTrendingSeries must return results array');
   assert.ok(trendingSeries.results.every((s) => s instanceof Series), 'every trending series result must be Series instance');
   console.log(`Online Trending Series salvate in IndexedDB: ${trendingSeries.results.length} serie.`);

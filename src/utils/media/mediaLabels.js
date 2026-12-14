@@ -1,5 +1,5 @@
-import { resolveLangKey } from '../../utils/language/languages.js';
-import { translate } from '../../utils/language/translations.js';
+import { resolveLangKey } from '../language/languages.js';
+import { translate } from '../language/translations.js';
 
 export const MEDIA_TYPES = Object.freeze(['movie', 'tv', 'season', 'episode']);
 
@@ -73,16 +73,35 @@ export function getLocalizedGenres(genres, lang = undefined) {
  * Strips non-narrative content (making-of, retrospectives, talk/reality/news) to keep scripted fiction.
  */
 export const TALK_SHOW_GENRE_ID = 10767;
-export const EXCLUDED_MOVIE_GENRES_PARAM = '99';
-export const EXCLUDED_TV_GENRES_PARAM = '99,10767,10764,10763';
-export const EXCLUDED_TV_WITH_TALK_GENRES_PARAM = '99,10764,10763';
+export const EXCLUDED_MOVIE_GENRE_IDS = Object.freeze([99]);
+export const EXCLUDED_TV_GENRE_IDS = Object.freeze([99, TALK_SHOW_GENRE_ID, 10764, 10763]);
 
-const EXCLUDED_GENRES = Object.freeze(new Set([
-  99,    // Documentary (Film & TV)
-  TALK_SHOW_GENRE_ID, // Talk Show (TV)
-  10764, // Reality (TV)
-  10763  // News (TV)
-]));
+const EXCLUDED_GENRES = Object.freeze(new Set([...EXCLUDED_MOVIE_GENRE_IDS, ...EXCLUDED_TV_GENRE_IDS]));
+
+/**
+ * Normalizes an allow-list of genre IDs (number, comma-separated string, or array) into a numeric Set.
+ * @param {number|string|Array<number|string>|undefined} allowGenres
+ * @returns {Set<number>|null}
+ */
+function toGenreIdSet(allowGenres) {
+  if (allowGenres === undefined || allowGenres === null || allowGenres === '') return null;
+  const list = Array.isArray(allowGenres) ? allowGenres : String(allowGenres).split(',');
+  const ids = list.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0);
+  return ids.length > 0 ? new Set(ids) : null;
+}
+
+/**
+ * Builds the comma-separated `without_genres` TMDB query parameter for a media type,
+ * automatically omitting any genre IDs explicitly requested in `allowGenres`.
+ * @param {'movie'|'tv'} mediaType
+ * @param {number|string|Array<number|string>} [allowGenres]
+ * @returns {string}
+ */
+export function getExcludedGenresParam(mediaType, allowGenres = undefined) {
+  const baseIds = mediaType === 'movie' ? EXCLUDED_MOVIE_GENRE_IDS : EXCLUDED_TV_GENRE_IDS;
+  const allowed = toGenreIdSet(allowGenres);
+  return (allowed ? baseIds.filter((id) => !allowed.has(id)) : baseIds).join(',');
+}
 
 const NON_NARRATIVE_TITLE_REGEX = /(\boscars?\b|\bemmys?\b|\bgolden globes?\b|\bgrammys?\b|\bacademy awards?\b|\bfilm festival\b|\bcritics choice|\bteen choice|\bmtv movie|\bceremony\b)/i;
 const NON_NARRATIVE_ROLE_REGEX = /(archive footage|repertorio|self\s*-\s*(guest|panelist|host|presenter))/i;
@@ -97,18 +116,25 @@ export function isVideoMedia(item) {
  * or non-narrative appearances (archive footage, award ceremonies, talk show guest/panelist).
  * Also excludes entries explicitly marked as video content by TMDb.
  * @param {Object} item
+ * @param {number|string|Array<number|string>} [allowGenres]
  * @returns {boolean}
  */
-export function isExcludedMedia(item) {
+export function isExcludedMedia(item, allowGenres = undefined) {
   if (!item) return false;
   if (isVideoMedia(item)) return true;
+  const allowed = toGenreIdSet(allowGenres);
+  const isExcludedGenreId = (id) => {
+    const numericId = Number(id);
+    return EXCLUDED_GENRES.has(numericId) && !(allowed && allowed.has(numericId));
+  };
+
   for (const genreIds of [item.genreIds, item.genre_ids]) {
-    if (Array.isArray(genreIds) && genreIds.some((id) => EXCLUDED_GENRES.has(Number(id)))) {
+    if (Array.isArray(genreIds) && genreIds.some(isExcludedGenreId)) {
       return true;
     }
   }
   const genres = item.genres;
-  if (Array.isArray(genres) && genres.some((g) => EXCLUDED_GENRES.has(Number(g?.id)))) {
+  if (Array.isArray(genres) && genres.some((g) => isExcludedGenreId(g?.id))) {
     return true;
   }
 

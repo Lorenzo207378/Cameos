@@ -1,5 +1,6 @@
 import { MediaCatalogViewModel, isValidNumericParam } from '../base/MediaCatalogViewModel.js';
 import { movieRepository as defaultMovieRepository } from '../../repository/movies/MovieRepository.js';
+import { Movie } from '../../models/Movie.js';
 import { MOVIE_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 
 const movieCategoryKeys = Object.keys(MOVIE_CATEGORY_CONFIG).filter((key) => key !== 'upcoming');
@@ -77,7 +78,7 @@ export class MovieViewModel extends MediaCatalogViewModel {
         const language = params.language || this.language;
         return await this.runAsync(
             'loadTrendingMovies',
-            () => this.repository.getTrendingMovies({timeWindow: 'month', onlyReleased: true, ...params, language}),
+            () => this.repository.getTrendingMovies({...params, language}),
             (res) => this.mapPaginatedResult('trendingMovies', res)
         );
     };
@@ -117,7 +118,7 @@ export class MovieViewModel extends MediaCatalogViewModel {
                                categories = movieCategoryKeys
                            } = {}) => {
         return this._loadMediaFeed('loadFilmsFeed', [
-            this.loadTrendingMovies({timeWindow: 'month', onlyReleased: true, language, force}),
+            this.loadTrendingMovies({language, force}),
             this.loadUpcomingMovies({language, force}),
             this.loadMoviesFromCategoryList(categories, {language, force})
         ]);
@@ -222,4 +223,11 @@ export class MovieViewModel extends MediaCatalogViewModel {
 
     /** Distinguish an unrequested route from a completed request without waiting for unrelated operations. */
     isMovieLoading = (movieId) => this._isEntityDetailLoading('loadMovieDetails', this.state.requestedMovieId, movieId);
+
+    /**
+     * Derive deduplicated related movies in TMDB order from the loaded detail model.
+     * @param {Movie|null|undefined} movie
+     * @returns {Array<Movie>}
+     */
+    getRelatedMovies = (movie) => this._extractRelatedMedia(movie, Movie);
 }

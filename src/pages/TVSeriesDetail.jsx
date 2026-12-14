@@ -56,7 +56,8 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
     isSeriesLoading,
     isSeasonLoading,
     loadSeriesDetails,
-    loadSeasonDetails
+    loadSeasonDetails,
+    getRelatedSeries
   } = seriesViewModel;
   const { getSeriesCastAndCameos } = cameoViewModel;
   const loading = isSeriesLoading(id);
@@ -118,6 +119,11 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
   const { cast, cameos } = useMemo(
     () => getSeriesCastAndCameos(series, { language: normalizedLang }),
     [series, normalizedLang, getSeriesCastAndCameos]
+  );
+
+  const relatedSeries = useMemo(
+    () => getRelatedSeries(series),
+    [series, getRelatedSeries]
   );
 
   const reviews = useMemo(() => {
@@ -273,7 +279,7 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
         <MediaCarousel
           key={`related-series-${series.id}`}
           title={t('detail.relatedMedia')}
-          items={series.relatedMedia}
+          items={relatedSeries}
           type="tv"
         />
 

@@ -241,23 +241,19 @@ export class ApiService {
   }
 
   /**
-   * Helper condiviso per trending giornaliero/settimanale o ultimi 30 giorni (`month`).
+   * Helper condiviso per i titoli popolari degli ultimi 30 giorni.
    * @param {'movie'|'tv'} mediaType
    * @param {string} dateField
-   * @param {string} timeWindow
    * @param {Record<string, any>} [params={}]
    * @returns {Promise<import('./ApiServiceHelpers.js').ApiPage>}
    */
-  _getTrending(mediaType, dateField, timeWindow, params = {}) {
-    if (timeWindow === 'month') {
-      return this.fetch(`/discover/${mediaType}`, {
-        sort_by: 'popularity.desc',
-        [`${dateField}.gte`]: formatIsoDate(30),
-        [`${dateField}.lte`]: formatIsoDate(0),
-        ...params
-      });
-    }
-    return this.fetch(`/trending/${mediaType}/${timeWindow}`, params);
+  _getTrending(mediaType, dateField, params = {}) {
+    return this.fetch(`/discover/${mediaType}`, {
+      sort_by: 'popularity.desc',
+      [`${dateField}.gte`]: formatIsoDate(30),
+      [`${dateField}.lte`]: formatIsoDate(0),
+      ...params
+    });
   }
 
   /** @returns {Promise<import('./ApiServiceHelpers.js').ApiPage>} */
@@ -281,13 +277,13 @@ export class ApiService {
   }
 
   /** @returns {Promise<import('./ApiServiceHelpers.js').ApiPage>} */
-  getTrendingTv(timeWindow = 'month', params = {}) {
-    return this._getTrending('tv', 'first_air_date', timeWindow, params);
+  getTrendingTv(params = {}) {
+    return this._getTrending('tv', 'first_air_date', params);
   }
 
   /** @returns {Promise<import('./ApiServiceHelpers.js').ApiPage>} */
-  getTrendingMovies(timeWindow = 'month', params = {}) {
-    return this._getTrending('movie', 'primary_release_date', timeWindow, params);
+  getTrendingMovies(params = {}) {
+    return this._getTrending('movie', 'primary_release_date', params);
   }
 
   /** @returns {Promise<import('./ApiServiceHelpers.js').ApiPage>} */
