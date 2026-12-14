@@ -57,6 +57,7 @@ let sharedCatalogCameoVM = null;
 let sharedSearchVM = null;
 let sharedUserVM = null;
 let sharedReviewVM = null;
+let sharedSocialVM = null;
 
 export function getSharedSeriesViewModel(options = {}) {
   if (!sharedSeriesVM) {
@@ -93,6 +94,7 @@ export function resetSharedViewModels() {
   sharedSearchVM = null;
   sharedUserVM = null;
   sharedReviewVM = null;
+  sharedSocialVM = null;
 }
 
 export function useSeriesViewModel({ language = 'it-IT', repository = undefined } = {}) {
@@ -300,7 +302,11 @@ export function useAuthViewModel({ language = 'it-IT', repository = undefined } 
  * @param {import('../repository/social/SocialRepository.js').SocialRepository} [options.repository]
  */
 export function useSocialViewModel({ language = 'it-IT', repository = undefined } = {}) {
-  return useViewModel(() => new SocialViewModel(repository, { language }), { language });
+  return useViewModel(() => {
+    if (repository) return new SocialViewModel(repository, { language });
+    sharedSocialVM ||= new SocialViewModel(undefined, { language });
+    return sharedSocialVM;
+  }, { language });
 }
 
 export function useNotificationViewModel({ language = 'it-IT', repository = undefined } = {}) {

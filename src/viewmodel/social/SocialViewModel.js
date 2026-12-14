@@ -1,6 +1,6 @@
 import { BaseViewModel } from '../BaseViewModel.js';
 import { socialRepository as defaultSocialRepository } from '../../repository/social/SocialRepository.js';
-import { User, extractFriendUid } from '../../models/utils/index.js';
+import { FriendRequest, User, extractFriendUid } from '../../models/utils/index.js';
 
 /**
  * @typedef {Object} SocialViewModelState
@@ -60,7 +60,7 @@ export class SocialViewModel extends BaseViewModel {
   /**
    * Carica tutte le informazioni sociali dell'utente (richieste in entrata/uscita e profili amici)
    * @param {string} uid
-   * @returns {Promise<import('../../models/FriendRequest.js').FriendRequest|import('../../backend/social/SocialBackend.js').AutoAcceptedFriendRequest|null>}
+   * @returns {Promise<Object|null>}
    */
   loadSocialData = (uid) => {
     if (!uid) {
@@ -103,7 +103,24 @@ export class SocialViewModel extends BaseViewModel {
    * @returns {Promise<Object|null>}
    */
   sendFriendRequest = (fromUid, toUid, metadata = {}) => {
-    return this.runAsync(
+    const optimisticId = FriendRequest.buildId(fromUid, toUid);
+    const optimisticRequest = new FriendRequest({
+      id: optimisticId,
+      fromUid,
+      fromUsername: metadata.fromUsername || null,
+      fromPhotoURL: metadata.fromPhotoURL || null,
+      toUid,
+      toUsername: metadata.toUsername || null
+    });
+
+    this.setState({
+      outgoingRequests: [
+        ...this.state.outgoingRequests.filter((request) => request.id !== optimisticId),
+        optimisticRequest
+      ]
+    });
+
+    const operation = this.runAsync(
       'sendFriendRequest',
       () => this.repository.sendFriendRequest(fromUid, toUid, metadata),
       (created) => {
@@ -125,6 +142,15 @@ export class SocialViewModel extends BaseViewModel {
         };
       }
     );
+
+    return operation.then((created) => {
+      if (!created) {
+        this.setState({
+          outgoingRequests: this.state.outgoingRequests.filter((request) => request.id !== optimisticId)
+        });
+      }
+      return created;
+    });
   };
 
   /**
@@ -177,7 +203,14 @@ export class SocialViewModel extends BaseViewModel {
    * @returns {Promise<boolean|null>}
    */
   rejectFriendRequest = (requestId, actingUid = null) => {
-    return this.runAsync(
+    const incomingBefore = this.state.incomingRequests;
+    const outgoingBefore = this.state.outgoingRequests;
+    this.setState({
+      incomingRequests: incomingBefore.filter((request) => request.id !== requestId),
+      outgoingRequests: outgoingBefore.filter((request) => request.id !== requestId)
+    });
+
+    const operation = this.runAsync(
       'rejectFriendRequest',
       async () => {
         await this.repository.rejectFriendRequest(requestId, actingUid);
@@ -188,6 +221,16 @@ export class SocialViewModel extends BaseViewModel {
         outgoingRequests: this.state.outgoingRequests.filter((r) => r.id !== requestId)
       })
     );
+
+    return operation.then((rejected) => {
+      if (!rejected) {
+        this.setState({
+          incomingRequests: incomingBefore,
+          outgoingRequests: outgoingBefore
+        });
+      }
+      return rejected;
+    });
   };
 
   /**
@@ -198,7 +241,13 @@ export class SocialViewModel extends BaseViewModel {
    */
   removeFriend = (uid, friendOrUid) => {
     const targetUid = extractFriendUid(friendOrUid);
-    return this.runAsync(
+    const friendsBefore = this.state.friendsProfiles;
+    this.setState({
+      friendsProfiles: friendsBefore.filter((friend) => friend.uid !== targetUid),
+      friends: this.state.friends.filter((friendUid) => friendUid !== targetUid)
+    });
+
+    const operation = this.runAsync(
       'removeFriend',
       () => this.repository.removeFriend(uid, friendOrUid),
       (updatedFriends) => ({
@@ -206,6 +255,16 @@ export class SocialViewModel extends BaseViewModel {
         friendsProfiles: this.state.friendsProfiles.filter((f) => f.uid !== targetUid)
       })
     );
+
+    return operation.then((updatedFriends) => {
+      if (!updatedFriends) {
+        this.setState({
+          friends: friendsBefore.map((friend) => friend.uid).filter(Boolean),
+          friendsProfiles: friendsBefore
+        });
+      }
+      return updatedFriends;
+    });
   };
 
   /**

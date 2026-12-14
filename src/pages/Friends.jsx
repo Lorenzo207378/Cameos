@@ -295,6 +295,7 @@ export default function Friends() {
                     onAddFriend={handleAddFriend}
                     onCancelOutgoing={handleCancelOutgoing}
                     friendsList={friendsProfiles}
+                    onRemoveFriend={handleRemoveFriend}
                   />
                 </div>
               </div>
