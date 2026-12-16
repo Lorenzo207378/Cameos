@@ -1,6 +1,5 @@
 import { useState, useEffect, useSyncExternalStore, useMemo } from 'react';
 import { subscribeNetworkStatus } from '../utils/network/networkStatus.js';
-import { normalizeSearchRequest } from '../utils/media/search.js';
 import { SeriesViewModel } from './series/SeriesViewModel.js';
 import { MovieViewModel } from './movies/MovieViewModel.js';
 import { CameoViewModel } from './cameos/CameoViewModel.js';
@@ -136,27 +135,11 @@ export function usePersonViewModel({ language = 'it-IT', repository = undefined 
   );
 }
 
-export function useSearchViewModel({ query = '', filter = 'all', language = 'it-IT', repositories = undefined } = {}) {
-  const { query: normalizedQuery, filter: normalizedFilter } = normalizeSearchRequest(query, filter);
-  const bound = useViewModel(
+export function useSearchViewModel({ language = 'it-IT', repositories = undefined } = {}) {
+  return useViewModel(
     () => (repositories ? new SearchViewModel(repositories, { language }) : getSharedSearchViewModel({ language })),
     { language }
   );
-  const { search, viewModel } = bound;
-  const normalizedLanguage = viewModel.normalizeLanguage(language);
-
-  useEffect(() => {
-    const current = viewModel.state;
-    const isSameRequest = current.query === normalizedQuery
-      && current.filter === normalizedFilter
-      && current.searchedLanguage === normalizedLanguage;
-    if (isSameRequest && (!normalizedQuery || current.hasSearched || current.loading)) {
-      return;
-    }
-    void search(normalizedQuery, normalizedFilter, normalizedLanguage);
-  }, [normalizedQuery, normalizedFilter, normalizedLanguage, search, viewModel]);
-
-  return bound;
 }
 
 /**

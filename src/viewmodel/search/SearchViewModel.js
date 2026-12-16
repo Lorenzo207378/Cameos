@@ -1,42 +1,67 @@
-import { BaseViewModel } from '../base/BaseViewModel.js';
-import { movieRepository } from '../../repository/movies/MovieRepository.js';
-import { seriesRepository } from '../../repository/series/SeriesRepository.js';
-import { personRepository } from '../../repository/person/PersonRepository.js';
-import { normalizeSearchRequest, matchSearchGenres, MAX_SEARCH_PAGE_BATCH } from '../../utils/media/search.js';
-import { translate } from '../../utils/language/translations.js';
+import { MediaCatalogViewModel } from '../base/MediaCatalogViewModel.js';
+import { movieRepository as defaultMovieRepository } from '../../repository/movies/MovieRepository.js';
+import { seriesRepository as defaultSeriesRepository } from '../../repository/series/SeriesRepository.js';
+import { personRepository as defaultPersonRepository } from '../../repository/person/PersonRepository.js';
+import { normalizeSearchRequest } from '../../utils/media/search.js';
+
+const STATIC_SECTIONS = Object.freeze([
+  { id: 'movie', kind: /** @type {'media'} */ ('media'), type: /** @type {'movie'} */ ('movie'), titleKey: 'nav.movies' },
+  { id: 'tv', kind: /** @type {'media'} */ ('media'), type: /** @type {'tv'} */ ('tv'), titleKey: 'nav.tvSeries' },
+  { id: 'actor', kind: /** @type {'people'} */ ('people'), type: null, titleKey: 'search.actors' },
+  { id: 'director', kind: /** @type {'people'} */ ('people'), type: null, titleKey: 'search.directors' }
+]);
+
+const PEOPLE_ROLES = Object.freeze([
+  { id: 'actor', department: 'Acting' },
+  { id: 'director', department: 'Directing' }
+]);
 
 /**
  * @typedef {Object} SearchSection
  * @property {string} id
- * @property {string} [title]
- * @property {string|null} [titleKey]
- * @property {'media'|'people'} [kind]
- * @property {string|null} [type]
- * @property {Array<Object>} items
- * @property {number} [page]
- * @property {boolean} hasMore
- * @property {boolean} [isLoadingMore]
- * @property {boolean} error
- * @property {(page: number, options?: { force?: boolean }) => Promise<Object>} [fetchPage]
- * @property {() => Promise<void>} [onLoadMore]
+ * @property {'media'|'people'} kind
+ * @property {'movie'|'tv'|null} type
+ * @property {string} titleKey
  */
 
 /**
  * @typedef {import('../base/BaseViewModel.js').BaseViewModelState & {
- * query: string, filter: string, searchedLanguage: string|null, sections: Array<SearchSection>,
- * hasSearched: boolean, hasResults: boolean, hasFailures: boolean
+ *   query: string,
+ *   filter: string,
+ *   sections: Array<SearchSection>,
+ *   categoryResults: Record<string, Array<Object>>,
+ *   categoryPagination: Record<string, import('../base/pagination.js').CategoryPaginationState>,
+ *   hasSearched: boolean
  * }} SearchViewModelState
  */
 
-/** Prepare independent search carousels, sharing people requests and existing repository policies. */
-export class SearchViewModel extends BaseViewModel {
-  constructor({ movies = movieRepository, series = seriesRepository, people = personRepository } = {}, options = {}) {
-    super({ query: '', filter: 'all', searchedLanguage: null, sections: [], loading: false, hasSearched: false, hasResults: false, hasFailures: false }, options);
-    this.media = [
-      { type: 'movie', repository: movies, search: (params) => movies.searchMovies(params), titleKey: 'nav.movies' },
-      { type: 'tv', repository: series, search: (params) => series.searchSeries(params), titleKey: 'nav.tvSeries' }
-    ];
-    this.people = people;
+/**
+ * SearchViewModel
+ * Coordina la ricerca di film, serie TV, attori e registi riutilizzando `loadPagination`
+ * di `MediaCatalogViewModel`, allineato a `MovieViewModel` e `SeriesViewModel`.
+ * Lo smistamento online (TMDB) / offline (cache locale) vive nei Repository.
+ */
+export class SearchViewModel extends MediaCatalogViewModel {
+  constructor(
+    { movies = defaultMovieRepository, series = defaultSeriesRepository, people = defaultPersonRepository } = {},
+    options = {}
+  ) {
+    super(
+      {
+        query: '',
+        filter: 'all',
+        sections: [],
+        categoryResults: {},
+        categoryPagination: {},
+        hasSearched: false
+      },
+      options
+    );
+    this.movieRepository = movies;
+    this.seriesRepository = series;
+    this.personRepository = people;
+    /** @type {string|null} */
+    this._lastSearchKey = null;
   }
 
   /** @override @returns {SearchViewModelState} */
@@ -44,164 +69,126 @@ export class SearchViewModel extends BaseViewModel {
     return /** @type {SearchViewModelState} */ (super.state);
   }
 
-  _resultState(sections) {
-    return { sections, hasResults: sections.some((section) => section.items.length > 0),
-      hasFailures: sections.some((section) => section.error) };
-  }
-
   /**
-   * @param {string} id
-   * @param {string} title
-   * @param {'media'|'people'} kind
-   * @param {string|null} type
-   * @param {(page: number, options?: { force?: boolean }) => Promise<Object>} fetchPage
-   * @param {string|null} [titleKey=null]
-   * @returns {SearchSection}
-   */
-  _section(id, title, kind, type, fetchPage, titleKey = null) {
-    return { id, title, titleKey, kind, type, fetchPage, items: [], page: 0, hasMore: false,
-      isLoadingMore: false, error: false, onLoadMore: () => this.loadMore(id) };
-  }
-
-  async _loadSection(section, initialPage = 1, { force = false } = {}) {
-    try {
-      let currentPage = initialPage;
-      let response;
-      // A filtered page can be empty while later remote pages still contain valid results.
-      // Limit automatic scanning so one search never walks the entire remote catalog.
-      for (let attempt = 0; attempt < MAX_SEARCH_PAGE_BATCH; attempt++) {
-        response = await section.fetchPage(currentPage, { force });
-        if (response.results?.length || (response.page || currentPage) >= response.total_pages || attempt === MAX_SEARCH_PAGE_BATCH - 1) break;
-        currentPage = (response.page || currentPage) + 1;
-      }
-      return { ...section, items: response.results || [], page: response.page || currentPage,
-        hasMore: (response.page || currentPage) < response.total_pages, isLoadingMore: false, error: false };
-    } catch {
-      return { ...section, isLoadingMore: false, error: true };
-    }
-  }
-
-  _titleSections(query, language, force = false) {
-    return this.media.map((media) => this._loadSection(
-      this._section(
-        media.type,
-        translate(media.titleKey, language),
-        'media',
-        media.type,
-        (page, { force: forcePage = false } = {}) => media.search({ query, page, language, ...(forcePage ? { force: true } : {}) }),
-        media.titleKey
-      ),
-      1,
-      { force }
-    ));
-  }
-
-  _peopleSections(query, filter, language, force = false) {
-    const pages = new Map();
-    const roles = [
-      { id: 'actor', department: 'Acting', title: 'search.actors', role: 'actor.acting', credits: 'cast' },
-      { id: 'director', department: 'Directing', title: 'search.directors', role: 'detail.directing', credits: 'crew' }
-    ];
-    return roles.filter((role) => filter === 'all' || filter === role.id).map((role) => {
-      const fetchPage = async (page, { force: forcePage = false } = {}) => {
-        if (!pages.has(page)) {
-          const request = this.people.searchPeople({ query, page, language, ...(forcePage ? { force: true } : {}) });
-          pages.set(page, request);
-          request.catch(() => {
-            if (pages.get(page) === request) pages.delete(page);
-          });
-        }
-        const response = await pages.get(page);
-        return { ...response, results: response.results
-          .filter((person) => person.knownForDepartment === role.department)
-          .map((person) => ({ ...person, role: translate(role.role, language), personCredits: role.credits })) };
-      };
-      return this._loadSection(
-        this._section(role.id, translate(role.title, language), 'people', null, fetchPage, role.title),
-        1,
-        { force }
-      );
-    });
-  }
-
-  /**
-   * @param {Object<string, any>} item
+   * Cerca film ('movie') o serie TV ('tv') per titolo.
+   * Gestisce sia la prima pagina sia la paginazione incrementale tramite `{ append: true }`.
    * @param {string} mediaType
-   * @returns {Object<string, any>}
+   * @param {Object} [params={}]
+   * @param {string} [params.query]
+   * @param {number} [params.page]
+   * @param {boolean} [params.append=false]
+   * @param {string} [params.language]
+   * @param {boolean} [params.force=false]
+   * @returns {Promise<Array<Object>>}
    */
-  _mediaItem(item, mediaType) {
-    return { ...item, mediaType };
-  }
+  searchMedia = async (mediaType, params = {}) => {
+    if (mediaType !== 'movie' && mediaType !== 'tv') return [];
 
-  async _genreSections(query, language, force = false) {
-    const registries = await Promise.allSettled(this.media.map(async (media) => {
-      const data = await media.repository.getGenresList({ language, ...(force ? { force: true } : {}) });
-      return data.genres.map((genre) => ({ ...genre, mediaType: media.type }));
-    }));
-    const genres = matchSearchGenres(query, registries.flatMap((result) => result.status === 'fulfilled' ? result.value : []));
-    /** @type {Object[]} */
-    const sections = await Promise.all(genres.map((genre) => {
-      const sources = this.media.filter((media) => genre.mediaTypes.includes(media.type));
-      const totals = new Map();
-      const fetchPage = async (page, { force: forcePage = false } = {}) => {
-        const responses = await Promise.all(sources.map(async (media) => {
-          if (totals.has(media.type) && page > totals.get(media.type)) return { results: [], total_pages: totals.get(media.type) };
-          const response = await media.search({
-            searchBy: 'genre',
-            genreId: genre.id,
-            page,
-            language,
-            ...(forcePage ? { force: true } : {})
-          });
-          totals.set(media.type, response.total_pages);
-          return { ...response, results: response.results.map((item) => this._mediaItem(item, media.type)) };
-        }));
-        return { page, total_pages: Math.max(...responses.map((response) => response.total_pages)),
-          results: responses.flatMap((response) => response.results).sort((a, b) => (b.popularity || 0) - (a.popularity || 0)) };
-      };
-      return this._loadSection(
-        this._section(`genre-${genre.id}`, genre.name, 'media', 'mixed', fetchPage),
-        1,
-        { force }
-      );
-    }));
-    if (registries.some((result) => result.status === 'rejected')) {
-      sections.push({ id: 'genre-error', items: [], error: true, hasMore: false });
-    }
-    return sections;
-  }
+    const query = params.query ?? this.state.query;
+    const language = params.language || this.language;
+    const forceOpt = params.force ? { force: true } : {};
+
+    return this.loadPagination({
+      categoryKey: mediaType,
+      listMapProp: 'categoryResults',
+      asyncKey: `searchPagination_${mediaType}`,
+      fetchPage: (page) => (
+        mediaType === 'movie'
+          ? this.movieRepository.searchMovies({ query, page, language, ...forceOpt })
+          : this.seriesRepository.searchSeries({ query, page, language, ...forceOpt })
+      ),
+      params: { ...params, language }
+    });
+  };
 
   /**
-   * @param {string} rawQuery
-   * @param {string} [rawFilter='all']
-   * @param {string} [requestedLanguage]
-   * @param {{ force?: boolean }} [options={}]
+   * Cerca persone per ruolo ('actor' o 'director').
+   * Gestisce sia la prima pagina sia la paginazione incrementale tramite `{ append: true }`.
+   * @param {string} role
+   * @param {Object} [params={}]
+   * @param {string} [params.query]
+   * @param {number} [params.page]
+   * @param {boolean} [params.append=false]
+   * @param {string} [params.language]
+   * @param {boolean} [params.force=false]
+   * @returns {Promise<Array<Object>>}
    */
-  search = async (rawQuery, rawFilter = 'all', requestedLanguage = this.language, { force = false } = {}) => {
+  searchPeople = async (role, params = {}) => {
+    const roleConfig = PEOPLE_ROLES.find((r) => r.id === role);
+    if (!roleConfig) return [];
+
+    const query = params.query ?? this.state.query;
+    const language = params.language || this.language;
+    const forceOpt = params.force ? { force: true } : {};
+
+    return this.loadPagination({
+      categoryKey: roleConfig.id,
+      listMapProp: 'categoryResults',
+      asyncKey: `searchPagination_${roleConfig.id}`,
+      fetchPage: async (page) => {
+        const res = await this.personRepository.searchPeople({ query, page, language, ...forceOpt });
+        return { ...res, results: (res?.results || []).filter((p) => p.knownForDepartment === roleConfig.department) };
+      },
+      params: { ...params, language }
+    });
+  };
+
+  /**
+   * Esegue in parallelo la ricerca su tutte le categorie (film, serie TV, attori, registi).
+   * @param {Object} [params={}]
+   * @param {string} [params.query]
+   * @param {string} [params.language]
+   * @param {boolean} [params.force=false]
+   * @returns {Promise<Array<SearchSection>>}
+   */
+  searchAll = async ({ query = this.state.query, language = this.language, force = false } = {}) => {
+    const params = { query, language, force };
+    await Promise.all([
+      this.searchMedia('movie', params),
+      this.searchMedia('tv', params),
+      this.searchPeople('actor', params),
+      this.searchPeople('director', params)
+    ]);
+    return [...STATIC_SECTIONS];
+  };
+
+  /**
+   * Avvia una nuova ricerca smistando per filtro (`all`, `title`, `actor`, `director`).
+   * @param {Object} [options={}]
+   * @param {string} [options.query='']
+   * @param {string} [options.filter='all']
+   * @param {string} [options.language]
+   * @param {boolean} [options.force=false]
+   */
+  search = async ({ query: rawQuery = '', filter: rawFilter = 'all', language: requestedLanguage = this.language, force = false } = {}) => {
     const { query, filter } = normalizeSearchRequest(rawQuery, rawFilter);
     this.setLanguage(requestedLanguage);
-    const language = this.language;
-    this.setState({ query, filter, searchedLanguage: language, sections: [], hasSearched: false, hasResults: false, hasFailures: false });
-    return this.runAsync('search', async () => {
-      if (!query) return [];
-      const requests = [];
-      if (filter === 'all' || filter === 'title') requests.push(...this._titleSections(query, language, force));
-      if (filter === 'all' || filter === 'actor' || filter === 'director') requests.push(...this._peopleSections(query, filter, language, force));
-      if (filter === 'all' || filter === 'genre') requests.push(this._genreSections(query, language, force));
-      return (await Promise.all(requests)).flat();
-    }, (sections) => ({ ...this._resultState(sections), hasSearched: Boolean(query) }));
+    const { language, isOffline } = this.state;
+    const searchKey = `${query}|${filter}|${language}|${isOffline}`;
+
+    if (!force && this._lastSearchKey === searchKey) {
+      return this.state.sections;
+    }
+
+    this._lastSearchKey = searchKey;
+    for (const { id } of STATIC_SECTIONS) {
+      this._requestCounters.set(`searchPagination_${id}`, (this._requestCounters.get(`searchPagination_${id}`) || 0) + 1);
+    }
+    this.setState({ query, filter, sections: [], categoryResults: {}, categoryPagination: {}, hasSearched: false });
+    if (!query) return [];
+
+    return this.runAsync(
+      'search',
+      async () => {
+        const params = { query, language, force };
+        if (filter === 'all') return this.searchAll(params);
+        const sections = STATIC_SECTIONS.filter((s) => (filter === 'title' ? s.kind === 'media' : s.id === filter));
+        await Promise.all(sections.map((s) => (s.kind === 'people' ? this.searchPeople(s.id, params) : this.searchMedia(s.id, params))));
+        return sections;
+      },
+      (sections) => ({ sections, hasSearched: true })
+    );
   };
 
-  loadMore = async (id) => {
-    const section = this.state.sections.find((item) => item.id === id);
-    if (!section || section.isLoadingMore || !section.hasMore) return;
-    const searchSeq = this._requestCounters.get('search') || 0;
-    this.setState({ sections: this.state.sections.map((item) => item.id === id ? { ...item, isLoadingMore: true } : item) });
-    const next = await this._loadSection(section, (section.page || 0) + 1);
-    if (searchSeq !== (this._requestCounters.get('search') || 0)) return;
-    const items = [...new Map([...section.items, ...next.items].map((item) => [`${item.mediaType || section.type}:${item.id}`, item])).values()];
-    this.setState(this._resultState(this.state.sections.map((item) => item.id === id ? { ...next, items } : item)));
-  };
-
-  retrySearch = async () => this.search(this.state.query, this.state.filter, this.language, { force: true });
+  retrySearch = async () => this.search({ query: this.state.query, filter: this.state.filter, language: this.language, force: true });
 }

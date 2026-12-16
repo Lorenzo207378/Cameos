@@ -1,6 +1,6 @@
-import { MediaCatalogRepository, STORES } from '../MediaCatalogRepository.js';
+import { MediaCatalogRepository } from '../MediaCatalogRepository.js';
 import { movieBackend as defaultMovieBackend } from '../../backend/movies/MovieBackend.js';
-import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
+import { indexedDBService as defaultStorage, STORES } from '../../storage/IndexedDBService.js';
 import { Movie } from '../../models/Movie.js';
 import { isMediaUpcoming } from '../../models/utils/modelUtils.js';
 
@@ -114,8 +114,8 @@ export class MovieRepository extends MediaCatalogRepository {
   }
 
   /**
-   * Search movies by title or genre
-   * @param {import('../../utils/media/search.js').MediaSearchParams} [params={}]
+   * Search movies by title (online via TMDB, offline via local `STORES.MOVIES`).
+   * @param {{ query?: string, page?: number, language?: string }} [params={}]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
   async searchMovies(params = {}) {

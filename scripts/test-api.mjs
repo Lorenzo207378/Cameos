@@ -31,9 +31,6 @@ async function main() {
   const crimeSeries = await seriesBackend.getSeriesByCategory('crime', { page: 1 });
   console.log(`Category Crime TV: ${crimeSeries.results.length} serie. Prima: "${crimeSeries.results[0]?.name}"`);
 
-  const comedyByGenre = await seriesBackend.searchSeries({ searchBy: 'genre', genreId: 35, page: 1 });
-  console.log(`Genre Comedy TV: ${comedyByGenre.results.length} serie. Prima: "${comedyByGenre.results[0]?.name}"`);
-
   const search = await seriesBackend.searchSeries({ query: 'The Big Bang Theory' });
   const tbbt = search.results[0];
   console.log(`Search TV: Trovata "${tbbt?.name}" (ID: ${tbbt?.id})`);

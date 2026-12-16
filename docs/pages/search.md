@@ -1,6 +1,6 @@
 # Documentazione Pagina `Search.jsx`
 
-Documentazione tecnica della pagina [Search.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/Search.jsx) e della barra di ricerca collegata [SearchBar.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/navbar/SearchBar.jsx), responsabili della ricerca unificata multi-sezione di film, serie TV, attori, registi e generi (`/Cameos/search?q=<query>&filter=<filter>`).
+Documentazione tecnica della pagina [Search.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/Search.jsx) e della barra di ricerca collegata [SearchBar.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/navbar/SearchBar.jsx), responsabili della ricerca unificata multi-sezione di film, serie TV, attori e registi (`/Cameos/search?q=<query>&filter=<filter>`).
 
 ---
 
@@ -8,172 +8,80 @@ Documentazione tecnica della pagina [Search.jsx](file:///C:/GitHub_Repositories/
 
 ### 1.1 Architettura e interazione tra i layer
 
-La pagina applica rigorosamente l'architettura **MVVM unidirezionale** (`View -> ViewModel -> Repository -> Backend -> ApiService / IndexedDB -> Models`): né `Search.jsx` né `SearchBar.jsx` importano o interrogano mai Repository, Backend, `ApiService`, `IndexedDBService` o `catalogData.js`. La normalizzazione del contratto di ricerca e il fuzzy matching localizzato dei generi sono isolati nel modulo puro [search.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/search.js).
+La pagina applica l'architettura **MVVM unidirezionale** (`View -> ViewModel -> Repository -> Backend -> ApiService / IndexedDB -> Models`): né `Search.jsx` né `SearchBar.jsx` importano Repository, Backend, `ApiService`, `IndexedDBService` o `catalogData.js`. Il modulo [search.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/search.js) svolge esclusivamente funzioni pure di supporto (`normalizeSearchRequest`, `normalizeSearchText`).
 
 ```mermaid
 flowchart LR
     Bar["SearchBar.jsx\n(Navbar form + filtro)"] -->|"navigate /Cameos/search?q=&filter="| View["Search.jsx (View)"]
     View --> Hook["useSearchViewModel\n(sharedSearchVM)"]
-    Hook --> VM["SearchViewModel\n(search / loadMore / retrySearch)"]
-    VM -->|"title & genre"| MRepo["MovieRepository\n(MediaCatalogRepository)"]
-    VM -->|"title & genre"| SRepo["SeriesRepository\n(MediaCatalogRepository)"]
-    VM -->|"actor & director"| PRepo["PersonRepository"]
-    MRepo <--> IDB[("IndexedDBService\nQUERIES + MOVIES/SERIES\nTTL 5m")]
+    Hook --> VM["SearchViewModel\n(extends MediaCatalogViewModel\nsearchMedia / searchPeople / searchAll)"]
+    VM -->|"title"| MRepo["MovieRepository\n(router online/offline)"]
+    VM -->|"title"| SRepo["SeriesRepository\n(router online/offline)"]
+    VM -->|"actor & director"| PRepo["PersonRepository\n(router online/offline)"]
+    MRepo <--> IDB[("IndexedDBService\nMOVIES / SERIES / PERSONS")]
     SRepo <--> IDB
     PRepo <--> IDB
-    MRepo --> MBack["MovieBackend\n(_searchMedia + isExcludedMedia)"]
-    SRepo --> SBack["SeriesBackend\n(_searchMedia + isExcludedMedia)"]
-    PRepo --> PBack["PersonBackend\n(searchPeople)"]
-    MBack --> API["ApiService\n(1 GET nella lingua attiva / getGenres)"]
+    MRepo -->|"online"| MBack["MovieBackend\n(_searchMedia)"]
+    SRepo -->|"online"| SBack["SeriesBackend\n(_searchMedia)"]
+    PRepo -->|"online"| PBack["PersonBackend\n(searchPeople)"]
+    MBack --> API["ApiService\n(TMDB API v3)"]
     SBack --> API
-    PBack --> API2["ApiService\n(GET /search/person)"]
-    API --> TMDB[("TMDB API v3")]
-    API2 --> TMDB
+    PBack --> API
 ```
 
-A seconda del filtro attivo (`all`, `title`, `actor`, `director`, `genre`), la ricerca orchestra in parallelo fino a tre famiglie di sorgenti:
+A seconda del filtro attivo (`all`, `title`, `actor`, `director`), la ricerca orchestra in parallelo due famiglie di sorgenti (1 pagina per richiesta, paginazione incrementale con `{ append: true }` sugli stessi metodi di categoria):
 
-1. **Titoli (`all` / `title`)**: `MovieRepository.searchMovies` e `SeriesRepository.searchSeries` interrogano rispettivamente `/search/movie` e `/search/tv` con **1 GET** nella sola lingua attiva (`language=<normalizedLang>`), producendo due caroselli indipendenti (`Film` e `Serie TV`).
-2. **Persone (`all` / `actor` / `director`)**: `PersonRepository.searchPeople` interroga `/search/person`. In modalità `all`, `Attori` (`knownForDepartment === 'Acting'`) e `Registi` (`knownForDepartment === 'Directing'`) condividono la stessa richiesta HTTP per pagina attraverso la mappa interna `pages` (con eviction automatica su reject per permettere retry puliti).
-3. **Generi localizzati (`all` / `genre`)**: recupera i registri generi di film e serie (`getGenresList({ language })`), seleziona fino a `MAX_GENRE_MATCHES = 4` generi compatibili con [matchSearchGenres](file:///C:/GitHub_Repositories/Cameos/src/utils/media/search.js#L99-L115) (supporto a sottostringhe, diacritici ed edit distance limitata) e compone caroselli misti `type: 'mixed'` ordinati per popolarità da `/discover/movie` e `/discover/tv`, fermando automaticamente le sorgenti esaurite tramite la mappa `totals`.
-
----
-
-### 1.2 Layer ViewModel (`SearchViewModel`, `useSearchViewModel`, `BaseViewModel`)
-
-- **Singleton condiviso di sessione (`sharedSearchVM`)** ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L118-L139)):
-  - `useSearchViewModel({ query, filter, language })` sottoscrive il singleton `sharedSearchVM` (salvo iniezione esplicita di `repositories` nei test) tramite `useSyncExternalStore`.
-  - Al ritorno da una pagina di dettaglio (`Search -> MovieDetail/TVSeriesDetail/PersonDetail -> Back`) nella stessa lingua, se `sharedSearchVM.state` corrisponde già a `(normalizedQuery, normalizedFilter, searchedLanguage === normalizedLanguage)` con `hasSearched === true` (o richiesta già in corso), `useSearchViewModel` salta completamente `search()`, **preservando istantaneamente tutte le pagine `2..N` caricate nei caroselli** senza `<LoadingScreen />` né chiamate di rete.
-  - Al cambio lingua `IT <-> EN` (`searchedLanguage !== normalizedLanguage`), `useEffect` aggiorna `vm.setLanguage(language)` e riesegue `search(normalizedQuery, normalizedFilter, normalizedLanguage)` così da ottenere i risultati localizzati nella nuova lingua tramite i Repository (TTL hit immediato da IndexedDB se già cercati entro 5 minuti, oppure 1 GET per sorgente).
-- **Orchestrazione e anti-stale (`SearchViewModel`)** ([SearchViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/search/SearchViewModel.js#L30-L208)):
-  - **Stato iniziale**: `loading: false` (nessun flash `<LoadingScreen />` su `/Cameos/search` senza query); la View sincronizza lo stato rispetto alla route tramite `isRouteSynced`.
-  - **Metadati `titleKey`** ([_section](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/search/SearchViewModel.js#L59-L62)): le sezioni statiche (`movie`, `tv`, `actor`, `director`) espongono `titleKey` (`nav.movies`, `nav.tvSeries`, `search.actors`, `search.directors`) oltre a `title`, consentendo la traduzione live in `Search.jsx`; le sezioni genere lasciano `titleKey: null`.
-  - **Scansione limitata dei gap filtrati (`_loadSection`)** ([L64-L80](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/search/SearchViewModel.js#L64-L80)): se `isExcludedMedia` svuota interamente una pagina remota, avanza automaticamente fino a `MAX_SEARCH_PAGE_BATCH = 3` pagine prima di restituire la sezione, evitando di percorrere l'intero catalogo TMDB in un colpo solo.
-  - **Condivisione pagine persone con eviction su errore (`_peopleSections`)** ([L97-L123](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/search/SearchViewModel.js#L97-L123)): salva la `Promise` della pagina in `pages` per condividerla tra `actor` e `director`, ma rimuove la entry in `.catch()` (`if (pages.get(page) === request) pages.delete(page)`) così un errore transitorio su pagina `N` non blocca i tentativi successivi di `loadMore`.
-  - **Isolamento fallimenti e retry forzato**: ogni sezione cattura i propri errori impostando `section.error = true` (e `hasFailures = true`) senza invalidare le altre sezioni riuscite; se un registro generi fallisce in `_genreSections` ([L169-L171](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/search/SearchViewModel.js#L169-L171)), viene aggiunta la sentinella `{ id: 'genre-error', items: [], error: true, hasMore: false }`. [retrySearch](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/search/SearchViewModel.js#L207) invoca `this.search(this.state.query, this.state.filter, this.language, { force: true })` propagando `force: true` al batch iniziale e ai registri generi.
-  - **Anti-stale su `search` e `loadMore`**: `search` usa [BaseViewModel.runAsync](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/BaseViewModel.js#L191-L232) (`'search'`); `loadMore` ([L196-L205](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/search/SearchViewModel.js#L196-L205)) cattura `searchSeq = _requestCounters.get('search')` prima dell'`await` e scarta il risultato se nel frattempo è partita una nuova ricerca, deduplicando gli elementi per `${mediaType || section.type}:${id}`.
+1. **Titoli (`all` / `title`)**: `MovieRepository.searchMovies` e `SeriesRepository.searchSeries` interrogano `/search/movie` e `/search/tv` online (oppure `STORES.MOVIES` / `STORES.SERIES` offline nella lingua attiva).
+2. **Persone (`all` / `actor` / `director`)**: `PersonRepository.searchPeople` interroga `/search/person` online (oppure `STORES.PERSONS` offline nella lingua attiva). In modalità `all`, `SearchViewModel.searchAll` avvia in parallelo `searchPeople('actor', params)` e `searchPeople('director', params)` tramite `loadPagination`, mentre `PersonRepository._dedupeRequest` deduplica automaticamente le chiamate in volo sulla stessa `(query, page, language)` in **1 sola GET** verso TMDB.
 
 ---
 
-### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `MediaCatalogRepository`, `MovieRepository`, `SeriesRepository`, `PersonRepository`)
+### 1.2 Layer ViewModel (`SearchViewModel`, `useSearchViewModel`, `MediaCatalogViewModel`)
 
-Tutte le query di ricerca passano per [BaseRepository._executePaginatedQuery](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L212-L244) e [executeCatalogQuery](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L259-L322) (dedup in-flight `_catalogRequests`, TTL `5 min` in `STORES.QUERIES`, Network-First + fallback offline su `cameos_pwa_db` v3):
-
-| Metodo Repository | Store principale | Formato `cacheKey` | Effetti secondari / Fallback offline |
-| :--- | :--- | :--- | :--- |
-| `MovieRepository.searchMovies` ([MovieRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js)) → [MediaCatalogRepository._executeMediaSearch](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js) | `STORES.QUERIES` | `search_movies:language=<l>&page=<p>&query=<q>` oppure `search_movies_by_genre:genreId=<id>&language=<l>&page=<p>` | Salva i singoli `Movie` in `STORES.MOVIES` (`isComplete: false`) **solo se assenti** (`shouldReplace: (existing) => !existing`); rifiltra `isExcludedMedia` anche da cache; offline serve le sole query già memorizzate in `STORES.QUERIES` per la lingua attiva |
-| `SeriesRepository.searchSeries` ([SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js)) → `_executeMediaSearch` | `STORES.QUERIES` | `search_series:language=<l>&page=<p>&query=<q>` oppure `search_series_by_genre:genreId=<id>&language=<l>&page=<p>` | Come sopra su `STORES.SERIES` e modello `Series` |
-| [MediaCatalogRepository.getGenresList](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js) (ereditato da `MovieRepository` / `SeriesRepository`) | `STORES.QUERIES` | `genres_movie:language=<l>` / `genres_tv:language=<l>` | Cache TTL `5 min` isolata per lingua con fallback offline nella sola lingua attiva |
-| `PersonRepository.searchPeople` ([PersonRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/person/PersonRepository.js)) | `STORES.QUERIES` | `search_people:language=<l>&page=<p>&query=<q>` | Non scrive record parziali in `STORES.PERSONS`, preservando integralmente eventuali profili completi già salvati |
-
-Per il flusso completo di smistamento locale/remoto, TTL indipendenti per lingua e isolamento offline vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
+- **Hook puro allineato agli altri ViewModel (`useSearchViewModel`)** ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js)):
+  - Sottoscrive `sharedSearchVM` tramite `useSyncExternalStore` senza effetti collaterali nascosti nell'hook; il trigger `useEffect` vive direttamente in `Search.jsx`, coerente con tutte le altre pagine revisionate.
+- **Ereditarietà e paginazione unificata (`SearchViewModel extends MediaCatalogViewModel`)** ([SearchViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/search/SearchViewModel.js), [pagination.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/pagination.js)):
+  - Dipendenze esplicite (`movieRepository`, `seriesRepository`, `personRepository`) e nessun metodo privato di supporto.
+  - Stato allineato 1:1 a `MovieViewModel` e `SeriesViewModel`: `sections` contiene i soli metadati serializzabili delle sezioni (`id`, `kind`, `type`, `titleKey`), mentre gli item vivono in `categoryResults` e lo stato di paginazione/errore in `categoryPagination` (`page`, `totalPages`, `hasMore`, `loadingMore`, `loading`, `error`, `language`), gestiti direttamente da `this.loadPagination`.
+  - Metodi pubblici (1:1 con `MovieViewModel` e `SeriesViewModel`, senza wrapper `loadMore`): `searchMedia(mediaType, params)` e `searchPeople(role, params)` restituiscono direttamente `this.loadPagination(...)` sia a pagina 1 sia con `{ append: true }`; `searchAll` orchestra film, serie, attori e registi in parallelo per `filter === 'all'`; `search` funge da entry point con idempotenza su rivisita e invalidazione dei contatori `searchPagination_*` al cambio ricerca; `retrySearch` rilancia `search` con `force: true`.
+  - **Isolamento fallimenti e retry forzato**: gli errori per singola sezione restano isolati in `categoryPagination[id].error` senza bloccare le sezioni riuscite. `retrySearch()` rilancia `search({ ..., force: true })`.
 
 ---
 
-### 1.4 Layer Backend & Sorgente Remota (`BaseBackend`, `PersonBackend`, `ApiService`)
+### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `MediaCatalogRepository`, `PersonRepository`)
 
-- **`BaseBackend._searchMedia`** ([BaseBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/BaseBackend.js)) invocato da `MovieBackend.searchMovies` e `SeriesBackend.searchSeries`:
-  - `searchBy: 'title'` → [ApiService.searchMovie](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js) / `searchTv` (**1 GET** nella lingua attiva verso `/search/movie` e `/search/tv`).
-  - `searchBy: 'genre'` → [ApiService.searchMoviesByGenre](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js) / `searchSeriesByGenre` (**1 GET** nella lingua attiva verso `/discover/movie` e `/discover/tv` con `with_genres`).
-  - Applica `isExcludedMedia` sia sul payload grezzo sia sul modello istanziato (`Movie`/`Series`), rimuovendo documentari (`99`), talk show (`10767`), reality (`10764`), news (`10763`), premiazioni e contenuti `video: true`.
-- **`PersonBackend.searchPeople`** ([PersonBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/person/PersonBackend.js)) → [ApiService.searchPeople](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js) (`GET /search/person` nella lingua attiva): mantiene l'ordinamento per rilevanza di TMDB e mappa i risultati in modelli [Person](file:///C:/GitHub_Repositories/Cameos/src/models/Person.js). *(Nota: il matching per sottostringa arbitraria sui nomi persona non è supportato nativamente dall'API TMDB.)* Per i dettagli su URL e immagini vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
+I Repository fungono da **router trasparente Online / Offline** (dedup in-flight tramite `BaseRepository._dedupeRequest`):
+
+| Metodo Repository | Comportamento Online | Comportamento Offline |
+| :--- | :--- | :--- |
+| `MovieRepository.searchMovies` → [MediaCatalogRepository._executeMediaSearch](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js) | Chiama `MovieBackend.searchMovies` (dedup in-flight) e salva i singoli `Movie` in `STORES.MOVIES` (`isComplete: false` solo se assenti); su errore di rete ripiega sui match locali se presenti, altrimenti propaga l'errore | Scansiona `STORES.MOVIES` filtrando `record.language === lang` e `!isExcludedMedia`; matcha per titolo normalizzato (`title` / `originalTitle`), deduplica per `id` (preferendo `isComplete: true`), ordina per `popularity` desc → `{ page: 1, total_pages: 1, results }` |
+| `SeriesRepository.searchSeries` → `_executeMediaSearch` | Come sopra su `SeriesBackend` e `STORES.SERIES` | Come sopra su `STORES.SERIES` (`name` / `originalName`) e modello `Series` |
+| `PersonRepository.searchPeople` ([PersonRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/person/PersonRepository.js)) | Chiama `PersonBackend.searchPeople` (dedup in-flight) senza scrivere record parziali in `STORES.PERSONS`; su errore di rete ripiega sui match locali se presenti | Scansiona `STORES.PERSONS` filtrando `record.language === lang` e match normalizzato su `name`, ordina per `popularity` desc → `{ page: 1, total_pages: 1, results }` |
 
 ---
 
-### 1.5 Giustificazione dei parametri impiegati
+### 1.4 Layer Backend & Sorgente Remota (`MediaCatalogBackend`, `PersonBackend`, `ApiService`)
 
-| Parametro | Layer / Chiamata | Valore in `Search.jsx` | Motivazione tecnica |
-| :--- | :--- | :--- | :--- |
-| `q` (`query`) | `useSearchParams()` → `normalizeSearchRequest` | Trimmato (`''` se assente/spazi) | Evita ricerche vuote e garantisce coerenza chiave tra URL, `SearchBar`, `sharedSearchVM` e UI. |
-| `filter` | `useSearchParams()` → `normalizeSearchRequest` | `'all' \| 'title' \| 'actor' \| 'director' \| 'genre'` | Valori sconosciuti ripiegano automaticamente su `'all'`, prevenendo sezioni vuote o chiamate non gestite. |
-| `language` / `normalizedLang` | `useSearchViewModel` → `SearchViewModel` | `'it-IT'` o `'en-US'` | Definisce lingua della ricerca, chiave cache per lingua e registri generi (`searchedLanguage`); al cambio lingua `useSearchViewModel` riesegue `search()` nella nuova lingua (TTL hit locale immediato se già cercata entro 5 minuti). |
-| `force` | `retrySearch()` → `search(..., { force: true })` | `true` solo su `Riprova` | Bypassa il TTL di 5 minuti se online su tentativo esplicito dell'utente; resta omesso in `search()` iniziale e in `loadMore()`. |
-| `MAX_SEARCH_PAGE_BATCH` | `SearchViewModel._loadSection` | `3` | Salta fino a 3 pagine consecutive svuotate dai filtri `isExcludedMedia` senza scorrere indefinitamente l'API TMDB. |
-| `MAX_GENRE_MATCHES` | `matchSearchGenres` | `4` | Limita a 4 caroselli genere contemporanei per query generiche (es. prefissi brevi). |
-| `showRoles` | `CastCarousel` in `Search.jsx` | `false` | Nei risultati di ricerca una persona non appartiene a uno specifico titolo: nasconde la didascalia personaggio/ruolo e il toggle espansione di `PersonCard`. |
+- **`MediaCatalogBackend._searchMedia`** ([MediaCatalogBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/base/MediaCatalogBackend.js)): chiama `ApiService.searchMovie` / `ApiService.searchTv` per titolo, filtra `isExcludedMedia` e istanzia `Movie` / `Series`.
+- **`PersonBackend.searchPeople`** ([PersonBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/person/PersonBackend.js)): chiama `ApiService.searchPeople` (`GET /search/person`) e mappa i risultati in `Person`.
 
 ---
 
 ## Parte 2 — Visualizzazione (Struttura, Componenti, Hooks e Props)
 
-### 2.1 Struttura della pagina e gestione degli stati
+### 2.1 Struttura della pagina e responsabilità allineate alle altre pagine
 
-La route `/Cameos/search` in [App.jsx](file:///C:/GitHub_Repositories/Cameos/src/App.jsx#L36) monta `<Search />` senza `key`, mantenendo l'istanza attiva tra ricerche consecutive mentre [SearchBar.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/navbar/SearchBar.jsx#L43-L45) naviga con `replace: Boolean(searchMatch)` affinché il pulsante Indietro riporti direttamente alla pagina di origine. Lo styling di pagina è governato da [searchPage.css](file:///C:/GitHub_Repositories/Cameos/src/css/pages/searchPage.css) (incluso `padding-block-start` responsivo e `padding-bottom` con `env(safe-area-inset-bottom, 0px)` senza conflitti `!important` Bootstrap).
+`Search.jsx` segue lo stesso contratto delle altre pagine revisionate (`Movies.jsx`, `TVSeries.jsx`, `MovieCategory.jsx`, `TVSeriesCategory.jsx`): legge i parametri di route, legge `isOffline` da [NetworkContext.jsx](file:///C:/GitHub_Repositories/Cameos/src/contexts/NetworkContext.jsx) mostrando un banner `alert-warning` quando l'utente è offline, invoca `search` nel proprio `useEffect`, memoizza la mappa `loadMoreBySection` con `useMemo` invocando direttamente `searchMedia` / `searchPeople` con `{ query, append: true, language: normalizedLang }`, usa `useCallback` per `handleRetry` e mostra `<LoadingScreen />`, banner `role="alert"` + `Riprova`, prompt iniziale, `common.noResults` oppure i caroselli `MediaCarousel` / `CastCarousel` per ogni sezione non vuota (`categoryResults[section.id].length > 0`).
 
-```mermaid
-flowchart TD
-    Route["Search.jsx (/Cameos/search?q=&filter=)"]
-    Route -->|"isLoading (loading || (query && !isRouteSynced))"| Loader["LoadingScreen"]
-    Route -->|"pronto"| Page["div.search-page"]
+### 2.2 Utilizzo degli Hooks
 
-    Page --> Header["Header: back-btn + h1 search.title + p.search-page-query (solo se query non vuota)"]
-    Page -->|"hasError"| Alert["div role='alert': common.error + Riprova (force:true)"]
-    Page -->|"(!isRouteSynced || !hasSearched) && !hasError"| Prompt["p: search.prompt"]
-    Page -->|"isRouteSynced && hasSearched && !visibleSections.length && !hasError"| Empty["p: common.noResults"]
-    Page -->|"visibleSections (items > 0 || hasMore)"| List["Lista sezioni visibili"]
-
-    List -->|"!items.length && hasMore"| MoreFallback["section aria-label: h3 + pulsante Altri risultati / Caricamento"]
-    List -->|"kind === 'people'"| Cast["div.mb-4 -> CastCarousel (section + CarouselHeading + spinner isLoadingMore)"]
-    List -->|"kind === 'media'"| Media["div.mb-4 -> MediaCarousel (section + CarouselHeading + type movie/tv/mixed)"]
-```
-
-#### Stati di visualizzazione
-- **Query vuota (`/Cameos/search`)**: `loading` parte da `false` e `isRouteSynced` è `true` → mostra subito `t('search.prompt')` senza `<LoadingScreen />` e senza `<p className="search-page-query">` vuoto.
-- **Cambio route tra query diverse (`q=a` → `q=b` o `q=a` → `''`)**: `isRouteSynced` isola `sections`, `error`, `hasSearched` e `hasFailures` tramite `visibleSections` e `hasError` finché il nuovo stato non è allineato, evitando qualsiasi flash dei caroselli precedenti.
-- **Ritorno da pagina dettaglio (`Back`)**: `sharedSearchVM` è già sincronizzato (`isRouteSynced === true`, `loading === false`) → ripristina immediatamente caroselli e pagine `2..N` senza loader né re-fetch.
-- **Batch filtrato vuoto con `hasMore: true`**: la sezione rimane in `visibleSections`, quindi `!visibleSections.length` è `false` e sopprime il messaggio contraddittorio `common.noResults`; viene renderizzato un `<section>` dedicato con pulsante `Altri risultati` (che mostra spinner + `common.loading` durante `section.isLoadingMore`).
-- **Sezioni vuote senza `hasMore` e sentinella `genre-error`**: filtrate fuori da `visibleSections`, eliminando `<section>` vuote nel DOM e qualsiasi warning `PropTypes` su `MediaCarousel`, mentre `hasError` mantiene visibile il banner `role="alert"` con `Riprova`.
-- **Struttura semantica**: `Search.jsx` usa `<div className="mb-4">` intorno a `CastCarousel` e `MediaCarousel`, lasciando a `<Carousel>` l'unico `<section className="responsive-carousel">` con il relativo `<CarouselHeading>` (`<h3>`), senza `<section>` annidate, prop extra o Context dedicati.
-
----
-
-### 2.2 Utilizzo degli Hooks e motivazioni
-
-| Hook | Codice / Dipendenze | Come funziona e perché viene usato |
+| Hook | Codice / Dipendenze | Motivazione |
 | :--- | :--- | :--- |
-| `useSearchParams()` | `const [params] = useSearchParams()` | Legge reattivamente `?q=` e `?filter=` dall'URL, normalizzandoli tramite `normalizeSearchRequest`. |
-| `useTranslation()` | `{ t, normalizedLang }` | Risolve le stringhe UI, i titoli delle sezioni statiche tramite `section.titleKey` (`t(section.titleKey)`) e il tag lingua per `useSearchViewModel`. |
-| `useSearchViewModel({ query, filter, language })` | Destrutturazione diretta di stato e `retrySearch` | Sottoscrive `sharedSearchVM` via `useSyncExternalStore`; avvia `search()` quando cambiano `query`, `filter` o `normalizedLanguage` rispetto a `(state.query, state.filter, state.searchedLanguage)`, saltando il fetch sul ritorno da un dettaglio nella stessa lingua. |
-| `useScrollToTop(\`${query}:${filter}\`, !isLoading)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L71-L86) | Imposta `scrollRestoration = 'manual'` e riporta lo scroll a `(0, 0)` a ogni cambio di query o filtro una volta completato il caricamento. |
-| `useGoBack(APP_ROUTES.movies)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L55-L60) | Torna alla pagina precedente nella history interna (preservata da `SearchBar` con `replace: true` su ricerche consecutive) o ripiega su `/Cameos/movies` in caso di accesso diretto. |
-
----
-
-### 2.3 Componenti e Parametri (Props)
-
-#### 1. `SearchBar` / `SearchInput` ([SearchBar.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/navbar/SearchBar.jsx))
-Integrata nella [Navbar.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/navbar/Navbar.jsx), sincronizza automaticamente input e dropdown filtro (`Tutti`/`All`, `Film e serie`/`Movies & series`, `Attori`/`Actors`, `Registi`/`Directors`, `Generi`/`Genres`) montando `SearchInput` con `key={`${location.pathname}:${location.search}`}`.
-
-| Prop (`SearchInput`) | Tipo | Default | Ruolo |
-| :--- | :--- | :--- | :--- |
-| `initialQuery` | `string` *(req)* | — | Valore iniziale normalizzato del campo `input[type="search"]` |
-| `initialFilter` | `string` *(req)* | — | Valore iniziale normalizzato del filtro dropdown (`all`, `title`, `actor`, `director`, `genre`) |
-
-#### 2. `MediaCarousel` ([MediaCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCarousel.jsx))
-Renderizza le sezioni `movie`, `tv` e `genre-*` (`type="mixed"` con badge icona Film/TV in `MediaCard`).
-
-| Prop | Tipo | Valore passato da `Search.jsx` | Ruolo |
-| :--- | :--- | :--- | :--- |
-| `title` | `string` *(req)* | `sectionTitle` | Titolo `CarouselHeading` della sezione carosello |
-| `items` | `Array<Object>` | `section.items` | Modelli `Movie`/`Series` (o proiezioni `_mediaItem` con `mediaType` per sezioni `mixed`) |
-| `type` | `'movie' \| 'tv' \| 'mixed'` | `section.type` | Determina rotta dettaglio, `showType` su `mixed` e chiavi delle card |
-| `onLoadMore` | `() => Promise<void>` | `section.onLoadMore` | Invoca `SearchViewModel.loadMore(section.id)` su scroll/freccia |
-| `hasMore` | `boolean` | `section.hasMore` | Abilita caricamento incrementale e freccia avanti oltre il viewport corrente |
-| `isLoadingMore` | `boolean` | `section.isLoadingMore` | Mostra lo spinner `.carousel-loading` in coda al track e blocca richieste duplicate |
-
-#### 3. `CastCarousel` ([CastCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CastCarousel.jsx))
-Renderizza le sezioni `actor` e `director` tramite [PersonCard](file:///C:/GitHub_Repositories/Cameos/src/components/person/PersonCard.jsx) (link canonico verso `/Cameos/person/:id`).
-
-| Prop | Tipo | Valore passato da `Search.jsx` | Ruolo |
-| :--- | :--- | :--- | :--- |
-| `title` | `string` | `sectionTitle` | Titolo `CarouselHeading` della sezione carosello |
-| `cast` | `Array<Object>` | `section.items` | Lista di `Person` filtrati per reparto (`Acting` / `Directing`) con `personCredits` |
-| `limit` | `number` | `section.items.length` | Espone tutte le persone caricate nelle pagine accumulate senza troncare al default `20` |
-| `showRoles` | `boolean` | `false` | Nasconde il ruolo/personaggio sotto il nome persona nei risultati di ricerca |
-| `onLoadMore` | `() => Promise<void>` | `section.onLoadMore` | Invoca `SearchViewModel.loadMore(section.id)` condividendo la pagina persone |
-| `hasMore` | `boolean` | `section.hasMore` | Abilita paginazione orizzontale su scroll e freccia destra |
-| `isLoadingMore` | `boolean` | `section.isLoadingMore` | Mostra lo spinner `.carousel-loading` in coda al track durante il caricamento |
-
-#### 4. Componenti condivisi di supporto
-- **`Carousel`** ([Carousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/Carousel.jsx)): contenitore orizzontale condiviso (`<section className="responsive-carousel">`) con `useCarouselNavigation` per navigazione a frecce e prefetch su scroll.
-- **`LoadingScreen`** ([LoadingScreen.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/LoadingScreen.jsx)): velo di caricamento full-screen mostrato solo durante una nuova ricerca in corso (`isLoading`).
+| `useSearchParams()` | `const [params] = useSearchParams()` | Legge `?q=` e `?filter=` normalizzati con `normalizeSearchRequest` (`all`, `title`, `actor`, `director`). |
+| `useTranslation()` | `{ t, normalizedLang }` | Traduce titoli statici (`section.titleKey`), UI e fornisce il tag lingua al ViewModel. |
+| `useNetwork()` | `const { isOffline } = useNetwork()` | Legge lo stato di connettività da [NetworkContext.jsx](file:///C:/GitHub_Repositories/Cameos/src/contexts/NetworkContext.jsx) per mostrare il banner offline e aggiornare la ricerca sulle transizioni online/offline. |
+| `useSearchViewModel({ language })` | Destrutturazione diretta di stato e azioni (`search`, `searchMedia`, `searchPeople`, `retrySearch`) | Sottoscrive `sharedSearchVM` via `useSyncExternalStore`. |
+| `useEffect` | Deps: `[query, filter, normalizedLang, isOffline, search]` | Avvia la ricerca al cambio route, lingua o stato di connettività (idempotente su rivisita invariata). |
+| `useMemo` (`visibleSections`, `loadMoreBySection`) | Dipendenze minime su `sections`, `categoryResults`, `query`, `normalizedLang`, `searchPeople`, `searchMedia` | Filtra le sezioni con risultati (`categoryResults[section.id]`) e prepara handler stabili per sezione che invocano direttamente `searchMedia`/`searchPeople` con `{ append: true }` fuori dal `.map()`, speculare a `Movies.jsx`. |
+| `useCallback` (`handleRetry`) | Deps: `[retrySearch]` | Callback stabile per il pulsante `Riprova`. |
+| `useScrollToTop` / `useGoBack` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/domUtils.js) | Ripristina lo scroll a `(0, 0)` a ricerca pronta e gestisce il pulsante Indietro con fallback su `/Cameos/movies`. |

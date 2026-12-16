@@ -1,12 +1,11 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
 import { isMediaUpcoming } from '../../models/utils/modelUtils.js';
-import { normalizeMediaSearch, emptySearchPage } from '../../utils/media/search.js';
 import { getExcludedGenresParam, isExcludedMedia } from '../../utils/media/mediaLabels.js';
 
 /**
  * MediaCatalogBackend
  * Operazioni remote condivise esclusivamente dai backend di catalogo TMDB (MovieBackend e SeriesBackend):
- * prossime uscite, categorie, trending, generi e ricerca per titolo o genere.
+ * prossime uscite, categorie, trending e ricerca per titolo.
  * @template T
  */
 export class MediaCatalogBackend {
@@ -20,14 +19,6 @@ export class MediaCatalogBackend {
     this.mediaType = mediaType;
     /** @type {function(new:T, Object)} */
     this.ModelClass = /** @type {any} */ (ModelClass);
-  }
-
-  /**
-   * Recupera l'elenco localizzato dei generi per il tipo di media del backend (`movie` o `tv`).
-   * @param {Record<string, any>} [params={}]
-   */
-  async getGenresList(params = {}) {
-    return this.apiService.getGenres(this.mediaType, params);
   }
 
   /**
@@ -127,42 +118,27 @@ export class MediaCatalogBackend {
   }
 
   /**
-   * Ricerca remota condivisa tra MovieBackend e SeriesBackend (titolo o genere).
-   * @param {import('../../utils/media/search.js').MediaSearchParams} [params={}]
+   * Ricerca remota condivisa tra MovieBackend e SeriesBackend per titolo.
+   * @param {{ query?: string, page?: number, language?: string }} [params={}]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<T> }>}
    */
-  async _searchMedia(params = {}) {
-    const search = normalizeMediaSearch(params);
-    const { searchBy, query, page, language } = search;
-    const isMovie = this.mediaType === 'movie';
-    let data;
-
-    if (searchBy === 'title') {
-      if (!query) return emptySearchPage();
-      data = isMovie
-        ? await this.apiService.searchMovie({ query, page, language })
-        : await this.apiService.searchTv({ query, page, language });
-    } else {
-      // Se manca `genreId`, risolve il nome genere localizzato interrogando il registro generi TMDB.
-      let genreId = search.genreId;
-      if (!genreId) {
-        const genresData = await this.getGenresList({ language });
-        const targetGenre = query.toLowerCase();
-        genreId = genresData.genres?.find((genre) => genre.name.toLowerCase() === targetGenre)?.id;
-        if (!genreId) return emptySearchPage(page);
-      }
-      data = isMovie
-        ? await this.apiService.searchMoviesByGenre({ genreId, page, language })
-        : await this.apiService.searchSeriesByGenre({ genreId, page, language });
+  async _searchMedia({ query = '', page = 1, language = undefined } = {}) {
+    const normalizedPage = Math.max(1, Math.trunc(Number(page) || 1));
+    const trimmedQuery = String(query ?? '').trim();
+    if (!trimmedQuery) {
+      return { page: normalizedPage, total_pages: 0, total_results: 0, results: [] };
     }
 
-    // Il primo filtro scarta i contenuti video/esclusi presenti sul payload grezzo;
-    // il secondo verifica anche i titoli risolti sul modello di dominio.
+    const data = this.mediaType === 'movie'
+      ? await this.apiService.searchMovie({ query: trimmedQuery, page: normalizedPage, language })
+      : await this.apiService.searchTv({ query: trimmedQuery, page: normalizedPage, language });
+
+    // Scarta i contenuti esclusi sul payload grezzo e poi sul modello istanziato.
     const results = (data.results || [])
       .filter((item) => !isExcludedMedia(item))
       .map((item) => new this.ModelClass(item))
       .filter((model) => !isExcludedMedia(model));
 
-    return { ...data, results };
+    return this._mapPaginatedResults({ ...data, results });
   }
 }

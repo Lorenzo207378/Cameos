@@ -1202,8 +1202,9 @@ window.mountSearchEdge = async (mode = 'ok', initialEntry = '/Cameos/search?q=dr
   ]);
   viewModels.resetSharedViewModels();
   const vm = viewModels.getSharedSearchViewModel();
-  const originalMedia = vm.media;
-  const originalPeople = vm.people;
+  const originalMovieRepo = vm.movieRepository;
+  const originalSeriesRepo = vm.seriesRepository;
+  const originalPersonRepo = vm.personRepository;
   let currentMode = mode;
   window.searchEdgeStats = { calls: [], consoleErrors: [] };
   window.setSearchEdgeMode = (nextMode) => { currentMode = nextMode; };
@@ -1214,21 +1215,14 @@ window.mountSearchEdge = async (mode = 'ok', initialEntry = '/Cameos/search?q=dr
   };
 
   const movieRepo = {
-    getGenresList: async (params = {}) => {
-      window.searchEdgeStats.calls.push({ kind: 'genres', type: 'movie', ...params });
-      if (currentMode === 'genre-error') throw new Error('Genre list unavailable');
-      return { genres: [{ id: 18, name: 'Dramma' }] };
-    },
     searchMovies: async (params = {}) => {
       window.searchEdgeStats.calls.push({ kind: 'media', type: 'movie', ...params });
+      if (currentMode === 'title-error') throw new Error('Movie search unavailable');
       const page = params.page || 1;
-      if (currentMode === 'filtered-empty-batch' && page <= 3) {
-        return { page, total_pages: 4, results: [] };
-      }
       const isEn = String(params.language || '').startsWith('en');
       return {
         page,
-        total_pages: currentMode === 'filtered-empty-batch' ? 4 : 2,
+        total_pages: 2,
         results: Array.from({ length: 12 }, (_, idx) => new Movie({
           id: page * 100 + idx + 1,
           title: isEn ? 'Movie P' + page + '-' + (idx + 1) + ' EN' : 'Film P' + page + '-' + (idx + 1) + ' IT',
@@ -1239,21 +1233,14 @@ window.mountSearchEdge = async (mode = 'ok', initialEntry = '/Cameos/search?q=dr
     }
   };
   const seriesRepo = {
-    getGenresList: async (params = {}) => {
-      window.searchEdgeStats.calls.push({ kind: 'genres', type: 'tv', ...params });
-      if (currentMode === 'genre-error') throw new Error('Genre list unavailable');
-      return { genres: [{ id: 18, name: 'Dramma' }] };
-    },
     searchSeries: async (params = {}) => {
       window.searchEdgeStats.calls.push({ kind: 'media', type: 'tv', ...params });
       return { page: params.page || 1, total_pages: 1, results: [] };
     }
   };
-  vm.media = [
-    { type: 'movie', repository: movieRepo, search: (params) => movieRepo.searchMovies(params), titleKey: 'nav.movies' },
-    { type: 'tv', repository: seriesRepo, search: (params) => seriesRepo.searchSeries(params), titleKey: 'nav.tvSeries' }
-  ];
-  vm.people = {
+  vm.movieRepository = movieRepo;
+  vm.seriesRepository = seriesRepo;
+  vm.personRepository = {
     searchPeople: async (params = {}) => {
       window.searchEdgeStats.calls.push({ kind: 'people', ...params });
       const page = params.page || 1;
@@ -1282,8 +1269,9 @@ window.mountSearchEdge = async (mode = 'ok', initialEntry = '/Cameos/search?q=dr
 
   window.restoreSearchEdge = () => {
     console.error = originalConsoleError;
-    vm.media = originalMedia;
-    vm.people = originalPeople;
+    vm.movieRepository = originalMovieRepo;
+    vm.seriesRepository = originalSeriesRepo;
+    vm.personRepository = originalPersonRepo;
     viewModels.resetSharedViewModels();
   };
 
@@ -2453,14 +2441,14 @@ try {
   await until('Boolean(document.querySelector("section:has(h2[title=\\"Film\\"]) .media-card-title")) && Boolean(document.querySelector("section:has(h2[title=\\"Attori\\"]) .cast-card-name"))', 'Search must render localized movie and actor carousels');
   assert.equal(await evaluate('document.querySelectorAll(".search-page section section").length'), 0, 'Search must not render nested <section> landmarks');
   assert.equal(await evaluate('document.querySelectorAll("section:has(h2[title=\\"Serie TV\\"])").length'), 0, 'Empty sections with hasMore=false must not render empty <section> boxes');
-  await evaluate('window.searchEdgeVm.loadMore("movie")');
+  await evaluate('window.searchEdgeVm.searchMedia("movie", { append: true })');
   await until('document.querySelectorAll("section:has(h2[title=\\"Film\\"]) .media-card-title").length === 24', 'Movie search loadMore must append page 2');
   const searchCallsBeforeLang = await evaluate('window.searchEdgeStats.calls.length');
   await evaluate('window.switchSearchEdgeLanguage("en")');
   await until('Boolean(document.querySelector("section:has(h2[title=\\"Movies\\"]) .media-card-title")) && Boolean(document.querySelector("section:has(h2[title=\\"Actors\\"])"))', 'Language switch on Search must reload results in the new language');
   assert.ok((await evaluate('window.searchEdgeStats.calls.length')) > searchCallsBeforeLang, 'Language switch on Search must request en-US from repositories');
   assert.equal(await evaluate('document.querySelector("section:has(h2[title=\\"Movies\\"]) .media-card-title")?.textContent'), 'Movie P1-1 EN', 'Movie cards must update to EN on Search');
-  await evaluate('window.searchEdgeVm.loadMore("movie")');
+  await evaluate('window.searchEdgeVm.searchMedia("movie", { append: true })');
   await until('document.querySelectorAll("section:has(h2[title=\\"Movies\\"]) .media-card-title").length === 24', 'Movie search loadMore in EN must append page 2');
   const searchCallsAfterEn = await evaluate('window.searchEdgeStats.calls.length');
   await evaluate('window.navigateSearchEdge("/Cameos/movie/101")');
@@ -2471,22 +2459,21 @@ try {
   assert.equal(await evaluate('window.searchEdgeStats.consoleErrors.length'), 0, 'Search rendering must emit zero console errors or PropTypes warnings');
   await evaluate('window.restoreSearchEdge()');
 
-  await evaluate('window.mountSearchEdge("filtered-empty-batch", "/Cameos/search?q=filtered&filter=title")');
-  await until('Boolean(document.querySelector("section[aria-label=\\"Film\\"] button"))', 'Filtered empty batch with hasMore=true must render More Results button');
-  assert.equal(await evaluate('document.querySelector(".search-page").textContent.includes("Nessun risultato")'), false, 'Filtered empty batch with hasMore=true must not display contradictory No Results message');
-  await evaluate('document.querySelector("section[aria-label=\\"Film\\"] button").click()');
-  await until('document.querySelectorAll("section:has(h2[title=\\"Film\\"]) .media-card-title").length === 12', 'Clicking More Results on filtered empty batch must load page 4');
-  await evaluate('window.restoreSearchEdge()');
-
-  await evaluate('window.mountSearchEdge("genre-error", "/Cameos/search?q=dram&filter=genre")');
-  await until('Boolean(document.querySelector(".search-page [role=alert]"))', 'Genre registry error must display alert with Retry');
-  assert.equal(await evaluate('window.searchEdgeStats.consoleErrors.length'), 0, 'genre-error sentinel must not trigger MediaCarousel PropTypes warning');
-  assert.equal(await evaluate('document.querySelectorAll(".search-page section").length'), 0, 'genre-error sentinel must not leave an empty <section> in DOM');
+  await evaluate('window.mountSearchEdge("title-error", "/Cameos/search?q=nolan&filter=title")');
+  await until('Boolean(document.querySelector(".search-page [role=alert]"))', 'Search failure must display alert with Retry');
+  assert.equal(await evaluate('window.searchEdgeStats.consoleErrors.filter((m) => /Warning:|PropTypes|React/i.test(m)).length'), 0, 'Search error must not trigger React or PropTypes warnings');
+  assert.equal(await evaluate('document.querySelectorAll(".search-page section").length'), 0, 'Search error must not leave an empty <section> in DOM');
   await evaluate('window.setSearchEdgeMode("ok"); document.querySelector(".search-page [role=alert] button").click()');
-  await until('!document.querySelector(".search-page [role=alert]") && document.querySelectorAll("section:has(h2[title=\\"Dramma\\"]) .media-card-title").length === 12', 'Search Retry must recover failed genre section');
+  await until('!document.querySelector(".search-page [role=alert]") && document.querySelectorAll("section:has(h2[title=\\"Film\\"]) .media-card-title").length === 12', 'Search Retry must recover failed title section');
   assert.equal(await evaluate('window.searchEdgeStats.calls.at(-1)?.force'), true, 'Search Retry must forward force:true to repositories');
+  await evaluate('window.setCameosOffline(true)');
+  try {
+    await until('Boolean(document.querySelector(".search-page .alert-warning[role=status]"))', 'Going offline on Search must display offline notice banner via NetworkContext');
+  } finally {
+    await evaluate('window.setCameosOffline(null)');
+  }
   await evaluate('window.restoreSearchEdge()');
-  console.log('PASS Search.jsx shared ViewModel back-nav preservation, per-language live switch, empty-batch hasMore UX, genre-error sentinel cleanliness and force:true retry');
+  console.log('PASS Search.jsx shared ViewModel back-nav preservation, per-language live switch, error recovery, NetworkContext offline banner and force:true retry');
 
   await evaluate('window.mountTranslatedCards()');
   await until('document.querySelector(".media-card-title")?.textContent === "Film italiano"','Cards must start with the active Italian language');

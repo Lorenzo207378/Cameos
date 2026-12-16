@@ -22,8 +22,7 @@ function SearchInput({ initialQuery, initialFilter }) {
     { value: 'all', label: t('search.all') },
     { value: 'title', label: t('search.media') },
     { value: 'actor', label: t('search.actors') },
-    { value: 'director', label: t('search.directors') },
-    { value: 'genre', label: t('search.genres') }
+    { value: 'director', label: t('search.directors') }
   ];
   const selected = options.find((option) => option.value === filter) || options[0];
 

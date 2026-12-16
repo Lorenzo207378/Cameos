@@ -162,12 +162,11 @@ export class SeriesBackend extends MediaCatalogBackend {
   }
 
   /**
-   * Search TV series by title or genre.
-   * @param {import('../../utils/media/search.js').MediaSearchParams} [params={}]
+   * Search TV series by title.
+   * @param {{ query?: string, page?: number, language?: string }} [params={}]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
   async searchSeries(params = {}) {
-    // Blank spaces are removed by the shared search normalizer.
     return this._searchMedia(params);
   }
 

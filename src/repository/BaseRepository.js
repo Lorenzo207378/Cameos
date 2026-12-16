@@ -263,6 +263,29 @@ export class BaseRepository {
   }
 
   /**
+   * Deduplica richieste concorrenti con la stessa chiave in-flight.
+   * @protected
+   * @template T
+   * @param {string} key
+   * @param {() => Promise<T>} task
+   * @returns {Promise<T>}
+   */
+  async _dedupeRequest(key, task) {
+    if (this._catalogRequests.has(key)) {
+      console.info(`[Repository] IN-FLIGHT DEDUP -> ${key}`);
+      return this._catalogRequests.get(key);
+    }
+
+    const request = task();
+    this._catalogRequests.set(key, request);
+    try {
+      return await request;
+    } finally {
+      this._catalogRequests.delete(key);
+    }
+  }
+
+  /**
    * Reuse fresh catalog records and share simultaneous requests for the same query.
    * @template T
    * @param {Object} options
@@ -285,16 +308,11 @@ export class BaseRepository {
     isRecordValid = () => true
   }) {
     const key = `${storeName}:${context}`;
-    if (this._catalogRequests.has(key)) {
-      console.info(`[Repository] IN-FLIGHT DEDUP -> ${key}`);
-      return this._catalogRequests.get(key);
-    }
+    return this._dedupeRequest(key, async () => {
+      let prefetchedRecord;
+      let hasPrefetched = false;
+      const getLocalWithPrefetch = async () => (hasPrefetched ? getLocal(prefetchedRecord) : getLocal());
 
-    let prefetchedRecord;
-    let hasPrefetched = false;
-    const getLocalWithPrefetch = async () => (hasPrefetched ? getLocal(prefetchedRecord) : getLocal());
-
-    const request = (async () => {
       let cacheReason = force ? 'force refresh' : 'cache miss';
       if (!force) {
         try {
@@ -330,14 +348,7 @@ export class BaseRepository {
         getLocal: getLocalWithPrefetch,
         _cacheReason: cacheReason
       });
-    })();
-
-    this._catalogRequests.set(key, request);
-    try {
-      return await request;
-    } finally {
-      this._catalogRequests.delete(key);
-    }
+    });
   }
 
   /**

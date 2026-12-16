@@ -10,8 +10,8 @@ import { SearchViewModel } from '../src/viewmodel/search/SearchViewModel.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 
 const types = [
-  { kind: 'movie', search: 'searchMovies', prefix: 'search_movies', Backend: MovieBackend, Repository: MovieRepository, Model: Movie, store: STORES.MOVIES },
-  { kind: 'tv', search: 'searchSeries', prefix: 'search_series', Backend: SeriesBackend, Repository: SeriesRepository, Model: Series, store: STORES.SERIES }
+  { kind: 'movie', search: 'searchMovies', Backend: MovieBackend, Repository: MovieRepository, Model: Movie, store: STORES.MOVIES },
+  { kind: 'tv', search: 'searchSeries', Backend: SeriesBackend, Repository: SeriesRepository, Model: Series, store: STORES.SERIES }
 ];
 
 function entries() {
@@ -34,51 +34,25 @@ function entries() {
 const ids = (items) => items.map((item) => item.id).sort((a, b) => a - b);
 const pageOf = (results, page = 2) => ({ page, total_pages: 8, total_results: 151, results });
 
-for (const { kind, search, prefix, Backend, Repository, Model, store } of types) {
-  test(`${kind}: all search criteria apply the existing filmography exclusions without extra detail requests`, async () => {
+for (const { kind, search, Backend, Repository, Model, store } of types) {
+  test(`${kind}: title search applies the existing filmography exclusions without extra detail requests`, async () => {
     const calls = [];
-    const respond = (criterion, params) => { calls.push(criterion); return pageOf(entries(), params.page); };
+    const respond = (params) => { calls.push('title'); return pageOf(entries(), params.page); };
     const api = {
-      searchMovie: async (params) => respond('title', params),
-      searchTv: async (params) => respond('title', params),
-      searchMoviesByGenre: async (params) => respond('genre', params),
-      searchSeriesByGenre: async (params) => respond('genre', params)
+      searchMovie: async (params) => respond(params),
+      searchTv: async (params) => respond(params)
     };
     const backend = new Backend(api);
-    for (const params of [{ query: 'Shared' }, { searchBy: 'genre', genreId: 18 }]) {
-      const response = await backend[search]({ ...params, page: 2 });
-      assert.deepEqual(ids(response.results), [1, 8, 9]);
-      assert.ok(response.results.every((item) => item instanceof Model));
-      assert.equal(response.page, 2);
-      assert.equal(response.total_pages, 8);
-      assert.equal(response.total_results, 151);
-    }
-    assert.deepEqual(calls, ['title', 'genre']);
+    const response = await backend[search]({ query: 'Shared', page: 2 });
+    assert.deepEqual(ids(response.results), [1, 8, 9]);
+    assert.ok(response.results.every((item) => item instanceof Model));
+    assert.equal(response.page, 2);
+    assert.equal(response.total_pages, 8);
+    assert.equal(response.total_results, 151);
+    assert.deepEqual(calls, ['title']);
   });
 
-  test(`${kind}: old cached query pages are filtered offline for title and genre`, async () => {
-    const storage = new IndexedDBService();
-    const repository = new Repository(new Backend(), storage);
-    repository.setOnlineOverride(false);
-    // Cached domain models retain classification fields but not person-credit character strings.
-    // The Series model does not carry Movie's video flag.
-    const records = entries().filter((item) => item.id !== 11 && (kind === 'movie' || item.id !== 7));
-    const criteria = [
-      { params: { query: 'Shared' }, suffix: '', key: { query: 'shared' } },
-      { params: { searchBy: 'genre', genreId: 18 }, suffix: '_by_genre', key: { genreId: 18 } }
-    ];
-    for (const { params, suffix, key } of criteria) {
-      const cacheKey = repository.buildCacheKey(prefix + suffix, { ...key, page: 2, language: 'it-IT' });
-      await storage.put(STORES.QUERIES, { cacheKey, data: pageOf(records) });
-      const response = await repository[search]({ ...params, page: 2 });
-      assert.deepEqual(ids(response.results), [1, 8, 9]);
-      assert.equal(response.page, 2);
-      assert.equal(response.total_pages, 8);
-      assert.equal(response.total_results, 151);
-    }
-  });
-
-  test(`${kind}: offline uncached title search fails without scanning entity store`, async () => {
+  test(`${kind}: offline local search filters excluded saved entities for title`, async () => {
     const storage = new IndexedDBService();
     const repository = new Repository(new Backend(), storage);
     repository.setOnlineOverride(false);
@@ -86,16 +60,20 @@ for (const { kind, search, prefix, Backend, Repository, Model, store } of types)
     for (const record of records) {
       await storage.put(store, { cacheKey: `${kind}:${record.id}:it-IT`, id: record.id, language: 'it-IT', data: new Model(record) });
     }
-    await assert.rejects(() => repository[search]({ query: 'Shared' }));
+    const byTitle = await repository[search]({ query: 'Shared', language: 'it-IT' });
+    assert.deepEqual(ids(byTitle.results), [1, 8, 9]);
+    assert.equal(byTitle.page, 1);
+    assert.equal(byTitle.total_pages, 1);
+    assert.equal(byTitle.total_results, 3);
   });
 }
 
-test('movie and TV search pagination skips pages emptied by genre exclusions and preserves existing results', async () => {
+test('movie and TV search loads one page per request and manual loadMore advances page by page', async () => {
   const calls = [];
   const fetchPage = (kind, { page }) => {
     calls.push([kind, page]);
-    const genre = [99, 10767, 18, 10764, 18][page - 1];
-    return { page, total_pages: 5, total_results: 100,
+    const genre = [18, 99, 18][page - 1];
+    return { page, total_pages: 3, total_results: 30,
       results: [{ id: page, title: `Story ${page}`, name: `Story ${page}`, genre_ids: [genre] }] };
   };
   const api = {
@@ -107,18 +85,18 @@ test('movie and TV search pagination skips pages emptied by genre exclusions and
     movies: new MovieRepository(new MovieBackend(api), storage),
     series: new SeriesRepository(new SeriesBackend(api), storage)
   });
-  await vm.search('Requested title', 'title');
+  await vm.search({ query: 'Requested title', filter: 'title' });
   for (const kind of ['movie', 'tv']) {
-    const section = vm.state.sections.find((item) => item.id === kind);
-    assert.deepEqual(ids(section.items), [3]);
-    assert.equal(section.page, 3);
-    assert.equal(section.hasMore, true);
-    assert.deepEqual(calls.filter(([type]) => type === kind).map(([, page]) => page), [1, 2, 3]);
-    await vm.loadMore(kind);
-    const loaded = vm.state.sections.find((item) => item.id === kind);
-    assert.deepEqual(ids(loaded.items), [3, 5]);
-    assert.equal(loaded.page, 5);
-    assert.equal(loaded.hasMore, false);
+    assert.deepEqual(ids(vm.state.categoryResults[kind]), [1]);
+    assert.equal(vm.state.categoryPagination[kind].page, 1);
+    assert.equal(vm.state.categoryPagination[kind].hasMore, true);
+    assert.deepEqual(calls.filter(([type]) => type === kind).map(([, page]) => page), [1]);
+
+    await vm.searchMedia(kind, { append: true });
+    await vm.searchMedia(kind, { append: true });
+    assert.deepEqual(ids(vm.state.categoryResults[kind]), [1, 3]);
+    assert.equal(vm.state.categoryPagination[kind].page, 3);
+    assert.equal(vm.state.categoryPagination[kind].hasMore, false);
   }
-  assert.equal(vm.state.hasFailures, false);
+  assert.equal(Object.values(vm.state.categoryPagination).some((p) => Boolean(p?.error)), false);
 });

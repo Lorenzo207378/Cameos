@@ -13,14 +13,14 @@ Per la costruzione delle chiamate HTTP verso TMDB, i parametri `append_to_respon
 
 - [IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js): wrapper W3C IndexedDB (`cameos_pwa_db` v3) con fallback in-memory automatico nei test Node headless. Ogni object store usa `cacheKey` come chiave primaria e definisce indici secondari dichiarativi (`STORE_INDEXES`).
 - [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js): motore unico di **deduplicazione in-flight**, **TTL (`CATALOG_CACHE_TTL_MS = 300_000 ms` = 5 min)**, **Network-First con fallback offline**, salvataggio non distruttivo delle liste (`_cacheEntitiesFromList`) e gestione dettagli entità (`_executeEntityDetails`, `_getLocalEntity`).
-- [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js): estende `BaseRepository` con le operazioni condivise di catalogo paginato (`_executeMediaCatalogPage`), registri generi (`getGenresList`) e ricerca media (`_executeMediaSearch`).
+- [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js): estende `BaseRepository` con le operazioni condivise di catalogo paginato (`_executeMediaCatalogPage`) e ricerca media per titolo (`_executeMediaSearch`).
 - Repository di dominio: [MovieRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js), [SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js), [PersonRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/person/PersonRepository.js).
 
 ---
 
 ## 2. Smistamento Locale ↔ Online e Lookup del TTL (`executeCatalogQuery` + `executeWithFallback`)
 
-Tutte le letture di catalogo, dettagli, ricerche, generi e camei passano attraverso la stessa pipeline deterministica in [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L254-L326):
+Tutte le letture di catalogo e dettagli passano attraverso la stessa pipeline deterministica in [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L254-L326):
 
 ```mermaid
 flowchart TD
@@ -83,7 +83,7 @@ Ogni risorsa può avere **più copie indipendenti in cache**, una per lingua. Ne
 | `STORES.SEASONS` (`seasons`) | `seriesId`, `seasonKey: [seriesId, seasonNumber]` | `season:<seriesId>:<seasonNumber>:<lang>`<br>`...:basic` | `true` / `false` | `cachedAt` | `SeriesRepository.getSeasonDetails` |
 | `STORES.EPISODES` (`episodes`) | `seriesId`, `episodeKey: [seriesId, seasonNumber, episodeNumber]` | `episode:<seriesId>:<season>:<ep>:<lang>`<br>`...:basic`<br>`...:summary` (da lista stagione) | `true` (dettaglio)<br>`false` (basic / summary) | `cachedAt` (dettaglio)<br>`updatedAt` (summary) | `SeriesRepository.getEpisodeDetails`, `getSeasonDetails` (`onSave`) |
 | `STORES.PERSONS` (`persons`) | `id`, `language` | `person:<id>:<lang>`<br>`person:<id>:<lang>:basic` | `true` / `false` | `cachedAt` | `PersonRepository.getPersonProfile` |
-| `STORES.QUERIES` (`queries`) | *(nessuno)* | `<prefix>:<parametri ordinati alfabeticamente>&language=<lang>`<br>Es. `category_movies_action:categoryKey=action&language=it-IT&page=1`<br>Es. `trending_movies:language=en-US&limit=10&page=1`<br>Es. `genres_movie:language=it-IT`<br>Es. `search_movies:language=it-IT&page=1&query=batman` | *(n/a)* | `updatedAt` / `cachedAt` | `MediaCatalogRepository._executeMediaCatalogPage`, `getGenresList`, `_executeMediaSearch`, `PersonRepository.searchPeople` |
+| `STORES.QUERIES` (`queries`) | *(nessuno)* | `<prefix>:<parametri ordinati alfabeticamente>&language=<lang>`<br>Es. `category_movies_action:categoryKey=action&language=it-IT&page=1`<br>Es. `trending_movies:language=en-US&limit=10&page=1` | *(n/a)* | `updatedAt` / `cachedAt` | `MediaCatalogRepository._executeMediaCatalogPage` |
 
 > **Nota Camei (Opzione 1A):** [CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js) deriva i camei di film, serie TV, episodi e carriera persona in modo 100% sincrono dai modelli già caricati (`Movie`, `Series`, `Episode`, `Person`) senza Repository, Backend, I/O né store dedicato (`CameoRepository`, `CameoBackend` e `STORES.CAMEOS` rimossi).
 
@@ -124,5 +124,8 @@ Cameos è una WebApp pensata per funzionare online; la cache IndexedDB offre una
   1. Controlla `exact` (`storage.get(storeName, exactKey)`). Se `exact.isComplete === true`, lo restituisce subito.
   2. Altrimenti cerca sull'indice secondario filtrando **esclusivamente** `record.language === lang` (per preferire un record completo della stessa lingua rispetto a un `:basic` o `:summary`, oppure usare il sommario nella stessa lingua se è l'unica copia disponibile).
   3. Se in IndexedDB non esiste alcuna copia per `lang` (anche se esiste una copia in un'altra lingua), restituisce `null` → `executeWithFallback` lancia un errore controllato offline e la UI mostra lo stato di errore con pulsante **Riprova**.
-- **Liste, Ricerche e Query (`STORES.QUERIES`)**:
-  - Lookup esatto per `cacheKey` contenente `language=<lang>`. Le ricerche già eseguite nella lingua attiva vengono servite da `STORES.QUERIES`; se assenti offline → errore controllato senza scansione dell'intero store locale.
+- **Liste e Query di catalogo (`STORES.QUERIES`)**:
+  - Lookup esatto per `cacheKey` contenente `language=<lang>`. Se assente offline → errore controllato.
+- **Ricerca Online / Offline (`MediaCatalogRepository._executeMediaSearch`, `PersonRepository.searchPeople`)**:
+  - **Online**: chiama TMDB con dedup in-flight (`_dedupeRequest`) e popola `STORES.MOVIES`/`STORES.SERIES` (`isComplete: false` solo se assenti), senza duplicare pagine `search_*` in `STORES.QUERIES`.
+  - **Offline**: ricerca direttamente negli store locali `STORES.MOVIES`, `STORES.SERIES` e `STORES.PERSONS` filtrando rigorosamente `record.language === lang` (titolo/nome normalizzato senza accenti), restituendo tutti e soli gli item locali pertinenti (`page: 1, total_pages: 1`).

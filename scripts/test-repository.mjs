@@ -231,11 +231,6 @@ async function main() {
   assert.ok(trendingSeries.results.every((s) => s instanceof Series), 'every trending series result must be Series instance');
   console.log(`Online Trending Series salvate in IndexedDB: ${trendingSeries.results.length} serie.`);
 
-  const genreSeries = await seriesRepo.searchSeries({ searchBy: 'genre', genreId: 35, page: 1, language: 'it-IT' });
-  assert.ok(Array.isArray(genreSeries.results), 'seriesRepo.searchSeries(genre) must return results array');
-  assert.ok(genreSeries.results.every((s) => s instanceof Series), 'every genre series result must be Series instance');
-  console.log(`Online Genre Comedy Series salvate in IndexedDB: ${genreSeries.results.length} serie.`);
-
   const onlineSearchMovie = await movieRepo.searchMovies({ query: 'Endgame', language: 'it-IT' });
   assert.ok(onlineSearchMovie.results.length > 0, 'Online searchMovies must return results');
   const onlineSearchSeries = await seriesRepo.searchSeries({ query: 'Big Bang', language: 'it-IT' });
@@ -296,12 +291,12 @@ async function main() {
   console.log(`Offline Movie recuperato: "${offlineMovie.title}" | Poster: ${offlineMovie.getPosterUrl()}`);
 
   const offlineSearch = await movieRepo.searchMovies({ query: 'Endgame', language: 'it-IT' });
-  assert.ok(offlineSearch.results.length > 0, 'Offline searchMovies must return cached query from STORES.QUERIES');
+  assert.ok(offlineSearch.results.length > 0, 'Offline searchMovies must return matching cached movies from STORES.MOVIES');
   assert.ok(offlineSearch.results[0] instanceof Movie, 'Offline searchMovies result must be Movie instance');
-  console.log(`Offline Search Film ("Endgame"): trovato "${offlineSearch.results[0].title}" in STORES.QUERIES`);
+  console.log(`Offline Search Film ("Endgame"): trovato "${offlineSearch.results[0].title}" in STORES.MOVIES`);
 
-  const offlineUncachedSearch = await movieRepo.searchMovies({ query: 'UncachedOfflineQuery12345', language: 'it-IT' }).catch((err) => err);
-  assert.ok(offlineUncachedSearch instanceof Error, 'Offline uncached searchMovies must reject cleanly');
+  const offlineUncachedSearch = await movieRepo.searchMovies({ query: 'UncachedOfflineQuery12345', language: 'it-IT' });
+  assert.deepEqual(offlineUncachedSearch.results, [], 'Offline searchMovies with no local match must return empty results cleanly');
 
   const offlineCategorySeries = await seriesRepo.getSeriesByCategory('crime', { page: 1, language: 'it-IT' });
   assert.ok(offlineCategorySeries.results.length > 0, 'Offline getSeriesByCategory must return cached items');
@@ -309,9 +304,9 @@ async function main() {
   console.log(`Offline Category Crime Series recuperate: ${offlineCategorySeries.results.length} serie (es. "${offlineCategorySeries.results[0].name}")`);
 
   const offlineSearchSeries = await seriesRepo.searchSeries({ query: 'Big Bang', language: 'it-IT' });
-  assert.ok(offlineSearchSeries.results.length > 0, 'Offline searchSeries must return cached query from STORES.QUERIES');
+  assert.ok(offlineSearchSeries.results.length > 0, 'Offline searchSeries must return matching cached series from STORES.SERIES');
   assert.ok(offlineSearchSeries.results[0] instanceof Series, 'Offline searchSeries result must be Series instance');
-  console.log(`Offline Search Series ("Big Bang"): trovata "${offlineSearchSeries.results[0].name}" in STORES.QUERIES`);
+  console.log(`Offline Search Series ("Big Bang"): trovata "${offlineSearchSeries.results[0].name}" in STORES.SERIES`);
 
   const offlinePerson = await personRepo.getPersonProfile({ personId: 7624, language: 'it-IT' });
   assert.ok(offlinePerson instanceof Person, 'Offline getPersonProfile must return Person instance');

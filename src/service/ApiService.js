@@ -296,32 +296,9 @@ export class ApiService {
     return this.fetch('/search/movie', params);
   }
 
-  /**
-   * @param {Record<string, any>} [params={}]
-   * @returns {Promise<import('./ApiServiceHelpers.js').ApiPage>}
-   */
-  searchSeriesByGenre(params = {}) {
-    const { genreId = undefined, ...rest } = params;
-    return this.discoverTv({ ...rest, with_genres: genreId });
-  }
-
-  /**
-   * @param {Record<string, any>} [params={}]
-   * @returns {Promise<import('./ApiServiceHelpers.js').ApiPage>}
-   */
-  searchMoviesByGenre(params = {}) {
-    const { genreId = undefined, ...rest } = params;
-    return this.discoverMovie({ ...rest, with_genres: genreId });
-  }
-
   /** Cerca persone per nome mantenendo i nomi originali e l'ordine di rilevanza TMDB. */
   searchPeople(params = {}) {
     return this.fetch('/search/person', params);
-  }
-
-  /** Recupera l'elenco localizzato dei generi per film o serie TV. */
-  getGenres(mediaType, params = {}) {
-    return this.fetch(`/genre/${mediaType}/list`, params);
   }
 
   /**

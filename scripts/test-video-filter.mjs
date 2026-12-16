@@ -8,7 +8,6 @@ import { buildPersonFilmography, selectPersonCredits } from '../src/viewmodel/pe
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { SearchViewModel } from '../src/viewmodel/search/SearchViewModel.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
-import { MAX_SEARCH_PAGE_BATCH } from '../src/utils/media/search.js';
 
 const records = [
   { id: 1, title: 'Popular production', video: true, genre_ids: [28], vote_count: 10000, runtime: 240 },
@@ -30,11 +29,10 @@ test('the rule depends only on the explicit TMDb boolean, retaining short, unrat
   assert.equal(new Movie(JSON.parse(JSON.stringify(original))).video, true);
 });
 
-test('all movie search criteria exclude video records before model construction and preserve remote page metadata', async () => {
+test('movie title search excludes video records before model construction and preserves remote page metadata', async () => {
   const page = (params) => ({ page: params.page, total_pages: 8, total_results: 151, results: records });
   const api = {
-    searchMovie: async (params) => page(params),
-    searchMoviesByGenre: async (params) => page(params)
+    searchMovie: async (params) => page(params)
   };
   const backend = new MovieBackend(api);
   for (const query of ['Any partial name', 'Workout', 'Completely different title']) {
@@ -44,24 +42,26 @@ test('all movie search criteria exclude video records before model construction 
     assert.equal(result.total_pages, 8);
     assert.equal(result.total_results, 151);
   }
-  assert.deepEqual((await backend.searchMovies({ searchBy: 'genre', genreId: 28, page: 2 })).results.map((item) => item.id), [2, 3]);
 });
 
-test('query cache rehydration excludes known videos while uncached offline title queries fail cleanly', async () => {
+test('offline local title search excludes known videos while retaining valid cached movies', async () => {
   const storage = new IndexedDBService();
   const repository = new MovieRepository(new MovieBackend(), storage);
-  const cacheKey = repository.buildCacheKey('search_movies', { query: 'cached', page: 1, language: 'it-IT' });
-  await storage.put(STORES.QUERIES, { cacheKey, data: { page: 1, total_pages: 8, total_results: 151, results: records } });
-  repository.setOnlineOverride(false);
-  const cached = await repository.searchMovies({ query: 'cached' });
-  assert.deepEqual(cached.results.map((item) => item.id), [2, 3]);
-  assert.ok(cached.results.every((item) => item instanceof Movie));
-  assert.equal(cached.total_pages, 8);
-  assert.equal(cached.total_results, 151);
   for (const item of records) {
-    await storage.put(STORES.MOVIES, { cacheKey: `movie:${item.id}:it-IT`, id: item.id, language: 'it-IT', data: { ...item, title: 'Shared title' } });
+    await storage.put(STORES.MOVIES, {
+      cacheKey: `movie:${item.id}:it-IT`,
+      id: item.id,
+      language: 'it-IT',
+      data: { ...item, title: 'Shared title' }
+    });
   }
-  await assert.rejects(() => repository.searchMovies({ query: 'Shared title' }));
+  repository.setOnlineOverride(false);
+  const local = await repository.searchMovies({ query: 'Shared title', language: 'it-IT' });
+  assert.deepEqual(local.results.map((item) => item.id), [2, 3]);
+  assert.ok(local.results.every((item) => item instanceof Movie));
+  assert.equal(local.page, 1);
+  assert.equal(local.total_pages, 1);
+  assert.equal(local.total_results, 2);
 });
 
 test('filmography applies the same rule to cast, crew and cached creative credits', async () => {
@@ -89,53 +89,36 @@ function pagedSearch(pages) {
   return { requested, vm: new SearchViewModel({ movies, series }) };
 }
 
-test('search skips filtered gaps in bounded batches, preserves the cursor and reaches later valid movies', async () => {
+test('search loads one page per request and manual loadMore advances cleanly across filtered pages and failures', async () => {
   const excluded = [{ id: 1, video: true, title: 'Video' }];
   const { vm, requested } = pagedSearch([
-    excluded, excluded, [{ id: 3, title: 'First film' }],
-    excluded, excluded, excluded, [{ id: 7, title: 'Last film' }]
+    [{ id: 2, title: 'First film' }],
+    excluded,
+    [{ id: 3, title: 'Last film' }]
   ]);
-  await vm.search('Any query', 'title');
-  let section = vm.state.sections.find((item) => item.id === 'movie');
+  await vm.search({ query: 'Any query', filter: 'title' });
+  assert.deepEqual(requested, [1]);
+  assert.equal(vm.state.categoryPagination.movie.page, 1);
+  assert.equal(vm.state.categoryPagination.movie.hasMore, true);
+  assert.deepEqual(vm.state.categoryResults.movie.map((item) => item.id), [2]);
+
+  await vm.searchMedia('movie', { append: true });
+  assert.deepEqual(requested, [1, 2]);
+  assert.equal(vm.state.categoryPagination.movie.page, 2);
+  assert.equal(vm.state.categoryPagination.movie.hasMore, true);
+  assert.deepEqual(vm.state.categoryResults.movie.map((item) => item.id), [2]);
+
+  await vm.searchMedia('movie', { append: true });
   assert.deepEqual(requested, [1, 2, 3]);
-  assert.equal(section.page, 3);
-  assert.deepEqual(section.items.map((item) => item.id), [3]);
-  await vm.loadMore('movie');
-  section = vm.state.sections.find((item) => item.id === 'movie');
-  assert.equal(requested.length, 2 * MAX_SEARCH_PAGE_BATCH);
-  assert.equal(section.page, 6);
-  assert.equal(section.hasMore, true);
-  assert.deepEqual(section.items.map((item) => item.id), [3]);
-  await vm.loadMore('movie');
-  section = vm.state.sections.find((item) => item.id === 'movie');
-  assert.deepEqual(requested, [1, 2, 3, 4, 5, 6, 7]);
-  assert.deepEqual(section.items.map((item) => item.id), [3, 7]);
-  assert.equal(section.hasMore, false);
-});
+  assert.deepEqual(vm.state.categoryResults.movie.map((item) => item.id), [2, 3]);
+  assert.equal(vm.state.categoryPagination.movie.hasMore, false);
 
-test('an initial batch with only videos keeps pagination available without downloading the full catalog', async () => {
-  const { vm, requested } = pagedSearch(Array.from({ length: 12 }, (_, index) => [{ id: index, video: true }]));
-  await vm.search('Unknown title', 'title');
-  const section = vm.state.sections.find((item) => item.id === 'movie');
-  assert.equal(requested.length, MAX_SEARCH_PAGE_BATCH);
-  assert.equal(section.page, MAX_SEARCH_PAGE_BATCH);
-  assert.equal(section.items.length, 0);
-  assert.equal(section.hasMore, true);
-  assert.equal(vm.state.hasFailures, false);
-});
-
-test('end of remote pages and failures after filtered pages retain the existing error and pagination policies', async () => {
-  const excluded = [{ id: 1, video: true }];
-  const end = pagedSearch([excluded, excluded]);
-  await end.vm.search('Empty', 'title');
-  assert.deepEqual(end.requested, [1, 2]);
-  assert.equal(end.vm.state.sections[0].hasMore, false);
-  const failure = pagedSearch([[{ id: 1, title: 'Film' }], excluded, new Error('Network failed')]);
-  await failure.vm.search('Requested title', 'title');
-  await failure.vm.loadMore('movie');
-  assert.deepEqual(failure.requested, [1, 2, 3]);
-  assert.equal(failure.vm.state.hasFailures, true);
-  assert.equal(failure.vm.state.sections[0].page, 1);
-  assert.equal(failure.vm.state.sections[0].hasMore, true);
-  assert.deepEqual(failure.vm.state.sections[0].items.map((item) => item.id), [1]);
+  const failure = pagedSearch([[{ id: 1, title: 'Film' }], new Error('Network failed')]);
+  await failure.vm.search({ query: 'Requested title', filter: 'title' });
+  await failure.vm.searchMedia('movie', { append: true });
+  assert.deepEqual(failure.requested, [1, 2]);
+  assert.ok(failure.vm.state.categoryPagination.movie.error);
+  assert.equal(failure.vm.state.categoryPagination.movie.page, 1);
+  assert.equal(failure.vm.state.categoryPagination.movie.hasMore, true);
+  assert.deepEqual(failure.vm.state.categoryResults.movie.map((item) => item.id), [1]);
 });

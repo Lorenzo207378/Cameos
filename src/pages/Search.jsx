@@ -1,5 +1,7 @@
+import { useCallback, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
+import { useNetwork } from '../contexts/NetworkContext.jsx';
 import { useSearchViewModel } from '../viewmodel/useViewModel.js';
 import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
@@ -10,9 +12,13 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import '../css/pages/searchPage.css';
 import '../css/common/text.css';
 
+/** @type {Array<Object>} */
+const EMPTY_ITEMS = [];
+
 export default function Search() {
   const [params] = useSearchParams();
   const { t, normalizedLang } = useTranslation();
+  const { isOffline } = useNetwork();
   const goBack = useGoBack(APP_ROUTES.movies);
   const { query, filter } = normalizeSearchRequest(params.get('q') || '', params.get('filter') || 'all');
 
@@ -20,19 +26,44 @@ export default function Search() {
     query: stateQuery,
     filter: stateFilter,
     sections,
+    categoryResults,
+    categoryPagination,
     loading,
     error,
     hasSearched,
-    hasFailures,
+    search,
+    searchMedia,
+    searchPeople,
     retrySearch
-  } = useSearchViewModel({ query, filter, language: normalizedLang });
+  } = useSearchViewModel({ language: normalizedLang });
+
+  useEffect(() => {
+    void search({ query, filter, language: normalizedLang });
+  }, [query, filter, normalizedLang, isOffline, search]);
+
+  const handleRetry = useCallback(() => {
+    void retrySearch();
+  }, [retrySearch]);
 
   const isRouteSynced = stateQuery === query && stateFilter === filter;
   const isLoading = loading || (Boolean(query) && !isRouteSynced);
-  const visibleSections = isRouteSynced
-    ? sections.filter((section) => section.items.length > 0 || section.hasMore)
-    : [];
-  const hasError = isRouteSynced && Boolean(error || hasFailures);
+  const visibleSections = useMemo(
+    () => (isRouteSynced ? sections.filter((section) => (categoryResults?.[section.id]?.length || 0) > 0) : []),
+    [isRouteSynced, sections, categoryResults]
+  );
+  const loadMoreBySection = useMemo(() => {
+    /** @type {Record<string, () => void>} */
+    const handlers = {};
+    for (const section of visibleSections) {
+      handlers[section.id] = section.kind === 'people'
+        ? () => { void searchPeople(section.id, { query, append: true, language: normalizedLang }); }
+        : () => { void searchMedia(section.id, { query, append: true, language: normalizedLang }); };
+    }
+    return handlers;
+  }, [visibleSections, query, normalizedLang, searchPeople, searchMedia]);
+  const hasError = isRouteSynced && Boolean(
+    error || sections.some((section) => Boolean(categoryPagination?.[section.id]?.error))
+  );
 
   useScrollToTop(`${query}:${filter}`, !isLoading);
 
@@ -53,10 +84,16 @@ export default function Search() {
         <h1 className="search-page-title text-white fw-bold mb-2 min-w-0">{t('search.title')}</h1>
         {query && <p className="search-page-query text-white-50 text-break mb-0">{query}</p>}
       </div>
+      {isOffline && (
+        <div className="alert alert-warning d-flex align-items-center gap-2 mb-4" role="status">
+          <i className="bi bi-wifi-off flex-shrink-0" aria-hidden="true" />
+          <span>{t('search.offlineNotice')}</span>
+        </div>
+      )}
       {hasError && (
         <div className="d-flex align-items-center gap-3 mb-4" role="alert">
           <span className="text-warning">{t('common.error')}</span>
-          <button type="button" className="btn btn-outline-success rounded-pill" onClick={retrySearch}>
+          <button type="button" className="btn btn-outline-success rounded-pill" onClick={handleRetry}>
             {t('common.retry')}
           </button>
         </div>
@@ -66,45 +103,28 @@ export default function Search() {
         <p className="text-white-50">{t('common.noResults')}</p>
       )}
       {visibleSections.map((section) => (
-        !section.items.length && section.hasMore ? (
-          <section key={section.id} className="mb-4 text-white" aria-label={section.titleKey ? t(section.titleKey) : section.title}>
-            <h2 className="h5">{section.titleKey ? t(section.titleKey) : section.title}</h2>
-            <button
-              type="button"
-              className="btn btn-outline-success rounded-pill d-inline-flex align-items-center gap-2"
-              onClick={section.onLoadMore}
-              disabled={section.isLoadingMore}
-            >
-              {section.isLoadingMore && (
-                <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true" />
-              )}
-              {section.isLoadingMore ? t('common.loading') : t('search.more')}
-            </button>
-          </section>
-        ) : (
-          <div key={section.id} className="mb-4">
-            {section.kind === 'people' ? (
-              <CastCarousel
-                title={section.titleKey ? t(section.titleKey) : section.title}
-                cast={section.items}
-                limit={section.items.length}
-                showRoles={false}
-                onLoadMore={section.onLoadMore}
-                hasMore={section.hasMore}
-                isLoadingMore={section.isLoadingMore}
-              />
-            ) : (
-              <MediaCarousel
-                title={section.titleKey ? t(section.titleKey) : section.title}
-                items={section.items}
-                type={section.type}
-                onLoadMore={section.onLoadMore}
-                hasMore={section.hasMore}
-                isLoadingMore={section.isLoadingMore}
-              />
-            )}
-          </div>
-        )
+        <div key={section.id} className="mb-4">
+          {section.kind === 'people' ? (
+            <CastCarousel
+              title={t(section.titleKey)}
+              cast={categoryResults?.[section.id] || EMPTY_ITEMS}
+              limit={(categoryResults?.[section.id] || EMPTY_ITEMS).length}
+              showRoles={false}
+              onLoadMore={loadMoreBySection[section.id]}
+              hasMore={Boolean(categoryPagination?.[section.id]?.hasMore)}
+              isLoadingMore={Boolean(categoryPagination?.[section.id]?.loadingMore)}
+            />
+          ) : (
+            <MediaCarousel
+              title={t(section.titleKey)}
+              items={categoryResults?.[section.id] || EMPTY_ITEMS}
+              type={section.type}
+              onLoadMore={loadMoreBySection[section.id]}
+              hasMore={Boolean(categoryPagination?.[section.id]?.hasMore)}
+              isLoadingMore={Boolean(categoryPagination?.[section.id]?.loadingMore)}
+            />
+          )}
+        </div>
       ))}
     </div>
   );

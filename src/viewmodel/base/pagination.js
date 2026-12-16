@@ -29,6 +29,12 @@
  * @property {boolean} [force]
  */
 
+function getItemKey(item) {
+  return item.id !== null && item.id !== undefined
+    ? `${item.mediaType ? `${item.mediaType}:` : ''}${item.id}`
+    : `${item.title || item.name}`;
+}
+
 /**
  * Unisce gli elementi della nuova pagina evitando duplicati (in caso di append) e calcola il nuovo stato di paginazione.
  * @param {{ results?: Array<any>, total_pages?: number }|null|undefined} response
@@ -41,10 +47,10 @@ function mergePage(response, page, existingItems, fallbackTotalPages) {
 
   // Mantiene prima gli elementi gia' caricati (in caso di append) preservandone l'ordine.
   for (const item of existingItems) {
-    itemsByKey.set(item.id ?? `${item.title || item.name}`, item);
+    itemsByKey.set(getItemKey(item), item);
   }
   for (const item of response?.results || []) {
-    itemsByKey.set(item.id ?? `${item.title || item.name}`, item);
+    itemsByKey.set(getItemKey(item), item);
   }
 
   const totalPages = response?.total_pages ?? fallbackTotalPages;
@@ -148,7 +154,7 @@ export async function loadCategoryPagination(vm, {
       };
     });
   } catch (error) {
-    console.error(`[MediaCatalogViewModel] Error loading pagination for ${categoryKey}:`, error);
+    console.error(`[${vm.constructor.name}] Error loading pagination for ${categoryKey}:`, error);
     if (isCurrentRequest()) {
       const message = error instanceof Error ? error.message : String(error);
       updateCategoryPagination((prev) => ({

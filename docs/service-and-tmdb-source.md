@@ -67,12 +67,9 @@ flowchart LR
 | `getUpcomingSeries(params)` | `GET /discover/tv` | `language=<lang>`, `sort_by=popularity.desc`, `first_air_date.gte=<oggi>` | `SeriesBackend._getNewUpcomingSeries` via `MediaCatalogBackend._getUpcomingMedia` (1 GET, 0 N+1; combinato in `getUpcomingSeries` con `_getUpcomingSeasons` con `with_status=0` + `insertRandomly`) |
 | `getTrendingMovies(params)` | `GET /discover/movie` | `language=<lang>`, `sort_by=popularity.desc`, `primary_release_date.gte=<oggi-30gg>`, `primary_release_date.lte=<oggi>` | `MovieBackend.getTrendingMovies` |
 | `getTrendingTv(params)` | `GET /discover/tv` | `language=<lang>`, `sort_by=popularity.desc`, `first_air_date.gte=<oggi-30gg>`, `first_air_date.lte=<oggi>` | `SeriesBackend.getTrendingSeries` |
-| `searchMovie(params)` / `searchTv(params)` | `GET /search/movie` / `GET /search/tv` | `language=<lang>`, `query`, `page` | `BaseBackend._searchMedia` |
-| `searchMoviesByGenre({ genreId, ...rest })` / `searchSeriesByGenre(...)` | `GET /discover/movie` / `GET /discover/tv` | Estrae `genreId` e lo mappa in `with_genres=<genreId>` (senza inviare `genreId` a TMDB) | `BaseBackend._searchMedia` |
-| `searchPeople(params)` | `GET /search/person` | `language=<lang>`, `query`, `page` | `PersonBackend.searchPeople`, `BaseBackend._resolvePersonId` |
-| `getGenres(mediaType, params)` | `GET /genre/{movie\|tv}/list` | `language=<lang>` | `MediaCatalogBackend.getGenresList`, `SearchViewModel` |
+| `searchMovie(params)` / `searchTv(params)` | `GET /search/movie` / `GET /search/tv` | `language=<lang>`, `query`, `page` | `MediaCatalogBackend._searchMedia` |
+| `searchPeople(params)` | `GET /search/person` | `language=<lang>`, `query`, `page` | `PersonBackend.searchPeople` |
 | `getTvSeriesSummary(seriesId, params)` | `GET /tv/{series_id}` | `language=<lang>` *(senza `append_to_response`)* | `SeriesBackend._enrichUpcomingSeasonItem` |
-| `getPersonMediaCredits(personId, mediaType, params)` | `GET /person/{id}/{movie\|tv}_credits` | `language=<lang>` | `BaseBackend._searchPersonCredits` |
 
 ### 2.2 Endpoint di dettaglio e arricchimento tramite `append_to_response`
 

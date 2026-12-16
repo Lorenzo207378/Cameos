@@ -11,10 +11,9 @@ export const translations = {
             media: 'Film e serie',
             actors: 'Attori',
             directors: 'Registi',
-            genres: 'Generi',
             filterLabel: 'Tipo di ricerca',
-            prompt: 'Inserisci un nome o un genere nella barra e avvia la ricerca.',
-            more: 'Altri risultati'
+            prompt: 'Inserisci un titolo o un nome nella barra e avvia la ricerca.',
+            offlineNotice: 'Sei offline: i risultati mostrano solo i contenuti già salvati sul dispositivo.'
         },
         actor: {
             acting: 'Recitazione',
@@ -547,10 +546,9 @@ export const translations = {
             media: 'Movies & series',
             actors: 'Actors',
             directors: 'Directors',
-            genres: 'Genres',
             filterLabel: 'Search category',
-            prompt: 'Enter a name or genre in the bar and start searching.',
-            more: 'More results'
+            prompt: 'Enter a title or name in the bar and start searching.',
+            offlineNotice: 'You are offline: results only show content already saved on this device.'
         },
         actor: {
             acting: 'Acting',

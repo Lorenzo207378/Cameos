@@ -2,11 +2,12 @@ import { BaseRepository, STORES } from '../BaseRepository.js';
 import { personBackend as defaultPersonBackend } from '../../backend/person/PersonBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
 import { Person } from '../../models/Person.js';
+import { normalizeSearchText } from '../../utils/media/search.js';
 
 /**
  * PersonRepository
- * Manages Actor/Person search queries and profiles in IndexedDB with Network-First strategy
- * and strict same-language offline fallback.
+ * Manages Actor/Person search (online via TMDB, offline via local `STORES.PERSONS`)
+ * and profile details in IndexedDB with Network-First strategy and strict same-language offline fallback.
  */
 export class PersonRepository extends BaseRepository {
   /**
@@ -19,21 +20,53 @@ export class PersonRepository extends BaseRepository {
   }
 
   /**
-   * Search people by name (TTL + Network-First + IndexedDB Fallback)
+   * Search people by name (online via TMDB without overwriting full cached profiles; offline via local `STORES.PERSONS`).
    * @param {Object} [options={}]
    * @param {string} [options.query='']
    * @param {number} [options.page=1]
    * @param {string} [options.language]
-   * @param {boolean} [options.force=false]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Person> }>}
    */
-  async searchPeople({ query = '', page = 1, language = undefined, force = false } = {}) {
-    const trimmedQuery = query.trim();
-    if (!trimmedQuery) return { page: 1, total_pages: 0, total_results: 0, results: [] };
+  async searchPeople({ query = '', page = 1, language = undefined } = {}) {
+    const trimmed = String(query ?? '').trim();
+    if (!trimmed) return { page: 1, total_pages: 0, total_results: 0, results: [] };
+
+    const normalizedPage = Math.max(1, Number(page) || 1);
     const lang = this.normalizeLanguage(language);
-    const queryKey = this.buildCacheKey('search_people', { query: trimmedQuery.toLowerCase(), page, language: lang });
-    return this._executePaginatedQuery(queryKey,
-      () => this.backend.searchPeople({ query: trimmedQuery, page, language: lang }), Person, { force });
+    const context = this.buildCacheKey('search_people', { query: trimmed.toLowerCase(), page: normalizedPage, language: lang });
+
+    return this._dedupeRequest(`search:${context}`, () => this.executeWithFallback({
+      context,
+      fetchRemote: () => this.backend.searchPeople({ query: trimmed, page: normalizedPage, language: lang }),
+      saveLocal: async () => {},
+      getLocal: async () => {
+        const local = await this._searchLocalPeople(trimmed, lang);
+        return !this.isOnline() || local.results.length > 0 ? local : null;
+      }
+    }));
+  }
+
+  /**
+   * Search locally cached person profiles strictly within the active language.
+   * @protected
+   * @param {string} query
+   * @param {string} language
+   * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Person> }>}
+   */
+  async _searchLocalPeople(query, language) {
+    const needle = normalizeSearchText(query);
+    const byId = new Map();
+
+    for (const record of await this.storage.getAll(STORES.PERSONS)) {
+      const entity = record?.language === language ? record.data : null;
+      if (!entity || !needle || !normalizeSearchText(entity.name).includes(needle)) continue;
+      if (!byId.has(entity.id) || record.isComplete) byId.set(entity.id, record);
+    }
+
+    const results = [...byId.values()]
+      .map((record) => new Person(record.data))
+      .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+    return { page: 1, total_pages: 1, total_results: results.length, results };
   }
 
   /**

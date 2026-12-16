@@ -219,12 +219,13 @@ test('incomplete list records and query TTLs stay isolated per language without 
   assert.equal((await repo.getMoviesByCategory('action', { page: 1, language: 'en-US' })).results[0].title, 'Action EN');
   assert.equal(apiCalls.length, callsBeforeHit);
 
-  // Offline query cache lookup must stay strictly isolated per language (no cross-language fallback, no full-store scan)
+  // Offline local entity search must stay strictly isolated per language (no cross-language leak)
   repo.setOnlineOverride(false);
-  const enSearch = await repo.searchMovies({ query: 'Dettaglio', language: 'en-US' }).catch((err) => err);
-  assert.ok(enSearch instanceof Error, 'Offline EN search must not return IT-only cached queries');
-  const uncachedItSearch = await repo.searchMovies({ query: 'Azione', language: 'it-IT' }).catch((err) => err);
-  assert.ok(uncachedItSearch instanceof Error, 'Offline uncached title search must fail without scanning STORES.MOVIES');
+  const enMiss = await repo.searchMovies({ query: 'Dettaglio', language: 'en-US' });
+  assert.deepEqual(enMiss.results, [], 'Offline EN search must not return IT-only cached titles');
+  const enHit = await repo.searchMovies({ query: 'Action', language: 'en-US' });
+  assert.equal(enHit.results.length, 1);
+  assert.equal(enHit.results[0].title, 'Action EN');
   const itSearch = await repo.searchMovies({ query: 'Dettaglio', language: 'it-IT' });
   assert.equal(itSearch.results.length, 1);
   assert.equal(itSearch.results[0].title, 'Dettaglio IT');

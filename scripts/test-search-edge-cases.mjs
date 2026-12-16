@@ -9,10 +9,6 @@ import { translations } from '../src/utils/language/translations.js';
 function createFixture() {
   const calls = [];
   const makeMedia = (type, Model) => ({
-    getGenresList: async (params = {}) => {
-      calls.push({ kind: 'genres', type, ...params });
-      return { genres: [{ id: 18, name: 'Dramma' }] };
-    },
     [type === 'movie' ? 'searchMovies' : 'searchSeries']: async (params = {}) => {
       calls.push({ kind: 'media', type, ...params });
       const isEn = String(params.language || '').startsWith('en');
@@ -57,59 +53,57 @@ function createFixture() {
   };
 }
 
-test('SearchViewModel starts with loading=false and populates titleKey only on static sections', async () => {
+test('SearchViewModel starts with loading=false and populates titleKey on all static sections', async () => {
   const { vm } = createFixture();
   assert.equal(vm.state.loading, false);
   assert.equal(vm.state.hasSearched, false);
 
-  await vm.search('dram', 'all', 'it-IT');
+  await vm.search({ query: 'nolan', filter: 'all', language: 'it-IT' });
   const titleKeys = Object.fromEntries(vm.state.sections.map((section) => [section.id, section.titleKey]));
   assert.deepEqual(titleKeys, {
     movie: 'nav.movies',
     tv: 'nav.tvSeries',
     actor: 'search.actors',
-    director: 'search.directors',
-    'genre-18': null
+    director: 'search.directors'
   });
 });
 
-test('people page map evicts rejected promises so retrying loadMore recovers and still shares successful pages', async () => {
+test('failed people page append recovers cleanly on retry and supports options-object search idempotency', async () => {
   const { vm, calls, setFailPeoplePage2 } = createFixture();
-  await vm.search('nolan', 'all', 'it-IT');
+  await vm.search({ query: 'nolan', filter: 'all', language: 'it-IT' });
+  const callsAfterFirstSearch = calls.length;
+  // Same request without force is an idempotent no-op
+  await vm.search({ query: 'nolan', filter: 'all', language: 'it-IT' });
+  assert.equal(calls.length, callsAfterFirstSearch);
 
   setFailPeoplePage2(true);
-  await vm.loadMore('actor');
-  assert.equal(vm.state.hasFailures, true);
-  assert.equal(vm.state.sections.find((s) => s.id === 'actor').error, true);
-  assert.equal(vm.state.sections.find((s) => s.id === 'actor').items.length, 1);
+  await vm.searchPeople('actor', { append: true });
+  assert.ok(vm.state.categoryPagination.actor.error);
+  assert.equal(vm.state.categoryResults.actor.length, 1);
 
   setFailPeoplePage2(false);
-  await Promise.all([vm.loadMore('actor'), vm.loadMore('director')]);
-  const actor = vm.state.sections.find((s) => s.id === 'actor');
-  const director = vm.state.sections.find((s) => s.id === 'director');
-  assert.equal(actor.error, false);
-  assert.equal(director.error, false);
-  assert.equal(actor.items.length, 2);
-  assert.equal(director.items.length, 2);
-  assert.equal(vm.state.hasFailures, false);
-  // Page 2 failed once and was evicted, then succeeded once shared between actor and director.
-  assert.equal(calls.filter((c) => c.kind === 'people' && c.page === 2).length, 2);
+  await Promise.all([vm.searchPeople('actor', { append: true }), vm.searchPeople('director', { append: true })]);
+  assert.equal(vm.state.categoryPagination.actor.error, null);
+  assert.equal(vm.state.categoryPagination.director.error, null);
+  assert.equal(vm.state.categoryResults.actor.length, 2);
+  assert.equal(vm.state.categoryResults.director.length, 2);
+  assert.equal(Object.values(vm.state.categoryPagination).some((p) => Boolean(p?.error)), false);
 });
 
-test('retrySearch forwards force:true to all repositories while initial search and loadMore omit force', async () => {
+test('retrySearch forwards force:true to all repositories while initial search and append omit force', async () => {
   const { vm, calls } = createFixture();
-  await vm.search('dram', 'all', 'en-US');
+  await vm.search({ query: 'nolan', filter: 'all', language: 'en-US' });
   assert.ok(calls.length > 0);
   assert.ok(calls.every((call) => call.force === undefined));
 
-  const beforeLoadMore = calls.length;
-  await vm.loadMore('movie');
-  assert.ok(calls.slice(beforeLoadMore).every((call) => call.force === undefined));
+  const beforeAppend = calls.length;
+  await vm.searchMedia('movie', { append: true });
+  assert.ok(calls.slice(beforeAppend).every((call) => call.force === undefined));
 
   const beforeRetry = calls.length;
   await vm.retrySearch();
   const retryCalls = calls.slice(beforeRetry);
-  assert.ok(retryCalls.length >= 5);
+  assert.ok(retryCalls.length >= 4);
   assert.ok(retryCalls.every((call) => call.force === true && call.language === 'en-US'));
 });
 
@@ -124,7 +118,9 @@ test('getSharedSearchViewModel returns a singleton cleared by resetSharedViewMod
   resetSharedViewModels();
 });
 
-test('search.all dropdown label is properly localized in IT and EN', () => {
+test('search.all dropdown label is properly localized in IT and EN and search.genres is removed', () => {
   assert.equal(translations.it.search.all, 'Tutti');
   assert.equal(translations.en.search.all, 'All');
+  assert.equal(translations.it.search.genres, undefined);
+  assert.equal(translations.en.search.genres, undefined);
 });
