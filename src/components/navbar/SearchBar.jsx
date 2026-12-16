@@ -26,17 +26,21 @@ function SearchInput({ initialQuery, initialFilter }) {
   ];
   const selected = options.find((option) => option.value === filter) || options[0];
 
-  const submit = (event) => {
-    event.preventDefault();
-    if (document.activeElement instanceof HTMLElement && event.currentTarget.contains(document.activeElement)) {
-      document.activeElement.blur();
-    }
-    const request = normalizeSearchRequest(query, filter);
+  const search = (selectedFilter) => {
+    const request = normalizeSearchRequest(query, selectedFilter);
     if (!request.query) return;
     // Keep the originating page immediately before the current search in history.
     navigate(APP_ROUTES.searchQuery(request.query, request.filter), {
       replace: Boolean(searchMatch)
     });
+  };
+
+  const submit = (event) => {
+    event.preventDefault();
+    if (document.activeElement instanceof HTMLElement && event.currentTarget.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    search(filter);
   };
 
   return (
@@ -62,8 +66,11 @@ function SearchInput({ initialQuery, initialFilter }) {
               aria-pressed={filter === option.value}
               className={`dropdown-item${filter === option.value ? ' active' : ''}`}
               onClick={() => {
-                setFilter(option.value);
                 setFilterOpen(false);
+                if (filter === option.value) return;
+
+                setFilter(option.value);
+                search(option.value);
               }}
             >
               {option.label}
