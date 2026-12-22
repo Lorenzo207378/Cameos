@@ -1,46 +1,54 @@
 import PropTypes from 'prop-types';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Modal, Button } from 'react-bootstrap';
+import { Modal } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { useReviewViewModel, useUserViewModel } from '../viewmodel/index.js';
+import { useReviewViewModel, useUserViewModel } from '../viewmodel/useViewModel.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../utils/appRoutes.js';
+import { formatDate } from '../utils/formatters/itemFormatters.js';
 import CountUp from './reactbits/CountUp/CountUp.jsx';
 import '../css/common/text.css';
 import '../css/components/reviewSection.css';
+
+/** @type {Array<import('../models/Review.js').Review>} */
+const EMPTY_REVIEWS = [];
 
 /**
  * Community ratings and optional comments for one media target.
  * @param {Object} props
  * @param {string} props.targetKey
- * @param {boolean} [props.isModalOpen=false]
- * @param {() => void} [props.onCloseModal]
  * @param {string} [props.title]
  * @param {boolean} [props.collapsible=false]
  */
 export default function ReviewSection({
   targetKey,
-  isModalOpen = false,
-  onCloseModal,
-  title,
+  title = undefined,
   collapsible = false
 }) {
   const { user, userProfile } = useAuth();
-  const { t, langKey, formatTranslation } = useTranslation();
-  const reviewVm = useReviewViewModel();
-  const { loadMediaReviews, loadMediaStats } = reviewVm;
-  const userVm = useUserViewModel({
+  const { t, normalizedLang, formatTranslation } = useTranslation();
+  const {
+    mediaReviewsByTarget,
+    mediaReviewsLoadingByTarget,
+    mediaReviewsErrorByTarget,
+    loadMediaReviews,
+    loadMediaStats,
+    loadUserReviews,
+    toggleReviewLike
+  } = useReviewViewModel({ language: normalizedLang });
+  const { saveReview, removeReview } = useUserViewModel({
     initialUser: userProfile || user,
     shared: true
   });
   const commentInputId = useId();
-  const [internalModalOpen, setInternalModalOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(true);
   const [rating, setRating] = useState(/** @type {number|null} */ (null));
   const [hoverRating, setHoverRating] = useState(0);
   const [commentText, setCommentText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [sectionError, setSectionError] = useState('');
   const [submitError, setSubmitError] = useState('');
   const mountedRef = useRef(true);
@@ -56,14 +64,14 @@ export default function ReviewSection({
     if (targetKey) void loadMediaReviews(targetKey);
   }, [targetKey, loadMediaReviews]);
 
-  const reviews = reviewVm.mediaTargetKey === targetKey ? reviewVm.mediaReviews : [];
+  const reviews = mediaReviewsByTarget[targetKey] ?? EMPTY_REVIEWS;
+  const isReviewsLoading = Boolean(mediaReviewsLoadingByTarget[targetKey]);
+  const reviewsLoadError = mediaReviewsErrorByTarget[targetKey] ?? null;
   const sectionTitle = title || t('reviews.sectionTitle');
-  const modalShown = isModalOpen || internalModalOpen;
   const ownReview = reviews.find((review) => review.uid === user?.uid);
 
   const closeModal = () => {
-    onCloseModal?.();
-    setInternalModalOpen(false);
+    setModalOpen(false);
     setRating(null);
     setHoverRating(0);
     setCommentText('');
@@ -74,14 +82,40 @@ export default function ReviewSection({
     setRating(ownReview?.rating ?? null);
     setCommentText(ownReview?.text || '');
     setSubmitError('');
-    setInternalModalOpen(true);
+    setModalOpen(true);
   };
 
   const handleLikeReview = async (reviewId) => {
     if (!user?.uid) return;
     setSectionError('');
-    const updated = await reviewVm.toggleReviewLike(reviewId, user.uid);
+    const updated = await toggleReviewLike(reviewId, user.uid);
     if (!updated && mountedRef.current) setSectionError(t('reviews.likeError'));
+  };
+
+  const handleDeleteReview = async () => {
+    if (!user?.uid || !ownReview?.id || isDeleting || isSubmitting) return;
+    if (!window.confirm(t('reviews.deleteConfirm'))) return;
+
+    setIsDeleting(true);
+    setSectionError('');
+    setSubmitError('');
+    const deleted = await removeReview(ownReview.id);
+    if (!mountedRef.current) return;
+    if (!deleted) {
+      setSectionError(t('common.error'));
+      setIsDeleting(false);
+      return;
+    }
+
+    const [mediaReviews, mediaStats, userReviews] = await Promise.all([
+      loadMediaReviews(targetKey),
+      loadMediaStats(targetKey),
+      loadUserReviews(user.uid)
+    ]);
+    if (!mountedRef.current) return;
+    setIsDeleting(false);
+    closeModal();
+    if (!mediaReviews || !mediaStats || !userReviews) setSectionError(t('reviews.loadError'));
   };
 
   const handleSubmitReview = async (event) => {
@@ -90,7 +124,7 @@ export default function ReviewSection({
 
     setIsSubmitting(true);
     setSubmitError('');
-    const saved = await userVm.saveReview({
+    const saved = await saveReview({
       targetKey,
       rating,
       text: commentText.trim(),
@@ -108,7 +142,7 @@ export default function ReviewSection({
     const [mediaReviews, mediaStats, userReviews] = await Promise.all([
       loadMediaReviews(targetKey),
       loadMediaStats(targetKey),
-      reviewVm.loadUserReviews(user.uid)
+      loadUserReviews(user.uid)
     ]);
     if (!mountedRef.current) return;
     setIsSubmitting(false);
@@ -131,7 +165,7 @@ export default function ReviewSection({
               <i className={`bi ${isExpanded ? 'bi-chevron-down' : 'bi-chevron-right'}`} aria-hidden="true" />
             </button>
           )}
-          <i className="bi bi-chat-square-quote-fill text-success fs-5 flex-shrink-0"></i>
+          <i className="bi bi-chat-square-quote-fill text-success fs-5 flex-shrink-0" aria-hidden="true"></i>
           <h3 className="fw-bold text-white mb-0 review-section-title text-truncate">{sectionTitle}</h3>
           <span className="badge bg-dark border border-secondary border-opacity-50 text-white-50 ms-1 flex-shrink-0 review-section-counter">
             <CountUp to={reviews.length} duration={1.2} delay={0.15} trigger="view" />
@@ -139,16 +173,32 @@ export default function ReviewSection({
         </div>
 
         {user?.uid ? (
-          <button
-            type="button"
-            onClick={openModal}
-            className="btn btn-sm btn-outline-success rounded-pill fw-semibold d-inline-flex align-items-center justify-content-center shadow-sm flex-shrink-0 review-write-btn"
-            aria-label={ownReview ? t('reviews.edit') : t('reviews.writeReviewBtn')}
-            title={ownReview ? t('reviews.edit') : t('reviews.writeReviewBtn')}
-          >
-            <i className="bi bi-pencil-square flex-shrink-0" aria-hidden="true"></i>
-            <span className="review-write-btn-text">{ownReview ? t('reviews.edit') : t('reviews.writeReviewBtn')}</span>
-          </button>
+          <div className="d-inline-flex align-items-center gap-2 flex-shrink-0 ms-auto">
+            {ownReview && (
+              <button
+                type="button"
+                onClick={() => void handleDeleteReview()}
+                disabled={isDeleting || isSubmitting}
+                className="btn btn-sm btn-outline-danger rounded-pill fw-semibold d-inline-flex align-items-center justify-content-center shadow-sm flex-shrink-0 review-write-btn"
+                aria-label={t('reviews.delete')}
+                title={t('reviews.delete')}
+              >
+                <i className="bi bi-trash3 flex-shrink-0" aria-hidden="true"></i>
+                <span className="review-write-btn-text">{t('reviews.delete')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={openModal}
+              disabled={isDeleting}
+              className="btn btn-sm btn-outline-success rounded-pill fw-semibold d-inline-flex align-items-center justify-content-center shadow-sm flex-shrink-0 review-write-btn"
+              aria-label={ownReview ? t('reviews.edit') : t('reviews.writeReviewBtn')}
+              title={ownReview ? t('reviews.edit') : t('reviews.writeReviewBtn')}
+            >
+              <i className="bi bi-pencil-square flex-shrink-0" aria-hidden="true"></i>
+              <span className="review-write-btn-text">{ownReview ? t('reviews.edit') : t('reviews.writeReviewBtn')}</span>
+            </button>
+          </div>
         ) : (
           <Link
             to={APP_ROUTES.login}
@@ -161,10 +211,10 @@ export default function ReviewSection({
 
       {isExpanded && (
         <>
-          {(sectionError || reviewVm.error) && (
+          {(sectionError || reviewsLoadError) && (
             <div className="d-flex align-items-center gap-2 text-danger small mb-2" role="alert">
               <span>{sectionError || t('reviews.loadError')}</span>
-              {reviewVm.error && (
+              {reviewsLoadError && (
                 <button
                   type="button"
                   className="btn btn-sm btn-outline-danger"
@@ -176,70 +226,74 @@ export default function ReviewSection({
             </div>
           )}
 
-          {reviewVm.loading && reviews.length === 0 ? (
-            <div className="glass-card rounded-4 p-3 p-md-4 text-center text-white-50" role="status">
-              <span className="spinner-border spinner-border-sm text-success me-2" aria-hidden="true" />
-              {t('common.loading')}
+          {isReviewsLoading && reviews.length === 0 ? (
+            <div className="glass-card rounded-4 p-3 p-md-4 text-center text-white-50 review-state-card" role="status">
+              <div className="d-inline-flex align-items-center justify-content-center">
+                <span className="spinner-border spinner-border-sm text-success me-2" aria-hidden="true" />
+                {t('common.loading')}
+              </div>
             </div>
           ) : reviews.length === 0 ? (
-            <div className="glass-card rounded-4 p-3 p-md-4 text-center text-white-50">
-              <i className="bi bi-chat-dots fs-2 mb-2 d-block text-secondary"></i>
+            <div className="glass-card rounded-4 p-3 p-md-4 text-center text-white-50 review-state-card">
+              <i className="bi bi-chat-dots fs-2 mb-2 d-block text-secondary" aria-hidden="true"></i>
               <p className="mb-0 review-empty-notice">{t('reviews.noReviewsNotice')}</p>
             </div>
           ) : (
             <div className="d-flex gap-2 gap-md-3 overflow-x-auto pb-3 scrollbar-none review-track">
-              {reviews.map((review) => {
+              {reviews.map(/** @returns {import('react').JSX.Element} */ (review) => {
                 const isLikedByMe = (review.likes || []).includes(user?.uid || '');
                 const reviewLikes = review.likes || [];
-                const dateStr = review.createdAt ? new Date(review.createdAt).toLocaleDateString(langKey) : '';
+                const dateStr = review.createdAt
+                  ? formatDate(review.createdAt, normalizedLang, { day: '2-digit', month: '2-digit', year: 'numeric' })
+                  : '';
 
                 return (
                   <article
                     key={review.id}
                     className="glass-card rounded-4 p-3 flex-shrink-0 d-flex flex-column justify-content-between shadow-sm review-card"
                   >
-                    <div>
-                      <div className="review-card-heading d-flex justify-content-between align-items-center mb-2">
-                        <div className="d-flex align-items-center gap-2 min-w-0">
+                    <div className="min-w-0">
+                      <div className="review-card-heading d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <div className="d-flex align-items-center gap-2 min-w-0 review-card-author-group">
                           <div className="rounded-circle bg-success text-white fw-bold d-flex align-items-center justify-content-center shadow-sm review-author-avatar">
                             {review.username ? review.username.charAt(0).toUpperCase() : 'U'}
                           </div>
-                          <div className="review-author text-truncate min-w-0">
-                            <div className="fw-semibold text-truncate text-white review-author-name">{review.username || t('nav.user')}</div>
-                            <div className="text-white-50 review-date">{dateStr}</div>
+                          <div className="review-author min-w-0">
+                            <div className="fw-semibold text-single-line review-author-name">{review.username || t('nav.user')}</div>
+                            {dateStr && <div className="review-date">{dateStr}</div>}
                           </div>
                         </div>
 
-                        <div className="text-warning small text-nowrap ms-2 flex-shrink-0" aria-label={formatTranslation(t('reviews.starsCount'), { count: review.rating })}>
-                          {Array.from({ length: 5 }, (_, index) => {
+                        <div className="review-card-rating text-nowrap flex-shrink-0" aria-label={formatTranslation(t('reviews.starsCount'), { count: review.rating })}>
+                          {Array.from({ length: 5 }, /** @returns {import('react').JSX.Element} */ (_, index) => {
                             const starValue = index + 1;
                             const icon = review.rating >= starValue
                               ? 'bi-star-fill'
                               : review.rating >= starValue - 0.5
                                 ? 'bi-star-half'
                                 : 'bi-star';
-                            return <i key={starValue} className={`bi ${icon} ${icon === 'bi-star' ? 'text-secondary' : 'text-warning'}`} aria-hidden="true"></i>;
+                            return <i key={starValue} className={`bi ${icon} ${icon === 'bi-star' ? 'review-star-empty' : 'review-star-filled'}`} aria-hidden="true"></i>;
                           })}
-                          <span className="ms-1">{review.rating}/5</span>
+                          <span className="review-card-rating-value">{review.rating}/5</span>
                         </div>
                       </div>
 
-                      {review.text && <p className="text-white-50 mb-3 fst-italic review-text">“{review.text}”</p>}
+                      {review.text && <p className="mb-3 review-text text-lines">{review.text}</p>}
                     </div>
 
-                    <div className="d-flex justify-content-between align-items-center pt-2 border-top border-secondary border-opacity-25 text-white-50 small">
+                    <div className="d-flex justify-content-between align-items-center gap-2 pt-2 review-card-footer">
                       <button
                         type="button"
                         onClick={() => void handleLikeReview(review.id)}
                         disabled={!user?.uid}
-                        className={`btn btn-sm btn-link text-decoration-none p-0 d-flex align-items-center gap-1 review-like-btn ${isLikedByMe ? 'is-liked' : ''}`}
+                        className={`btn btn-sm p-0 d-inline-flex align-items-center gap-1 review-like-btn${isLikedByMe ? ' is-liked' : ''}`}
                         aria-label={formatTranslation(t('reviews.likesCount'), { count: reviewLikes.length })}
                       >
-                        <i className={`bi ${isLikedByMe ? 'bi-heart-fill text-danger' : 'bi-heart'}`} aria-hidden="true"></i>
+                        <i className={`bi ${isLikedByMe ? 'bi-heart-fill' : 'bi-heart'}`} aria-hidden="true"></i>
                         <span>{formatTranslation(t('reviews.likesCount'), { count: reviewLikes.length })}</span>
                       </button>
 
-                      <span className="badge bg-dark text-white-50 border border-secondary border-opacity-25 px-2 py-1 review-badge-verified">
+                      <span className="badge rounded-pill review-badge-verified">
                         {t('reviews.verifiedReview')}
                       </span>
                     </div>
@@ -251,7 +305,7 @@ export default function ReviewSection({
         </>
       )}
 
-      <Modal show={modalShown} onHide={closeModal} centered data-bs-theme="dark">
+      <Modal show={modalOpen} onHide={closeModal} centered data-bs-theme="dark">
         <form onSubmit={handleSubmitReview}>
           <Modal.Header closeButton className="border-secondary border-opacity-25">
             <Modal.Title className="h5 fw-bold text-white d-flex align-items-center gap-2">
@@ -263,7 +317,7 @@ export default function ReviewSection({
             <div className="mb-3 text-center">
               <span className="form-label text-white-50 small d-block mb-2">{t('reviews.yourRating')}</span>
               <div className="d-flex justify-content-center gap-2 fs-3 text-warning" role="group" aria-label={t('reviews.yourRating')}>
-                {[1, 2, 3, 4, 5].map((star) => {
+                {[1, 2, 3, 4, 5].map(/** @returns {import('react').JSX.Element} */ (star) => {
                   const displayedRating = hoverRating || rating || 0;
                   const icon = displayedRating >= star
                     ? 'bi-star-fill'
@@ -279,11 +333,9 @@ export default function ReviewSection({
                       aria-pressed={rating === star || (star > 1 && rating === star - 0.5)}
                       onMouseEnter={() => setHoverRating(star)}
                       onMouseLeave={() => setHoverRating(0)}
-                      onClick={(event) => {
-                        const bounds = event.currentTarget.getBoundingClientRect();
-                        const isHalf = event.detail !== 0 && event.clientX - bounds.left < bounds.width / 2;
+                      onClick={() => {
                         setHoverRating(0);
-                        setRating(isHalf && star > 1 ? star - 0.5 : star);
+                        setRating((prev) => (star > 1 && prev === star ? star - 0.5 : star));
                       }}
                       onKeyDown={(event) => {
                         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -320,17 +372,16 @@ export default function ReviewSection({
           </Modal.Body>
 
           <Modal.Footer className="border-secondary border-opacity-25">
-            <Button variant="outline-secondary" onClick={closeModal} className="rounded-pill px-4">
+            <button type="button" onClick={closeModal} className="btn btn-outline-secondary rounded-pill px-4">
               {t('reviews.cancelBtn')}
-            </Button>
-            <Button
-              variant="success"
+            </button>
+            <button
               type="submit"
               disabled={isSubmitting || rating === null}
-              className="rounded-pill px-4 fw-bold"
+              className="btn btn-success rounded-pill px-4 fw-bold"
             >
               {isSubmitting ? t('reviews.publishing') : t('reviews.publishBtn')}
-            </Button>
+            </button>
           </Modal.Footer>
         </form>
       </Modal>
@@ -340,8 +391,6 @@ export default function ReviewSection({
 
 ReviewSection.propTypes = {
   targetKey: PropTypes.string.isRequired,
-  isModalOpen: PropTypes.bool,
-  onCloseModal: PropTypes.func,
   title: PropTypes.string,
   collapsible: PropTypes.bool
 };

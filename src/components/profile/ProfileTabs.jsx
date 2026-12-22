@@ -24,7 +24,7 @@ export default function ProfileTabs({
   /** @type {Array<{ key: 'watchlist'|'favorites'|'watched', icon: string, label: string, count: number }>} */
   const tabs = [
     { key: 'watchlist', icon: 'bi-bookmark-fill', label: t('profile.watchlistTab'), count: watchlistCount },
-    { key: 'favorites', icon: 'bi-star-fill', label: t('profile.favoritesTab'), count: favoritesCount },
+    { key: 'favorites', icon: 'bi-heart-fill', label: t('profile.favoritesTab'), count: favoritesCount },
     { key: 'watched', icon: 'bi-check-circle-fill', label: t('profile.watchedTab'), count: watchedCount }
   ];
 

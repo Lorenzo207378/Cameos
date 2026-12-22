@@ -3,7 +3,6 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import TrendingMediaCardSlider from '../components/media/TrendingMediaCardSlider.jsx';
 import MediaCarousel from '../components/media/MediaCarousel.jsx';
 import { useScrollToTop } from '../utils/dom/domUtils.js';
-import ReviewSection from '../components/ReviewSection.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { MOVIE_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
 import { getMovieCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
@@ -105,12 +104,6 @@ export default function Movies() {
             isLoadingMore={categoryPagination?.[section.key]?.loadingMore}
           />
         ))}
-
-        {/* SEZIONE: RECENSIONI DELLA COMMUNITY */}
-        <ReviewSection
-          targetKey="movie:299534"
-          title={t('reviews.sectionTitle')}
-        />
       </div>
     </div>
   );

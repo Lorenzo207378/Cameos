@@ -320,12 +320,13 @@ window.seasonGeometry = () => {
   const area = document.querySelector('.tv-episodes-content-area');
   const track = document.querySelector('.tv-episodes-scroll-container');
   const cast = document.querySelector('.responsive-carousel');
+  const nextEl = sec?.nextElementSibling || cast;
   const padBottom = track ? (parseFloat(getComputedStyle(track).paddingBottom) || 0) : 0;
   const sectionBottom = sec ? sec.getBoundingClientRect().bottom : area.getBoundingClientRect().bottom;
   return {height:area.clientHeight,limit:parseFloat(getComputedStyle(area).maxHeight),
     maxHeight:getComputedStyle(area).maxHeight,
     overflowY:track ? getComputedStyle(track).overflowY : null,
-    gap:Math.round(cast.getBoundingClientRect().top-sectionBottom),
+    gap:Math.round(nextEl.getBoundingClientRect().top-sectionBottom),
     unused:track ? area.getBoundingClientRect().bottom-Math.min(track.getBoundingClientRect().bottom,track.lastElementChild.getBoundingClientRect().bottom+padBottom) : 0,
     scrollable:track ? track.scrollHeight>track.clientHeight : false};
 };
@@ -405,7 +406,10 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
     watchlist: watchlistRefs,
     favorites: [watchlistRefs[0], watchlistRefs[1]],
     watched: [watchlistRefs[3], watchlistRefs[7]],
-    reviews: [{ id: 'r1', targetKey: 'movie:10', rating: 9, text: 'Ottimo cameo.' }]
+    reviews: [
+      { id: 'r1', mediaType: 'movie', mediaId: 10, targetKey: 'movie:10', rating: 4.5, text: 'Ottimo cameo.', createdAt: '2026-12-20T10:00:00.000Z' },
+      { id: 'r2', mediaType: 'episode', mediaId: 1396, seasonNumber: 5, episodeNumber: 14, targetKey: 'episode:1396:5:14', rating: 5, text: 'Episodio perfetto.', createdAt: '2026-12-21T12:00:00.000Z' }
+    ]
   });
   const targetUser = visitorUid
     ? new User({
@@ -464,8 +468,9 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
         )))))));
 };
 window.mountFriendsLayoutFixture = async () => {
-  const [{ default: Friends }, { socialRepository }, { User }, { NetworkProvider }] = await Promise.all([
+  const [{ default: Friends }, { resetSharedViewModels }, { socialRepository }, { User }, { NetworkProvider }] = await Promise.all([
     import('/src/pages/Friends.jsx'),
+    import('/src/viewmodel/useViewModel.js'),
     import('/src/repository/social/SocialRepository.js'),
     import('/src/models/User.js'),
     import('/src/contexts/NetworkContext.jsx')
@@ -474,7 +479,8 @@ window.mountFriendsLayoutFixture = async () => {
     window.__origFriendsRepo = {
       getFriendsProfiles: socialRepository.getFriendsProfiles,
       getIncomingFriendRequests: socialRepository.getIncomingFriendRequests,
-      getOutgoingFriendRequests: socialRepository.getOutgoingFriendRequests
+      getOutgoingFriendRequests: socialRepository.getOutgoingFriendRequests,
+      searchUsersByUsername: socialRepository.searchUsersByUsername
     };
   }
   const mockFriends = Array.from({ length: 15 }, (_, idx) => new User({
@@ -492,11 +498,14 @@ window.mountFriendsLayoutFixture = async () => {
   socialRepository.getFriendsProfiles = async () => mockFriends;
   socialRepository.getIncomingFriendRequests = async () => [];
   socialRepository.getOutgoingFriendRequests = async () => [];
+  socialRepository.searchUsersByUsername = async () => [new User({ uid: 'u_found_1', username: 'MarcoFound' })];
   window.restoreFriendsLayoutFixture = () => {
+    resetSharedViewModels();
     if (!window.__origFriendsRepo) return;
     socialRepository.getFriendsProfiles = window.__origFriendsRepo.getFriendsProfiles;
     socialRepository.getIncomingFriendRequests = window.__origFriendsRepo.getIncomingFriendRequests;
     socialRepository.getOutgoingFriendRequests = window.__origFriendsRepo.getOutgoingFriendRequests;
+    socialRepository.searchUsersByUsername = window.__origFriendsRepo.searchUsersByUsername;
     delete window.__origFriendsRepo;
   };
   root.render(h(StrictMode, { key: ++generation }, h(MemoryRouter, { initialEntries: ['/friends'] },
@@ -504,6 +513,34 @@ window.mountFriendsLayoutFixture = async () => {
       h(LanguageProvider, { userProfile: { language: 'it' } },
         h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, avatarDataUrl: null, loading: false, logout: async () => {} } },
           h(DeviceProvider, null, h(Routes, null, h(Route, { path: '/friends', element: h(Friends) })))))))));
+};
+window.mountReviewStarFixture = async () => {
+  const [{ default: ReviewSection }, { Review }, { NetworkProvider }, viewModels, { reviewRepository }] = await Promise.all([
+    import('/src/components/ReviewSection.jsx'),
+    import('/src/models/Review.js'),
+    import('/src/contexts/NetworkContext.jsx'),
+    import('/src/viewmodel/useViewModel.js'),
+    import('/src/repository/reviews/ReviewRepository.js')
+  ]);
+  window.__origGetMediaReviews = reviewRepository.getMediaReviews;
+  reviewRepository.getMediaReviews = async () => [
+    new Review({ id: 'r_star_1', uid: 'other', username: 'Alex', targetKey: 'movie:555', rating: 4.5, text: 'Test card text' }),
+    new Review({ id: 'r_own_1', uid: 'u_star_test', username: 'Tester', targetKey: 'movie:555', rating: 4, text: 'Mia recensione' })
+  ];
+  viewModels.resetSharedViewModels();
+  const mockUser = { uid: 'u_star_test', displayName: 'Tester', username: 'Tester' };
+  window.restoreReviewStarFixture = () => {
+    if (window.__origGetMediaReviews) {
+      reviewRepository.getMediaReviews = window.__origGetMediaReviews;
+      delete window.__origGetMediaReviews;
+    }
+    viewModels.resetSharedViewModels();
+  };
+  root.render(h(StrictMode, { key: ++generation }, h(MemoryRouter, { initialEntries: ['/'] },
+    h(NetworkProvider, null,
+      h(LanguageProvider, { userProfile: { language: 'it' } },
+        h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, loading: false } },
+          h(DeviceProvider, null, h(ReviewSection, { targetKey: 'movie:555', title: 'Test Recensioni' }))))))));
 };
 window.mountMovieDetailEdge = async (mode = 'error', initialEntry = '/movie/777') => {
   const [
@@ -598,7 +635,7 @@ window.mountMovieDetailEdge = async (mode = 'error', initialEntry = '/movie/777'
       return buildMovie(params?.language);
     }
   };
-  reviewRepository.getMediaStats = async () => new MediaStats({ mediaType: 'movie', mediaId: 777 });
+  reviewRepository.getMediaStats = async () => new MediaStats({ mediaType: 'movie', mediaId: 777, ratingCount: 2, ratingSum: 8 });
 
   function MovieDetailContainer() {
     const { setLanguage } = useTranslation();
@@ -676,6 +713,8 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
       first_air_date: '2022-03-15',
       last_air_date: '2025-06-20',
       status: 'Returning Series',
+      vote_average: 8.6,
+      vote_count: 120,
       numberOfSeasons: 3,
       numberOfEpisodes: 25,
       genres: [{ id: 18, name: 'Drama' }, { id: 10765, name: 'Sci-Fi & Fantasy' }],
@@ -2074,6 +2113,7 @@ try {
     'CameoCarousel must show derived cameo and exclude top-8 main cast member even when playing Himself'
   );
   assert.ok(await evaluate('document.querySelector(".provider-name")?.textContent === "Netflix"'), 'Rehydrated IndexedDB watch providers must render cleanly without JSX model instantiation');
+  assert.equal(await evaluate('document.querySelector(".media-overview-rating-badge.is-cameos .media-rating-scale")?.textContent?.trim()'), '/5', 'Cameos rating pill with votes must display /5 scale');
   assert.deepEqual(
     await evaluate('(() => { const related = document.querySelector(".media-carousel"); const cameo = [...document.querySelectorAll(".responsive-carousel")].find((el) => el.textContent.includes("Star Cameo")); const reviews = [...document.querySelectorAll("section")].find((el) => el.textContent.includes("Recensioni")); return { title: related?.querySelector("h2")?.textContent.trim(), count: related?.querySelectorAll(".media-carousel-item").length || 0, afterCameo: Boolean(cameo && related && (cameo.compareDocumentPosition(related) & Node.DOCUMENT_POSITION_FOLLOWING)), beforeReviews: Boolean(related && reviews && (related.compareDocumentPosition(reviews) & Node.DOCUMENT_POSITION_FOLLOWING)) }; })()'),
     { title: 'Potrebbe interessarti anche', count: 25, afterCameo: true, beforeReviews: true },
@@ -2152,13 +2192,18 @@ try {
   );
   assert.equal(await evaluate('Boolean(document.querySelector(".tv-season-trailer-label"))'), false, 'Desktop trailer box must not display a redundant season label underneath');
   assert.equal(await evaluate('document.querySelectorAll(".film-detail-info-section .media-preferences-bar button").length'), 3, 'Hero MediaPreferencesBar must render only watchlist, favorites and watched buttons without like');
-  assert.equal(await evaluate('Boolean(document.querySelector(".media-preferences-bar .media-pref-like-btn, .media-preferences-bar .bi-heart, .media-preferences-bar .bi-heart-fill"))'), false, 'MediaPreferencesBar must not render any like button or heart icon');
+  assert.equal(await evaluate('Boolean(document.querySelector(".media-preferences-bar .media-pref-like-btn"))'), false, 'MediaPreferencesBar must not render any like button');
+  assert.equal(await evaluate('Boolean(document.querySelector(".media-preferences-bar .media-pref-tone--red"))'), true, 'Favorites button must use red tone');
+  assert.equal(await evaluate('Boolean(document.querySelector(".media-preferences-bar .media-pref-tone--amber"))'), false, 'Favorites button must no longer use amber/yellow tone');
+  assert.equal(await evaluate('Boolean(document.querySelector(".media-preferences-bar .bi-heart, .media-preferences-bar .bi-heart-fill"))'), true, 'Favorites button in MediaPreferencesBar must use heart icon');
+  assert.ok((await evaluate('document.querySelector(".media-overview-rating-badge.is-tmdb .media-rating-value")?.textContent || ""')).includes('/10'), 'TMDb rating pill must show /10 scale');
+  assert.equal(await evaluate('document.querySelector(".media-overview-rating-badge.is-cameos .media-rating-scale")?.textContent || null'), null, 'Cameos rating pill without votes must not append /5 to N/D');
   assert.ok((await evaluate('document.querySelector(".tv-episodes-container .tv-seasons-subtitle")?.textContent')).includes('1 Episodio'), 'Single-episode season must use singular Episodio label');
   assert.equal(await evaluate('document.querySelector(".tv-episode-card")?.hasAttribute("role")'), false, 'TVEpisodeCard outer container must not nest role=button around inner button and link');
   assert.deepEqual(
-    await evaluate('(() => { const related = document.querySelector(".media-carousel"); const cameo = [...document.querySelectorAll(".responsive-carousel")].find((el) => el.textContent.includes("Guest Star")); const reviews = [...document.querySelectorAll("section")].find((el) => el.textContent.includes("Recensioni")); return { title: related?.querySelector("h2")?.textContent.trim(), count: related?.querySelectorAll(".media-carousel-item").length || 0, afterCameo: Boolean(cameo && related && (cameo.compareDocumentPosition(related) & Node.DOCUMENT_POSITION_FOLLOWING)), beforeReviews: Boolean(related && reviews && (related.compareDocumentPosition(reviews) & Node.DOCUMENT_POSITION_FOLLOWING)) }; })()'),
-    { title: 'Potrebbe interessarti anche', count: 25, afterCameo: true, beforeReviews: true },
-    'TVSeriesDetail must show single-page related series between CameoCarousel and ReviewSection with zero extra requests'
+    await evaluate('(() => { const related = document.querySelector(".media-carousel"); const cameo = [...document.querySelectorAll(".responsive-carousel")].find((el) => el.textContent.includes("Guest Star")); const reviewSections = [...document.querySelectorAll("section.review-section")]; const seriesReviews = reviewSections.at(-1); return { title: related?.querySelector("h2")?.textContent.trim(), count: related?.querySelectorAll(".media-carousel-item").length || 0, reviewSectionsCount: reviewSections.length, afterCameo: Boolean(cameo && related && (cameo.compareDocumentPosition(related) & Node.DOCUMENT_POSITION_FOLLOWING)), beforeReviews: Boolean(related && seriesReviews && (related.compareDocumentPosition(seriesReviews) & Node.DOCUMENT_POSITION_FOLLOWING)) }; })()'),
+    { title: 'Potrebbe interessarti anche', count: 25, reviewSectionsCount: 2, afterCameo: true, beforeReviews: true },
+    'TVSeriesDetail must show season ReviewSection, single-page related series after CameoCarousel, and series ReviewSection at the bottom'
   );
   await evaluate('window.savedSeriesDetailRoot = document.querySelector(".tv-series-detail-page"); window.savedEpCard = document.querySelector(".tv-episode-card"); document.querySelector(".tv-episode-collapse-btn").click()');
   await until('document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Pilota Arricchito IT" && document.querySelector(".tv-episode-card")?.classList.contains("is-expanded")', 'Expanding incomplete episode must display enriched localized title and details');
@@ -2278,6 +2323,7 @@ try {
   assert.equal(await evaluate('window.episodeDetailEdgeStats.episodeCalls.length'), episodeCallsBeforeSwitch + 1, 'Language switch must request en-US episode details via repository');
   assert.equal(await evaluate('window.episodeDetailEdgeStats.episodeCalls.at(-1)?.language'), 'en-US');
   assert.ok((await evaluate('document.querySelector(".media-overview-card")?.textContent || ""')).includes('Season 3 • Episode 16'), 'MediaOverview episode badge must translate live to EN');
+  assert.ok((await evaluate('document.querySelector(".media-overview-card .media-overview-rating-badge.is-tmdb")?.textContent || ""')).includes('/10'), 'MediaOverview TMDb episode rating pill must show /10 scale');
   assert.ok((await evaluate('document.querySelector(".media-overview-card .media-overview-rating-badge.is-tmdb")?.textContent || ""')).includes('42 votes'), 'MediaOverview TMDb episode rating pill must display and translate votes live to EN');
   assert.equal(await evaluate('Boolean(document.querySelector(".media-overview-card .media-overview-rating-badge.is-cameos"))'), false, 'MediaOverview episode must not display community ratings');
   assert.equal((await evaluate('document.querySelector(".media-detail-card")?.textContent || ""')).includes('42 votes'), false, 'MediaDetail episode sheet must no longer duplicate rating row');
@@ -2773,7 +2819,7 @@ try {
         borderWidth: boxStyle.borderTopWidth,
         bgColor: boxStyle.backgroundColor,
         hasBoxTitle: Boolean(boxEl.querySelector(':scope > span')),
-        hasLikeControl: Boolean(boxEl.querySelector('.media-pref-like-btn, .bi-heart, .bi-heart-fill')),
+        hasLikeControl: Boolean(boxEl.querySelector('.media-pref-like-btn')),
         labelSpans: boxEl.querySelectorAll('button span').length,
         isTriangleBar: Boolean(boxEl.querySelector('.media-preferences-bar--triangle')),
         buttons
@@ -2846,7 +2892,7 @@ try {
       trailerBelowDropdown: trailer.top >= dropdown.bottom - 2,
       trailerHeight: trailer.height,
       trailerAspect: trailer.width / trailer.height,
-      hasLikeControl: Boolean(document.querySelector('.tv-season-preferences-mobile .bi-heart, .tv-season-preferences-mobile .bi-heart-fill')),
+      hasLikeControl: Boolean(document.querySelector('.tv-season-preferences-mobile .media-pref-like-btn')),
       buttons: iconButtons,
       labelSpans: document.querySelectorAll('.tv-season-preferences-mobile button span').length
     };
@@ -2999,9 +3045,43 @@ try {
       assert.ok(Math.abs(afterExpand.contentTop - beforeToggle.contentTop) <= 1, `Profile content must stay vertically fixed on expand at ${width}px`);
     }
 
+    // ProfileTabs: Favorites uses heart icon, ProfileReviewsList reuses ProfileMediaFilter, shows episode series/subtitle/date/link, and switching tabs preserves scrollTop
+    assert.equal(await evaluate('Boolean(document.querySelector("#profile-tab-favorites .bi-heart-fill"))'), true, 'Profile Favorites tab must use heart icon');
+    assert.equal(await evaluate('Boolean(document.querySelector(".profile-reviews-header .profile-filter-trigger")) && !document.querySelector(".profile-reviews-panel select")'), true, 'ProfileReviewsList must reuse ProfileMediaFilter instead of native select');
+    const reviewCardDetails = await evaluate(`(() => {
+      const cards = [...document.querySelectorAll('.profile-review-card')];
+      const epCard = cards.find((card) => card.textContent.includes('Breaking Bad'));
+      const scrollStyle = getComputedStyle(document.querySelector('.profile-reviews-scroll-list'));
+      return {
+        hasSeriesTitle: Boolean(epCard),
+        subtitle: epCard?.querySelector('.profile-review-card-subtitle')?.textContent?.trim(),
+        date: epCard?.querySelector('.profile-review-card-date')?.textContent?.trim(),
+        href: epCard?.querySelector('a.profile-review-card-link')?.getAttribute('href'),
+        scrollPadTop: parseFloat(scrollStyle.paddingTop) || 0
+      };
+    })()`);
+    assert.equal(reviewCardDetails.hasSeriesTitle, true, 'Episode review card must show parent series title');
+    assert.equal(reviewCardDetails.subtitle, 'Stagione 5 - Episodio 14', 'Episode review card must show green Season - Episode subtitle');
+    assert.equal(reviewCardDetails.date, '21/12/2026', 'Profile review card must show formatted review date');
+    assert.equal(reviewCardDetails.href, '/Cameos/series/1396/season/5/episode/14', 'Profile review card must link to episode detail route');
+    assert.ok(reviewCardDetails.scrollPadTop >= 4, `Profile reviews scroll list must keep top padding for hover lift (got ${reviewCardDetails.scrollPadTop}px)`);
+    const tabScrollCheck = await evaluate(`(() => {
+      const main = document.querySelector('.profile-main-column');
+      main.scrollTop = 180;
+      const before = main.scrollTop;
+      document.querySelector('#profile-tab-favorites').click();
+      return { before };
+    })()`);
+    await until('document.querySelector("#profile-tab-favorites")?.getAttribute("aria-selected") === "true"', 'Switching to Favorites tab must update aria-selected');
+    const afterTabScroll = await evaluate('document.querySelector(".profile-main-column").scrollTop');
+    assert.equal(afterTabScroll, tabScrollCheck.before, 'Switching tabs in ProfileTabs must not scroll main column upward');
+    await evaluate('document.querySelector("#profile-tab-watchlist").click()');
+    await until('document.querySelector("#profile-tab-watchlist")?.getAttribute("aria-selected") === "true"', 'Restoring Watchlist tab');
+    await evaluate('document.querySelector(".profile-main-column").scrollTop = 0');
+
     // Filter dropdown options & cross-list filtering + navigation into ProfileMediaCategory with pre-applied filter + ephemeral local filter
     await viewport(1280, 760);
-    await evaluate('document.querySelector(".profile-filter-trigger").click()');
+    await evaluate('document.querySelector(".profile-tabs-toolbar .profile-filter-trigger").click()');
     await until('document.querySelectorAll(".profile-filter-item").length === 5', 'Filter dropdown must render 5 media filter options');
     const filterOptionTexts = await evaluate('Array.from(document.querySelectorAll(".profile-filter-item"), (el) => el.textContent.trim())');
     assert.deepEqual(filterOptionTexts, ['Tutti', 'Film', 'Serie TV', 'Stagioni', 'Episodi'], 'Filter dropdown options must match requested Italian labels');
@@ -3092,7 +3172,7 @@ try {
       };
     })()`);
     assert.equal(mobileProfileMetrics.reviewsInTopRight, true, 'Mobile Your Reviews button must replace Friends count in the top bar');
-    assert.ok(mobileProfileMetrics.reviewsBtnText.includes('(1)'), `Mobile reviews button must include reviews count (got ${mobileProfileMetrics.reviewsBtnText})`);
+    assert.ok(mobileProfileMetrics.reviewsBtnText.includes('(2)'), `Mobile reviews button must include reviews count (got ${mobileProfileMetrics.reviewsBtnText})`);
     assert.equal(mobileProfileMetrics.bannerHasReviewsBtn, false, 'Mobile Your Reviews button must no longer sit inside ProfileHeader');
     assert.equal(mobileProfileMetrics.hasLegacyFooter, false, 'Mobile Friends stat must no longer be placed in a separate footer row');
     assert.ok(mobileProfileMetrics.centerDiff <= 4, `Mobile username and email must center vertically against avatar icon (diff ${mobileProfileMetrics.centerDiff})`);
@@ -3166,7 +3246,9 @@ try {
         main.scrollTop = 0;
         return {
           sideBySide: panelRect.left >= mainRect.right - 1 && panelRect.width >= 240,
-          placeholderText: document.querySelector('.friends-search-placeholder-box')?.textContent.trim(),
+          hasSideSearchInput: Boolean(panel.querySelector('.friends-search-panel form.navbar-search.friends-searchbar .input-navbar')),
+          hasSideSearchFilter: Boolean(panel.querySelector('.friends-search-panel .navbar-search-filter')),
+          hasSideSearchButton: Boolean(panel.querySelector('.friends-search-panel button[type="submit"]')),
           hasCollapseControl: Boolean(document.querySelector('.friends-search-collapse-btn, .friends-search-expand-btn')),
           hasHeaderSearchOnDesktop: Boolean(document.querySelector('.friends-hero-search')),
           docOverflow: document.documentElement.scrollHeight - document.documentElement.clientHeight,
@@ -3175,7 +3257,17 @@ try {
         };
       })()`);
       assert.equal(friendsMetrics.sideBySide, true, `Friends right search section must sit beside main column at ${width}px`);
-      assert.equal(friendsMetrics.placeholderText, 'Qui esegui la ricerca degli utenti', 'Friends right search section must display the requested Italian placeholder');
+      assert.equal(friendsMetrics.hasSideSearchInput, true, 'Friends right search section must reuse SearchBar input');
+      assert.equal(friendsMetrics.hasSideSearchFilter, false, 'Friends SearchBar must omit trailing filter dropdown');
+      assert.equal(friendsMetrics.hasSideSearchButton, true, 'Friends right search section must render the SearchBar submit button');
+      const searchLayout = await evaluate(`(() => {
+        const listPadTop = parseFloat(getComputedStyle(document.querySelector('.friends-search-scroll-list')).paddingTop) || 0;
+        const btnStyle = getComputedStyle(document.querySelector('.friends-search-panel .navSearchBar-button'));
+        return { listPadTop, btnPadLeft: parseFloat(btnStyle.paddingLeft) || 0, btnPadRight: parseFloat(btnStyle.paddingRight) || 0 };
+      })()`);
+      assert.ok(searchLayout.listPadTop >= 4, `Friends search scroll list must keep top padding for focus/hover lift (got ${searchLayout.listPadTop}px)`);
+      assert.equal(searchLayout.btnPadLeft, 0, 'SearchBar icon button must not add extra horizontal padding');
+      assert.equal(searchLayout.btnPadRight, 0, 'SearchBar icon button must not add extra horizontal padding');
       assert.equal(friendsMetrics.hasCollapseControl, false, 'Friends right search section must stay fixed and non-collapsible');
       assert.equal(friendsMetrics.hasHeaderSearchOnDesktop, false, 'Friends desktop/tablet header must not duplicate mobile SearchUsers input');
       assert.ok(friendsMetrics.docOverflow <= 1, `Friends split layout must not produce outer document scroll at ${width}px (overflow ${friendsMetrics.docOverflow})`);
@@ -3183,12 +3275,80 @@ try {
       assert.ok(friendsMetrics.panelDelta <= 1, `Friends right search panel must stay fixed while main column scrolls at ${width}px (delta ${friendsMetrics.panelDelta})`);
     }
 
+    // Verify search results render inline as a scrollable list without a floating box
+    await viewport(1280, 620);
+    await evaluate(`(() => {
+      const input = document.querySelector('.friends-search-panel .friends-searchbar .input-navbar');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, 'mar');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await evaluate('document.querySelector(".friends-search-panel .friends-searchbar .navSearchBar-button").click()');
+    await until('Boolean(document.querySelector(".friends-search-results .friends-search-result-row"))', 'Friends search results must render inside inline list');
+    const resultsBox = await evaluate(`(() => {
+      const s = getComputedStyle(document.querySelector('.friends-search-results'));
+      return { position: s.position, borderTopWidth: s.borderTopWidth, backgroundColor: s.backgroundColor, overflowY: s.overflowY };
+    })()`);
+    assert.equal(resultsBox.position, 'static', 'Search results must flow inside the panel instead of floating');
+    assert.equal(resultsBox.borderTopWidth, '0px', 'Search results list must have no outer border');
+    assert.equal(resultsBox.backgroundColor, 'rgba(0, 0, 0, 0)', 'Search results list must have no outer box background');
+    assert.equal(resultsBox.overflowY, 'auto', 'Search results list must scroll independently');
+
     await viewport(375, 812);
     await until('!document.querySelector(".friends-search-column") && Boolean(document.querySelector(".friends-hero-search"))', 'Friends mobile layout must keep single-column header SearchUsers');
+
+    // Empty incoming/outgoing tabs must have no top separator and no background gradient
+    for (const tabLabel of ['Richieste Ricevute', 'Richieste Inviate']) {
+      await evaluate(`[...document.querySelectorAll('.friends-tab-btn')].find((btn) => btn.textContent.includes(${JSON.stringify(tabLabel)})).click()`);
+      await until('Boolean(document.querySelector(".friends-editorial-empty"))', `Empty state must render for ${tabLabel}`);
+      const emptyStyle = await evaluate(`(() => { const s = getComputedStyle(document.querySelector('.friends-editorial-empty')); return { borderTopWidth: s.borderTopWidth, backgroundImage: s.backgroundImage, backgroundColor: s.backgroundColor }; })()`);
+      assert.equal(emptyStyle.borderTopWidth, '0px', `${tabLabel} empty state must have no top border`);
+      assert.equal(emptyStyle.backgroundImage, 'none', `${tabLabel} empty state must have no background gradient`);
+      assert.equal(emptyStyle.backgroundColor, 'rgba(0, 0, 0, 0)', `${tabLabel} empty state must have transparent background`);
+    }
   } finally {
     await evaluate('window.restoreFriendsLayoutFixture()');
   }
   console.log('PASS Friends.jsx fixed two-section split layout matching Profile.jsx with independent scroll and user-search placeholder');
+
+  // Verify Movies.jsx and TVSeries.jsx no longer mount ReviewSection, and verify ReviewSection delete + hover padding + star click toggle
+  await viewport(1280, 760);
+  await evaluate('window.mountReviewStarFixture()');
+  await until('Boolean(document.querySelector(".review-write-btn")) && Boolean(document.querySelector(".review-card .review-text"))', 'ReviewSection fixture must render review card and write button');
+  try {
+    const reviewHeaderState = await evaluate(`(() => ({
+      hasDeleteBtn: Boolean(document.querySelector('.review-section-header .bi-trash3')),
+      trackPadTop: parseFloat(getComputedStyle(document.querySelector('.review-track')).paddingTop) || 0
+    }))()`);
+    assert.equal(reviewHeaderState.hasDeleteBtn, true, 'Published own review must show trash Delete button');
+    assert.ok(reviewHeaderState.trackPadTop >= 4, `Review track must keep top padding for hover lift (got ${reviewHeaderState.trackPadTop}px)`);
+    await evaluate('document.querySelector(".review-write-btn[aria-label=\\"Modifica\\"]").click()');
+    await until('document.querySelectorAll(".review-star-btn").length === 5', 'Review modal must render 5 star buttons');
+    const starCheck = await evaluate(`(async () => {
+      const stars = [...document.querySelectorAll('.review-star-btn')];
+      const readLabel = () => document.querySelector('.modal-body small')?.textContent?.trim();
+      const initial = readLabel();
+      stars[2].click();
+      await new Promise((r) => setTimeout(r, 20));
+      const firstClick = readLabel();
+      stars[2].click();
+      await new Promise((r) => setTimeout(r, 20));
+      const secondClick = readLabel();
+      stars[0].click();
+      await new Promise((r) => setTimeout(r, 20));
+      const starOneClick = readLabel();
+      const cardText = document.querySelector('.review-card .review-text')?.textContent?.trim();
+      return { initial, firstClick, secondClick, starOneClick, cardText };
+    })()`);
+    assert.equal(starCheck.initial, '4 su 5 stelle', 'Edit modal must preload existing rating 4');
+    assert.equal(starCheck.firstClick, '3 su 5 stelle', 'First click on 3rd star must set full rating 3');
+    assert.equal(starCheck.secondClick, '2.5 su 5 stelle', 'Second click on 3rd star must set half rating 2.5');
+    assert.equal(starCheck.starOneClick, '1 su 5 stelle', 'Clicking 1st star must stay at minimum valid rating 1');
+    assert.equal(starCheck.cardText, 'Test card text', 'Review card must render text without decorative quotes');
+  } finally {
+    await evaluate('window.restoreReviewStarFixture()');
+  }
+  console.log('PASS ReviewSection star click full/half toggle and aligned review cards');
 
   // Verify tablet proportional downscale (768px-1199.98px) shrinks root, cards, headings and landscape hero without touching mobile or desktop
   await viewport(1440, 900);

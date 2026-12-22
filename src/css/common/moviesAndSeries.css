@@ -50,11 +50,6 @@
 }
 
 .main-page .review-section { margin-top: clamp(1rem, 3vw, 2.5rem) !important; }
-.main-page .review-section > div:first-child > div { min-width: 0; max-width: 100%; }
-.main-page .review-card-heading { gap: 0.5rem; flex-wrap: wrap; }
-.main-page .review-card-heading > div:first-child { min-width: 0; max-width: 100%; }
-.main-page .review-card-heading > div:first-child > div:first-child { flex-shrink: 0; }
-.main-page .review-author { min-width: 0; }
 
 @media (max-width: 767.98px) {
   .main-page {

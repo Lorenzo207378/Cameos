@@ -93,12 +93,18 @@
   color: #fbbf24;
 }
 
+.media-rating-scale {
+  opacity: 0.78;
+  font-weight: 600;
+}
+
 .media-rating-votes {
   opacity: 0.9;
 }
 
 .media-rating-star,
 .media-rating-value,
+.media-rating-scale,
 .media-rating-votes,
 .media-rating-countup {
   display: inline-flex;

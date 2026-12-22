@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Card } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { useNetwork } from '../contexts/NetworkContext.jsx';
@@ -27,8 +26,6 @@ export default function Friends() {
   const { isOffline } = useNetwork();
   const { t, normalizedLang, formatTranslation } = useTranslation();
   const goBack = useGoBack(APP_ROUTES.profile);
-  const socialVm = useSocialViewModel({ language: normalizedLang });
-
   const {
     loadSocialData,
     searchUsers,
@@ -47,7 +44,7 @@ export default function Friends() {
     searchQuery: lastSearchQuery,
     loading: vmLoading,
     error: vmError
-  } = socialVm;
+  } = useSocialViewModel({ language: normalizedLang });
 
   const [activeTab, setActiveTab] = useState('friends');
   const [searchQuery, setSearchQuery] = useState('');
@@ -120,13 +117,13 @@ export default function Friends() {
   /**
    * @param {string} targetUid
    * @param {import('../models/User.js').User} [targetUser]
-   * @returns {Promise<Object>}
+   * @returns {Promise<Object|null>}
    */
   const handleAddFriend = async (targetUid, targetUser = undefined) => {
     if (!user?.uid) {
       setFeedbackMsg(t('common.error'));
       setFeedbackType('danger');
-      throw new Error('User not authenticated');
+      return null;
     }
 
     setFeedbackMsg('');
@@ -135,7 +132,8 @@ export default function Friends() {
     const result = await sendFriendRequest(user.uid, targetUid, {
       fromUsername: userProfile?.username || user.displayName || t('nav.user'),
       fromPhotoURL: userProfile?.photoURL || user.photoURL || null,
-      toUsername: targetUser?.username || null
+      toUsername: targetUser?.username || null,
+      toPhotoURL: targetUser?.photoURL || null
     });
 
     if (result) {
@@ -143,13 +141,9 @@ export default function Friends() {
         ? t('social.requestAcceptedAndFriendsMsg')
         : t('social.requestSentSuccess'));
       setFeedbackType('success');
-      return result;
     }
 
-    const message = socialVm.viewModel.state.error || t('common.error');
-    setFeedbackMsg(message);
-    setFeedbackType('danger');
-    throw new Error(message);
+    return result;
   };
 
   const handleCancelOutgoing = async (reqId) => {
@@ -168,16 +162,8 @@ export default function Friends() {
     }
   };
 
-  const handleRemoveFriend = async (friendUid) => {
+  const removeFriendByUid = async (friendUid) => {
     if (!user?.uid || !friendUid) return;
-    const friend = friendsProfiles.find((f) => f.uid === friendUid);
-    const confirmDelete = window.confirm(
-      formatTranslation(t('social.removeFriendConfirm'), {
-        name: friend?.username || t('social.friendFallback')
-      })
-    );
-    if (!confirmDelete) return;
-
     setFeedbackMsg('');
     clearError();
 
@@ -191,6 +177,18 @@ export default function Friends() {
       setFeedbackMsg(err?.message || t('common.error'));
       setFeedbackType('danger');
     }
+  };
+
+  const handleRemoveFriend = async (friendUid) => {
+    if (!user?.uid || !friendUid) return;
+    const friend = friendsProfiles.find((f) => f.uid === friendUid);
+    const confirmDelete = window.confirm(
+      formatTranslation(t('social.removeFriendConfirm'), {
+        name: friend?.username || t('social.friendFallback')
+      })
+    );
+    if (!confirmDelete) return;
+    await removeFriendByUid(friendUid);
   };
 
   if (authLoading) {
@@ -207,16 +205,16 @@ export default function Friends() {
           borderGlow={0.65}
           className="friends-guest-card glass-card card-border-primary text-center"
         >
-          <Card className="border-0 bg-transparent text-white">
-            <Card.Body className="p-0">
+          <div className="card border-0 bg-transparent text-white">
+            <div className="card-body p-0">
               <i className="bi bi-people-fill text-success d-block friends-guest-icon" aria-hidden="true" />
-              <Card.Title className="fw-bold friends-guest-title mb-2">{t('nav.friends')}</Card.Title>
-              <Card.Text className="text-white-50 friends-guest-text">{t('profile.notLoggedInText')}</Card.Text>
+              <h1 className="card-title h5 fw-bold friends-guest-title mb-2">{t('nav.friends')}</h1>
+              <p className="card-text text-white-50 friends-guest-text">{t('profile.notLoggedInText')}</p>
               <Link to={APP_ROUTES.login} className="btn btn-success rounded-pill fw-semibold friends-guest-btn">
                 {t('nav.login')}
               </Link>
-            </Card.Body>
-          </Card>
+            </div>
+          </div>
         </SpotlightCard>
       </div>
     );
@@ -295,7 +293,7 @@ export default function Friends() {
                     onAddFriend={handleAddFriend}
                     onCancelOutgoing={handleCancelOutgoing}
                     friendsList={friendsProfiles}
-                    onRemoveFriend={handleRemoveFriend}
+                    onRemoveFriend={removeFriendByUid}
                   />
                 </div>
               </div>
@@ -385,11 +383,9 @@ export default function Friends() {
         {!isMobile && (
           <div className="friends-search-column d-flex">
             <FriendsSearchPanel
-              onFriendshipAccepted={() => {
-                if (user?.uid) {
-                  void loadSocialData(user.uid);
-                }
-              }}
+              onAddFriend={handleAddFriend}
+              onCancelOutgoing={handleCancelOutgoing}
+              onRemoveFriend={removeFriendByUid}
             />
           </div>
         )}

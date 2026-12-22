@@ -46,7 +46,6 @@
    ========================================================================== */
 
 .media-carousel-title,
-.main-page .review-section h3,
 .crew-credits-title {
   font-size: clamp(var(--text-min-size), 4vw, 1.75rem);
   line-height: 1.35;
@@ -171,18 +170,7 @@
 }
 
 /* ==========================================================================
-   5. COMMUNITY REVIEWS
-   ========================================================================== */
-
-.main-page .review-section p,
-.main-page .review-section .btn {
-  font-size: clamp(var(--text-min-size), 1.6vw, 0.875rem) !important;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-/* ==========================================================================
-   6. TABLET PROPORTIONAL TYPOGRAPHY TUNING
+   5. TABLET PROPORTIONAL TYPOGRAPHY TUNING
    Preserves 11px minimum legibility floor at 13.5px root while reigning in
    vw-driven headings that would otherwise hit full desktop caps on tablet.
    ========================================================================== */
@@ -193,7 +181,6 @@
   }
 
   .media-carousel-title,
-  .main-page .review-section h3,
   .crew-credits-title {
     font-size: clamp(1.1rem, 2.2vw, 1.5rem);
   }

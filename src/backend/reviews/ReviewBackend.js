@@ -86,7 +86,7 @@ export class ReviewBackend {
    * @param {Object} [options={}]
    * @returns {Promise<MediaStats>}
    */
-  async syncStatsWithReviews(target, { savedReview = null, deletedReviewId = null } = {}) {
+  async _syncStatsWithReviews(target, { savedReview = null, deletedReviewId = null } = {}) {
     const stored = await this.adapter.queryByField(this.db, REVIEWS_COLLECTION, 'targetKey', target.targetKey);
     const changedId = savedReview?.id ?? deletedReviewId;
     const reviews = stored.filter((r) => r.id !== changedId);
@@ -130,7 +130,7 @@ export class ReviewBackend {
 
     await this.adapter.setDocument(this.db, REVIEWS_COLLECTION, review.id, review.toPlainObject());
 
-    const stats = await this.syncStatsWithReviews(review, { savedReview: review });
+    const stats = await this._syncStatsWithReviews(review, { savedReview: review });
     return { review, stats };
   }
 
@@ -146,7 +146,7 @@ export class ReviewBackend {
     if (!existing) return null;
 
     await this.adapter.deleteDocument(this.db, REVIEWS_COLLECTION, reviewId);
-    return this.syncStatsWithReviews(new Review(existing), { deletedReviewId: reviewId });
+    return this._syncStatsWithReviews(new Review(existing), { deletedReviewId: reviewId });
   }
 
   /**

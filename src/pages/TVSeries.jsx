@@ -3,7 +3,6 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import TrendingMediaCardSlider from '../components/media/TrendingMediaCardSlider.jsx';
 import MediaCarousel from '../components/media/MediaCarousel.jsx';
 import { useScrollToTop } from '../utils/dom/domUtils.js';
-import ReviewSection from '../components/ReviewSection.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { SERIES_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
 import { getSeriesCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
@@ -105,12 +104,6 @@ export default function TVSeries() {
             isLoadingMore={categoryPagination?.[section.key]?.loadingMore}
           />
         ))}
-
-        {/* SEZIONE: RECENSIONI DELLA COMMUNITY */}
-        <ReviewSection
-          targetKey="tv:1418"
-          title={t('reviews.sectionTitle')}
-        />
       </div>
     </div>
   );

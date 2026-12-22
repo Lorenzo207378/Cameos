@@ -20,8 +20,8 @@ const PREFERENCE_ITEMS = Object.freeze([
   },
   {
     field: /** @type {'favorites'} */ ('favorites'),
-    tone: 'amber',
-    icons: ['bi-star', 'bi-star-fill'],
+    tone: 'red',
+    icons: ['bi-heart', 'bi-heart-fill'],
     getLabel: (t, active) => t(active ? 'preferences.inFavorites' : 'preferences.addFavorites')
   },
   {

@@ -65,10 +65,9 @@ export default function FriendCard({
             }}
             aria-label={t('social.declineBtn')}
             title={t('social.declineBtn')}
-            className="btn btn-sm btn-outline-danger rounded-pill fw-semibold d-inline-flex align-items-center justify-content-center flex-shrink-0 text-nowrap friend-action-btn"
+            className="btn btn-outline-danger rounded-circle d-inline-flex align-items-center justify-content-center p-0 friend-remove-icon-btn"
           >
             <i className="bi bi-x-lg" aria-hidden="true" />
-            <span className="ms-1">{t('social.declineBtn')}</span>
           </button>
           <ClickSpark
             sparkColor="#10b981"
@@ -83,10 +82,11 @@ export default function FriendCard({
               onClick={() => {
                 void onAction?.();
               }}
-              className="btn btn-sm btn-success rounded-pill fw-bold shadow-sm d-inline-flex align-items-center justify-content-center flex-shrink-0 text-nowrap friend-action-btn"
+              aria-label={t('social.acceptBtn')}
+              title={t('social.acceptBtn')}
+              className="btn btn-success rounded-circle d-inline-flex align-items-center justify-content-center p-0 friend-remove-icon-btn shadow-sm"
             >
-              <i className="bi bi-check-lg me-1" aria-hidden="true" />
-              {t('social.acceptBtn')}
+              <i className="bi bi-check-lg" aria-hidden="true" />
             </button>
           </ClickSpark>
         </div>
@@ -100,9 +100,11 @@ export default function FriendCard({
           onClick={() => {
             void onAction?.();
           }}
-          className="btn btn-sm btn-outline-secondary rounded-pill d-inline-flex align-items-center justify-content-center flex-shrink-0 friend-action-btn text-nowrap"
+          aria-label={t('social.cancelRequestBtn')}
+          title={t('social.cancelRequestBtn')}
+          className="btn btn-outline-secondary rounded-circle d-inline-flex align-items-center justify-content-center p-0 friend-remove-icon-btn"
         >
-          {t('social.cancelRequestBtn')}
+          <i className="bi bi-x-lg" aria-hidden="true" />
         </button>
       );
     }
@@ -132,7 +134,7 @@ export default function FriendCard({
       className="friend-ticket-glare w-100"
     >
       <div
-        className={`friend-ticket-card ${config.cardClass} ${variant !== 'friend' ? 'friend-ticket-has-wide-actions' : ''} ${profileTo ? 'friends-card-clickable' : ''} position-relative text-white d-flex align-items-stretch w-100 h-100`.trim()}
+        className={`friend-ticket-card ${config.cardClass} ${profileTo ? 'friends-card-clickable' : ''} position-relative text-white d-flex align-items-stretch w-100 h-100`.trim()}
       >
         <div className="friend-ticket-stub d-flex align-items-center justify-content-center flex-shrink-0">
           <FriendAvatar

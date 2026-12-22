@@ -1,6 +1,8 @@
-import { BaseViewModel } from '../BaseViewModel.js';
+import { BaseViewModel } from '../base/BaseViewModel.js';
 import { socialRepository as defaultSocialRepository } from '../../repository/social/SocialRepository.js';
-import { FriendRequest, User, extractFriendUid } from '../../models/utils/index.js';
+import { FriendRequest } from '../../models/FriendRequest.js';
+import { User } from '../../models/User.js';
+import { extractFriendUid } from '../../models/utils/modelUtils.js';
 
 /**
  * @typedef {Object} SocialViewModelState
@@ -110,7 +112,8 @@ export class SocialViewModel extends BaseViewModel {
       fromUsername: metadata.fromUsername || null,
       fromPhotoURL: metadata.fromPhotoURL || null,
       toUid,
-      toUsername: metadata.toUsername || null
+      toUsername: metadata.toUsername || null,
+      toPhotoURL: metadata.toPhotoURL || null
     });
 
     this.setState({
@@ -285,7 +288,7 @@ export class SocialViewModel extends BaseViewModel {
    * @override
    */
   clearError = () => {
-    if (this._state.error !== null || this._state.searchError !== null) {
+    if (this.state.error !== null || this.state.searchError !== null) {
       this.setState({ error: null, searchError: null });
     }
   };
@@ -328,5 +331,3 @@ export class SocialViewModel extends BaseViewModel {
     }
   };
 }
-
-export default SocialViewModel;

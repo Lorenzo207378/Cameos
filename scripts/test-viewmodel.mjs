@@ -378,7 +378,22 @@ async function main() {
   assert.equal(reviewVm.state.currentMediaStats?.averageRating, 4.5);
   await reviewVm.toggleMediaLike('uid_vm_3', { mediaType: 'movie', mediaId: 299535 });
   assert.equal(reviewVm.state.currentMediaStats?.likesCount, 2);
-  console.log('ReviewViewModel verificato (recensioni, like diretti e statistiche MediaStats nello stato).');
+
+  // Concurrent multi-target loading (e.g. TVSeriesDetail season + series ReviewSection + MediaOverview stats)
+  await reviewVm.saveReview('uid_vm_1', {
+    mediaType: 'tv',
+    mediaId: 1418,
+    rating: 5
+  });
+  await Promise.all([
+    reviewVm.loadMediaReviews({ mediaType: 'season', mediaId: 1418, seasonNumber: 3 }),
+    reviewVm.loadMediaReviews({ mediaType: 'tv', mediaId: 1418 }),
+    reviewVm.loadMediaStats({ mediaType: 'tv', mediaId: 1418 })
+  ]);
+  assert.equal(reviewVm.state.mediaReviewsByTarget['season:1418:3']?.length, 1, 'Season reviews must stay isolated in mediaReviewsByTarget');
+  assert.equal(reviewVm.state.mediaReviewsByTarget['tv:1418']?.length, 1, 'Series reviews must stay isolated in mediaReviewsByTarget');
+  assert.equal(reviewVm.state.mediaStatsByTarget['tv:1418']?.averageRating, 5, 'Series MediaStats must not be wiped by concurrent season ReviewSection load');
+  console.log('ReviewViewModel verificato (recensioni, like diretti, isolamento multi-target e statistiche MediaStats nello stato).');
 
   BaseRepository.setGlobalOnlineOverride(null);
   storage.close();

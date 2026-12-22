@@ -70,7 +70,7 @@ export function useViewModel(createViewModel, { language = undefined } = {}) {
   }, [vm, state]);
 }
 
-// Registro unico per i ViewModel condivisi tra route sorelle (catalogo, ricerca, profilo proprio, recensioni).
+// Registro unico per i ViewModel condivisi tra route sorelle (catalogo, ricerca, profilo proprio, social, recensioni).
 /** @type {Map<string, import('./base/BaseViewModel.js').BaseViewModel>} */
 const sharedViewModels = new Map();
 
@@ -192,7 +192,12 @@ export function useAuthViewModel({ language = 'it-IT', repository = undefined } 
  * @param {import('../repository/social/SocialRepository.js').SocialRepository} [options.repository]
  */
 export function useSocialViewModel({ language = 'it-IT', repository = undefined } = {}) {
-  return useViewModel(() => new SocialViewModel(repository, { language }), { language });
+  return useViewModel(
+    () => (repository
+      ? new SocialViewModel(repository, { language })
+      : getSharedInstance('social', () => new SocialViewModel(undefined, { language }))),
+    { language }
+  );
 }
 
 export function useNotificationViewModel({ language = 'it-IT', repository = undefined } = {}) {

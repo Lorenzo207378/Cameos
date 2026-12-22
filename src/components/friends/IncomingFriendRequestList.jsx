@@ -31,7 +31,7 @@ export default function IncomingFriendRequestList({
           <div className="friends-empty-emblem d-inline-flex align-items-center justify-content-center mb-3 friends-empty-emblem-amber" aria-hidden="true">
             <i className="bi bi-ticket-perforated" />
           </div>
-          <p className="mb-3 text-white fw-semibold friends-state-text">{t('social.noIncomingRequests')}</p>
+          <p className="mb-0 text-white fw-semibold friends-state-text">{t('social.noIncomingRequests')}</p>
         </div>
       ) : (
         <div className="row g-3">

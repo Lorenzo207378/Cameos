@@ -1,21 +1,62 @@
 import PropTypes from 'prop-types';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { resolveLocalizedText } from '../../models/utils/index.js';
+import { APP_ROUTES } from '../../utils/appRoutes.js';
+import { formatDate } from '../../utils/formatters/itemFormatters.js';
+import ProfileMediaFilter from './ProfileMediaFilter.jsx';
 import '../../css/common/mediaIconButton.css';
 
 /**
+ * Resolve title, optional green season/episode subtitle, and detail route for a review card.
  * @param {any} media
- * @param {Object|null|undefined} review
- * @param {string} langKey
- * @returns {string}
+ * @param {any} review
+ * @param {(key: string) => string} t
+ * @param {(template: string, params: Record<string, any>) => string} formatTranslation
+ * @returns {{ title: string, subtitle: string|null, to: string|null }}
  */
-function resolveReviewTitle(media, review, langKey) {
-  return (
-    resolveLocalizedText(media?.titles || media?.names || media?.title || media?.name, langKey)
-    || review?.targetKey
-    || ''
-  );
+function resolveReviewPresentation(media, review, t, formatTranslation) {
+  const mediaType = review?.mediaType || media?.mediaType || 'movie';
+  const mediaId = review?.mediaId ?? media?.seriesId ?? media?.id;
+  const seasonNumber = review?.seasonNumber ?? media?.seasonNumber;
+  const episodeNumber = review?.episodeNumber ?? media?.episodeNumber;
+
+  if (mediaType === 'season') {
+    const hasSeason = seasonNumber !== null && seasonNumber !== undefined;
+    return {
+      title: media?.seriesName || media?.name || review?.targetKey || '',
+      subtitle: hasSeason ? formatTranslation(t('detail.seasonLabel'), { number: seasonNumber }) : null,
+      to: mediaId ? APP_ROUTES.seriesOf(mediaId, seasonNumber) : null
+    };
+  }
+
+  if (mediaType === 'episode') {
+    const hasSeason = seasonNumber !== null && seasonNumber !== undefined;
+    const hasEpisode = episodeNumber !== null && episodeNumber !== undefined;
+    const subtitleParts = [
+      hasSeason ? formatTranslation(t('detail.seasonLabel'), { number: seasonNumber }) : null,
+      hasEpisode ? formatTranslation(t('detail.episodeLabel'), { number: episodeNumber }) : null
+    ].filter(Boolean);
+    return {
+      title: media?.seriesName || media?.name || review?.targetKey || '',
+      subtitle: subtitleParts.length > 0 ? subtitleParts.join(' - ') : null,
+      to: mediaId && hasSeason && hasEpisode ? APP_ROUTES.episode(mediaId, seasonNumber, episodeNumber) : null
+    };
+  }
+
+  if (mediaType === 'tv') {
+    return {
+      title: media?.name || media?.title || review?.targetKey || '',
+      subtitle: null,
+      to: mediaId ? APP_ROUTES.seriesOf(mediaId) : null
+    };
+  }
+
+  return {
+    title: media?.title || media?.name || review?.targetKey || '',
+    subtitle: null,
+    to: mediaId ? APP_ROUTES.movie(mediaId) : null
+  };
 }
 
 /**
@@ -40,50 +81,39 @@ export default function ProfileReviewsList({
   onRetry = undefined,
   onToggleCollapse = undefined
 }) {
-  const { t, langKey } = useTranslation();
+  const { t, normalizedLang, formatTranslation } = useTranslation();
   const [mediaTypeFilter, setMediaTypeFilter] = useState(/** @type {'all'|'movie'|'tv'|'season'|'episode'} */ ('all'));
   const filteredReviewItems = useMemo(
-    () => mediaTypeFilter === 'all'
+    () => (mediaTypeFilter === 'all'
       ? reviewItems
-      : reviewItems.filter(({ review, media }) => (review?.mediaType || media?.mediaType || 'movie') === mediaTypeFilter),
+      : reviewItems.filter(({ review, media }) => (review?.mediaType || media?.mediaType || 'movie') === mediaTypeFilter)),
     [reviewItems, mediaTypeFilter]
   );
 
   return (
     <aside className="profile-reviews-panel d-flex flex-column w-100 h-100">
       <div className="profile-reviews-header d-flex align-items-center gap-2 flex-shrink-0 pb-2 mb-2">
-        <i className="bi bi-chat-square-text-fill text-success" aria-hidden="true" />
-        <h2 className="profile-reviews-title mb-0">{t('profile.reviewsHeading')}</h2>
-        <span className="profile-reviews-counter">({mediaTypeFilter === 'all' ? reviewsCount : filteredReviewItems.length})</span>
-        <label className="visually-hidden" htmlFor="profile-reviews-media-filter">{t('profile.filterLabel')}</label>
-        <select
-          id="profile-reviews-media-filter"
-          className="form-select form-select-sm profile-reviews-media-filter"
-          value={mediaTypeFilter}
-          onChange={(event) => setMediaTypeFilter(/** @type {'all'|'movie'|'tv'|'season'|'episode'} */ (event.target.value))}
-          aria-label={t('profile.filterLabel')}
-        >
-          <option value="all">{t('profile.filterAll')}</option>
-          <option value="movie">{t('profile.filterMovies')}</option>
-          <option value="tv">{t('profile.filterSeries')}</option>
-          <option value="season">{t('profile.filterSeasons')}</option>
-          <option value="episode">{t('profile.filterEpisodes')}</option>
-        </select>
-        {onToggleCollapse && (
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            className="media-icon-button ms-auto profile-reviews-collapse-btn"
-            aria-expanded={!isCollapsed}
-            aria-label={t('detail.collapse')}
-            title={t('detail.collapse')}
-          >
-            <i className="bi bi-chevron-right text-white" aria-hidden="true" />
-          </button>
-        )}
+        <i className="bi bi-chat-square-text-fill text-success flex-shrink-0" aria-hidden="true" />
+        <h2 className="profile-reviews-title text-single-line mb-0">{t('profile.reviewsHeading')}</h2>
+        <span className="profile-reviews-counter flex-shrink-0">({mediaTypeFilter === 'all' ? reviewsCount : filteredReviewItems.length})</span>
+        <div className="ms-auto d-flex align-items-center gap-1 flex-shrink-0">
+          <ProfileMediaFilter value={mediaTypeFilter} onChange={setMediaTypeFilter} />
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="media-icon-button profile-reviews-collapse-btn flex-shrink-0"
+              aria-expanded={!isCollapsed}
+              aria-label={t('detail.collapse')}
+              title={t('detail.collapse')}
+            >
+              <i className="bi bi-chevron-right text-white" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="profile-reviews-scroll-list scrollbar-none pe-1">
+      <div className="profile-reviews-scroll-list scrollbar-none">
         {error && filteredReviewItems.length === 0 && !loading ? (
           <div className="profile-reviews-state py-4 px-3 text-center text-danger" role="alert">
             <p className="mb-2 profile-state-text">{error}</p>
@@ -105,27 +135,48 @@ export default function ProfileReviewsList({
           </div>
         ) : (
           <div className="d-flex flex-column gap-3">
-            {filteredReviewItems.map(({ media, review }, index) => (
-              <article
-                key={review?.id || review?.targetKey || index}
-                className="profile-review-placeholder-card p-2"
-              >
-                <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
-                  <h3 className="profile-review-card-title text-single-line mb-0">
-                    {resolveReviewTitle(media, review, langKey)}
-                  </h3>
-                  {review?.rating !== null && review?.rating !== undefined && (
-                    <span className="badge bg-dark text-warning border border-warning border-opacity-25 flex-shrink-0">
-                      <i className="bi bi-star-fill me-1" aria-hidden="true" />
-                      {review.rating}
-                    </span>
+            {filteredReviewItems.map(/** @returns {import('react').JSX.Element} */ ({ media, review }, index) => {
+              const { title, subtitle, to } = resolveReviewPresentation(media, review, t, formatTranslation);
+              const dateLabel = review?.createdAt
+                ? formatDate(review.createdAt, normalizedLang, { day: '2-digit', month: '2-digit', year: 'numeric' })
+                : null;
+
+              return (
+                <article
+                  key={review?.id || review?.targetKey || index}
+                  className={`profile-review-card glass-card rounded-4 p-3 position-relative${to ? ' profile-review-card--clickable' : ''}`}
+                >
+                  <div className="d-flex align-items-start justify-content-between gap-2 mb-1">
+                    <div className="min-w-0">
+                      <h3 className="profile-review-card-title text-single-line mb-0">
+                        {to ? (
+                          <Link to={to} className="stretched-link text-decoration-none profile-review-card-link">
+                            {title}
+                          </Link>
+                        ) : (
+                          title
+                        )}
+                      </h3>
+                      {subtitle && (
+                        <div className="profile-review-card-subtitle text-single-line">{subtitle}</div>
+                      )}
+                    </div>
+                    {review?.rating !== null && review?.rating !== undefined && (
+                      <span className="badge rounded-pill review-rating-badge flex-shrink-0">
+                        <i className="bi bi-star-fill me-1" aria-hidden="true" />
+                        {review.rating}/5
+                      </span>
+                    )}
+                  </div>
+                  {review?.text && (
+                    <p className="profile-review-card-text text-lines mb-0">{review.text}</p>
                   )}
-                </div>
-                {review?.text && (
-                  <p className="profile-review-card-text text-white-50 mb-0">{review.text}</p>
-                )}
-              </article>
-            ))}
+                  {dateLabel && (
+                    <div className="profile-review-card-date mt-2">{dateLabel}</div>
+                  )}
+                </article>
+              );
+            })}
           </div>
         )}
       </div>

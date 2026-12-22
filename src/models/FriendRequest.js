@@ -26,6 +26,7 @@ export class FriendRequest {
     this.fromUsername = data.fromUsername || null;
     this.fromPhotoURL = data.fromPhotoURL || null;
     this.toUsername = data.toUsername || null;
+    this.toPhotoURL = data.toPhotoURL || null;
     this.status = data.status || 'pending';
     this.createdAt = normalizeTimestamp(data.createdAt) || new Date().toISOString();
   }
@@ -42,6 +43,7 @@ export class FriendRequest {
       fromPhotoURL: this.fromPhotoURL,
       toUid: this.toUid,
       toUsername: this.toUsername,
+      toPhotoURL: this.toPhotoURL,
       status: this.status,
       createdAt: this.createdAt
     };

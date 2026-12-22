@@ -32,7 +32,7 @@ export class ReviewRepository extends BaseRepository {
    * @param {MediaStats} stats
    * @returns {Promise<void>}
    */
-  async cacheStats(stats) {
+  async _cacheStats(stats) {
     if (!stats?.targetKey) return;
     await this.storage.put(STORES.MEDIA_STATS, {
       cacheKey: statsKey(stats.targetKey),
@@ -46,7 +46,7 @@ export class ReviewRepository extends BaseRepository {
    * @param {Array<Review>} reviews
    * @returns {Array<Object>}
    */
-  reviewRecords(reviews) {
+  _reviewRecords(reviews) {
     return reviews.map((r) => ({
       cacheKey: reviewKey(r.id),
       uid: r.uid,
@@ -69,8 +69,8 @@ export class ReviewRepository extends BaseRepository {
     const { review, stats } = await this.backend.saveReview({ ...reviewInput, uid });
 
     await Promise.all([
-      this.storage.putMany(STORES.REVIEWS, this.reviewRecords([review])),
-      this.cacheStats(stats)
+      this.storage.putMany(STORES.REVIEWS, this._reviewRecords([review])),
+      this._cacheStats(stats)
     ]);
 
     // Riferimento leggero da memorizzare nella lista reviews dell'utente
@@ -104,7 +104,7 @@ export class ReviewRepository extends BaseRepository {
     }
 
     const stats = await this.backend.deleteReview(reviewId);
-    if (stats) await this.cacheStats(stats);
+    if (stats) await this._cacheStats(stats);
     await this.storage.delete(STORES.REVIEWS, reviewKey(reviewId));
 
     let updatedReviews = [];
@@ -136,7 +136,7 @@ export class ReviewRepository extends BaseRepository {
       saveLocal: async (reviews) => {
         const stale = await this.storage.getByIndex(STORES.REVIEWS, 'targetKey', target.targetKey);
         await Promise.all(stale.map((r) => this.storage.delete(STORES.REVIEWS, r.cacheKey)));
-        await this.storage.putMany(STORES.REVIEWS, this.reviewRecords(reviews));
+        await this.storage.putMany(STORES.REVIEWS, this._reviewRecords(reviews));
       },
       getLocal: async () => {
         const records = await this.storage.getByIndex(STORES.REVIEWS, 'targetKey', target.targetKey);
@@ -159,7 +159,7 @@ export class ReviewRepository extends BaseRepository {
       saveLocal: async (reviews) => {
         const stale = await this.storage.getByIndex(STORES.REVIEWS, 'uid', uid);
         await Promise.all(stale.map((r) => this.storage.delete(STORES.REVIEWS, r.cacheKey)));
-        await this.storage.putMany(STORES.REVIEWS, this.reviewRecords(reviews));
+        await this.storage.putMany(STORES.REVIEWS, this._reviewRecords(reviews));
       },
       getLocal: async () => {
         const records = await this.storage.getByIndex(STORES.REVIEWS, 'uid', uid);
@@ -180,7 +180,7 @@ export class ReviewRepository extends BaseRepository {
     }
 
     const review = await this.backend.toggleReviewLike(reviewId, likerUid);
-    await this.storage.putMany(STORES.REVIEWS, this.reviewRecords([review]));
+    await this.storage.putMany(STORES.REVIEWS, this._reviewRecords([review]));
     return review;
   }
 
@@ -196,7 +196,7 @@ export class ReviewRepository extends BaseRepository {
     }
 
     const stats = await this.backend.toggleMediaLike(uid, targetInput);
-    await this.cacheStats(stats);
+    await this._cacheStats(stats);
     return stats;
   }
 
@@ -211,7 +211,7 @@ export class ReviewRepository extends BaseRepository {
     return this.executeWithFallback({
       context: statsKey(target.targetKey),
       fetchRemote: () => this.backend.getMediaStats(target),
-      saveLocal: (stats) => this.cacheStats(stats),
+      saveLocal: (stats) => this._cacheStats(stats),
       getLocal: async () => {
         const cached = await this.storage.get(STORES.MEDIA_STATS, statsKey(target.targetKey));
         return new MediaStats(cached?.data || target);
@@ -230,7 +230,7 @@ export class ReviewRepository extends BaseRepository {
   async syncMediaPreference(uid, targetInput, listName, isAdded) {
     if (!this.isOnline()) return null;
     const stats = await this.backend.syncMediaPreference(uid, targetInput, listName, isAdded);
-    await this.cacheStats(stats);
+    await this._cacheStats(stats);
     return stats;
   }
 }

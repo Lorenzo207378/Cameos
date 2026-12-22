@@ -74,7 +74,8 @@ export class SocialBackend {
       fromUsername: metadata.fromUsername || senderDoc?.username,
       fromPhotoURL: metadata.fromPhotoURL || senderDoc?.photoURL,
       toUid: to,
-      toUsername: metadata.toUsername || recipientDoc?.username
+      toUsername: metadata.toUsername || recipientDoc?.username,
+      toPhotoURL: metadata.toPhotoURL || recipientDoc?.photoURL || null
     });
 
     await this.adapter.setDocument(this.db, FRIEND_REQUESTS_COLLECTION, request.id, request.toPlainObject());
@@ -100,9 +101,7 @@ export class SocialBackend {
    */
   async getIncomingFriendRequests(uid) {
     if (!uid) throw new Error('uid is required');
-    const docs = this.adapter.queryByField
-      ? await this.adapter.queryByField(this.db, FRIEND_REQUESTS_COLLECTION, 'toUid', uid)
-      : await this.adapter.getCollectionByField(this.db, FRIEND_REQUESTS_COLLECTION, 'toUid', uid);
+    const docs = await this.adapter.queryByField(this.db, FRIEND_REQUESTS_COLLECTION, 'toUid', uid);
     return docs.map((data) => new FriendRequest(data));
   }
 
@@ -113,9 +112,7 @@ export class SocialBackend {
    */
   async getOutgoingFriendRequests(uid) {
     if (!uid) throw new Error('uid is required');
-    const docs = this.adapter.queryByField
-      ? await this.adapter.queryByField(this.db, FRIEND_REQUESTS_COLLECTION, 'fromUid', uid)
-      : await this.adapter.getCollectionByField(this.db, FRIEND_REQUESTS_COLLECTION, 'fromUid', uid);
+    const docs = await this.adapter.queryByField(this.db, FRIEND_REQUESTS_COLLECTION, 'fromUid', uid);
     return docs.map((data) => new FriendRequest(data));
   }
 

@@ -56,7 +56,8 @@ export default function Profile() {
     routeUid,
     user,
     userProfile,
-    normalizedLang
+    normalizedLang,
+    includeReviews: !routeUid || routeUid === user?.uid
   });
   const prefetchedVisitor = isVisitor ? (location.state?.visitorUser || null) : null;
   const goBack = useGoBack(isVisitor ? APP_ROUTES.friends : APP_ROUTES.home);
@@ -73,7 +74,21 @@ export default function Profile() {
   const [activeSection, setActiveSection] = useState(/** @type {'watchlist'|'favorites'|'watched'} */ ('watchlist'));
   const [isReviewsCollapsed, setIsReviewsCollapsed] = useState(false);
   const [mediaTypeFilter, setMediaTypeFilter] = useState(/** @type {'all'|'movie'|'tv'|'season'|'episode'} */ ('all'));
+  const [tabPanelMinHeight, setTabPanelMinHeight] = useState({ height: 0, isMobile });
+  const tabPanelRef = useRef(/** @type {HTMLDivElement|null} */ (null));
   const navbarOffset = useElementOuterHeight('.navbar-top-bar', !isMobile);
+
+  const handleSelectSection = useCallback((nextSection) => {
+    const currentHeight = Math.ceil(tabPanelRef.current?.getBoundingClientRect().height || 0);
+    if (currentHeight > 0) {
+      setTabPanelMinHeight((prev) => ({
+        height: prev.isMobile === isMobile ? Math.max(prev.height, currentHeight) : currentHeight,
+        isMobile
+      }));
+    }
+    setActiveSection(nextSection);
+  }, [isMobile]);
+  const activeTabPanelMinHeight = tabPanelMinHeight.isMobile === isMobile ? tabPanelMinHeight.height : 0;
 
   const effectiveMediaFilter = isMobile ? 'all' : mediaTypeFilter;
 
@@ -239,7 +254,7 @@ export default function Profile() {
           <div className="profile-tabs-toolbar profile-tabs-toolbar--desktop">
             <ProfileTabs
               activeSection={activeSection}
-              onSelectSection={setActiveSection}
+              onSelectSection={handleSelectSection}
               watchlistCount={collectionCounts.watchlist}
               favoritesCount={collectionCounts.favorites}
               watchedCount={collectionCounts.watched}
@@ -253,10 +268,12 @@ export default function Profile() {
           </div>
 
           <div
+            ref={tabPanelRef}
             id="profile-collection-tabpanel"
             role="tabpanel"
             aria-labelledby={`profile-tab-${activeSection}`}
             className="profile-collection-panel"
+            style={activeTabPanelMinHeight > 0 ? { minHeight: `${activeTabPanelMinHeight}px` } : undefined}
           >
             <ProfileMediaGrid
               title={collectionLabels.title}

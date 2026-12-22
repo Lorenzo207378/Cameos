@@ -560,6 +560,9 @@ async function main() {
 
   // Sending a request back accepts the pending incoming request
   await userRepo.sendFriendRequest('uid_friend_3', 'uid_test_1');
+  const legacyOutgoing = await userRepo.getOutgoingFriendRequests('uid_friend_3');
+  assert.equal(legacyOutgoing.length, 1, 'Sender must see 1 outgoing request');
+  assert.equal(legacyOutgoing[0].toPhotoURL, 'https://example.com/avatar.png', 'Outgoing request must persist recipient photoURL');
   const acceptedBySending = await userRepo.sendFriendRequest('uid_test_1', 'uid_friend_3');
   assert.equal(acceptedBySending.accepted, true);
   assert.equal(

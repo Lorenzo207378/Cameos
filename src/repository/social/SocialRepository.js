@@ -3,6 +3,7 @@ import { socialBackend as defaultSocialBackend } from '../../backend/social/Soci
 import { userBackend as defaultUserBackend } from '../../backend/user/UserBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
 import { extractFriendUid } from '../../models/utils/modelUtils.js';
+import { FriendRequest } from '../../models/FriendRequest.js';
 
 const SESSION_USER_KEY = 'session:current_user';
 const userKey = (uid) => `user:${uid}`;
@@ -103,6 +104,39 @@ export class SocialRepository extends BaseRepository {
   }
 
   /**
+   * Completa i campi photoURL mancanti sulle richieste legacy leggendo i profili utenti mancanti.
+   * @param {Array<FriendRequest>} requests
+   * @param {'fromUid'|'toUid'} uidField
+   * @param {'fromPhotoURL'|'toPhotoURL'} photoField
+   * @returns {Promise<Array<FriendRequest>>}
+   */
+  async _enrichRequestPhotos(requests, uidField, photoField) {
+    if (!Array.isArray(requests) || requests.length === 0 || typeof this.userBackend?.getUserById !== 'function') {
+      return requests;
+    }
+
+    const missingUids = [...new Set(
+      requests.filter((req) => !req[photoField] && req[uidField]).map((req) => req[uidField])
+    )];
+    if (missingUids.length === 0) return requests;
+
+    const settled = await Promise.allSettled(missingUids.map((targetUid) => this.userBackend.getUserById(targetUid)));
+    const photosByUid = new Map();
+    settled.forEach((result, index) => {
+      if (result.status === 'fulfilled' && result.value?.photoURL) {
+        photosByUid.set(missingUids[index], result.value.photoURL);
+      }
+    });
+
+    if (photosByUid.size === 0) return requests;
+    return requests.map((req) => (
+      !req[photoField] && photosByUid.has(req[uidField])
+        ? new FriendRequest({ ...req, [photoField]: photosByUid.get(req[uidField]) })
+        : req
+    ));
+  }
+
+  /**
    * Richieste di amicizia in entrata (online-only su Firestore)
    * @param {string} uid
    * @returns {Promise<Array<import('../../models/FriendRequest.js').FriendRequest>>}
@@ -112,7 +146,10 @@ export class SocialRepository extends BaseRepository {
     return this._runOnline(
       `friend_requests:incoming:${uid}`,
       'caricare le richieste di amicizia ricevute',
-      () => this.backend.getIncomingFriendRequests(uid)
+      async () => {
+        const requests = await this.backend.getIncomingFriendRequests(uid);
+        return this._enrichRequestPhotos(requests, 'fromUid', 'fromPhotoURL');
+      }
     );
   }
 
@@ -126,7 +163,10 @@ export class SocialRepository extends BaseRepository {
     return this._runOnline(
       `friend_requests:outgoing:${uid}`,
       'caricare le richieste di amicizia inviate',
-      () => this.backend.getOutgoingFriendRequests(uid)
+      async () => {
+        const requests = await this.backend.getOutgoingFriendRequests(uid);
+        return this._enrichRequestPhotos(requests, 'toUid', 'toPhotoURL');
+      }
     );
   }
 

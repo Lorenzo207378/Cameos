@@ -27,11 +27,12 @@ export default function MediaRatingPill({
   const numericRating = Number(rating) || 0;
   const numericVotes = Number(voteCount) || 0;
   const hasRating = numericRating > 0 || numericVotes > 0;
+  const scaleMax = iconVariant === 'cameos' ? 5 : 10;
   const formattedRating = hasRating ? numericRating.toFixed(1) : t('cards.ratingNotAvailable');
   const formattedVotes = formatNumber(numericVotes, langKey);
   const voteWord = numericVotes === 1 ? t('detail.voteSingle') : t('detail.votes');
   const accessibleText = hasRating
-    ? `${label ? `${label}: ` : ''}${formattedRating} (${formattedVotes} ${voteWord})`
+    ? `${label ? `${label}: ` : ''}${formattedRating}/${scaleMax} (${formattedVotes} ${voteWord})`
     : `${label ? `${label}: ` : ''}${formattedRating}`;
 
   return (
@@ -57,6 +58,7 @@ export default function MediaRatingPill({
         ) : (
           formattedRating
         )}
+        {hasRating && <span className="media-rating-scale">/{scaleMax}</span>}
       </span>
       {hasRating && (
         <span className="media-rating-votes">

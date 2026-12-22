@@ -18,8 +18,11 @@ export default function ProfileReviews() {
 
   const {
     isVisitor,
-    userVm,
+    currentUser,
+    reviews,
     resolvedReviews,
+    loading: vmLoading,
+    error: vmError,
     reviewsLoading,
     reviewsError,
     retry
@@ -27,16 +30,10 @@ export default function ProfileReviews() {
     routeUid,
     user,
     userProfile,
-    normalizedLang
+    normalizedLang,
+    includeReviews: true
   });
   const goBack = useGoBack(APP_ROUTES.profileOf(isVisitor ? routeUid : undefined));
-
-  const {
-    currentUser,
-    reviews,
-    loading: vmLoading,
-    error: vmError
-  } = userVm;
 
   if (authLoading) {
     return <LoadingScreen />;

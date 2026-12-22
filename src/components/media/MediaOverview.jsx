@@ -35,7 +35,7 @@ function resolveMediaTarget(type, mediaId) {
  */
 export default function MediaOverview({ media, type = 'movie' }) {
   const { t, langKey, normalizedLang, formatTranslation } = useTranslation();
-  const { currentMediaStats, loadMediaStats } = useReviewViewModel({ language: normalizedLang });
+  const { currentMediaStats, mediaStatsByTarget, loadMediaStats } = useReviewViewModel({ language: normalizedLang });
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const isMovie = type === 'movie';
@@ -58,7 +58,9 @@ export default function MediaOverview({ media, type = 'movie' }) {
   const releaseYear = (isMovie ? media.releaseDate : media.firstAirDate)?.slice(0, 4);
   const runtimeHours = isMovie ? media.getRuntime(langKey) : null;
   const genres = isEpisode ? [] : media.getGenres(langKey);
-  const matchedStats = targetInfo && currentMediaStats?.targetKey === targetInfo.targetKey ? currentMediaStats : null;
+  const matchedStats = targetInfo
+    ? (mediaStatsByTarget[targetInfo.targetKey] ?? (currentMediaStats?.targetKey === targetInfo.targetKey ? currentMediaStats : null))
+    : null;
 
   return (
     <div className={`glass-card rounded-4 p-3 p-md-4 shadow-sm position-relative media-overview-card ${isCollapsed ? 'media-overview-collapsed' : ''}`.trim()}>

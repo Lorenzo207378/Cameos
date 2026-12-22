@@ -15,7 +15,6 @@ import PageNotFound from './PageNotFound.jsx';
 import CrewCredits from '../components/media/CrewCredits.jsx';
 import ReviewSection from '../components/ReviewSection.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
-import { getReviewsForTarget } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { getDetailBackdropSize } from '../utils/dom/imageUtils.js';
@@ -60,10 +59,6 @@ export default function MovieDetail() {
     () => getRelatedMovies(movie),
     [movie, getRelatedMovies]
   );
-
-  const reviews = useMemo(() => {
-    return movie ? getReviewsForTarget(`movie:${movie.id}`) : [];
-  }, [movie]);
 
   const backdropSrc = movie?.getBackdropUrl(getDetailBackdropSize(isMobile));
 
@@ -181,8 +176,8 @@ export default function MovieDetail() {
 
         {/* SEZIONE: RECENSIONI UTENTI SCROLLABILI & FORM */}
         <ReviewSection
-          initialReviews={reviews}
           targetKey={`movie:${movie.id}`}
+          collapsible
           title={isMobile ? t('reviews.sectionTitle') : `${t('reviews.sectionTitle')} - ${movieTitle}`}
         />
       </div>

@@ -1,8 +1,9 @@
 import PropTypes from 'prop-types';
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import ClickSpark from '../reactbits/ClickSpark/ClickSpark.jsx';
+import SearchBar from '../navbar/SearchBar.jsx';
 import FriendAvatar from './FriendAvatar.jsx';
 import '../../css/components/navbar.css';
 
@@ -46,68 +47,32 @@ export default function SearchUsers({
   const { t, formatTranslation } = useTranslation();
 
   const [sendingUids, setSendingUids] = useState(new Set());
-  const [isTrayOpen, setIsTrayOpen] = useState(false);
   const [submittedQuery, setSubmittedQuery] = useState('');
-  const containerRef = useRef(/** @type {HTMLDivElement|null} */ (null));
   const trimmedQuery = searchQuery.trim();
-  const showDiscoveryTray = trimmedQuery !== ''
-    && isTrayOpen
-    && submittedQuery === trimmedQuery;
-
-  useEffect(() => {
-    if (!showDiscoveryTray) {
-      return undefined;
-    }
-
-    const handlePointerDown = (event) => {
-      if (!containerRef.current?.contains(/** @type {Node|null} */ (event.target))) {
-        setIsTrayOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setIsTrayOpen(false);
-      }
-    };
-
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [showDiscoveryTray]);
+  const showResults = trimmedQuery !== '' && submittedQuery === trimmedQuery;
 
   const handleQueryChange = (value) => {
     onSearchQueryChange?.(value);
     if (!value.trim()) {
       setSubmittedQuery('');
-      setIsTrayOpen(false);
       onClearSearch?.();
-    } else {
-      setIsTrayOpen(false);
     }
   };
 
   const handleClear = () => {
-    setIsTrayOpen(false);
     setSubmittedQuery('');
     onSearchQueryChange?.('');
     onClearSearch?.();
   };
 
-  const handleSearchSubmit = (event) => {
-    event.preventDefault();
-    if (!trimmedQuery || typeof onSearchUsers !== 'function') {
+  const handleSearchSubmit = (rawQuery) => {
+    const nextQuery = rawQuery.trim();
+    if (!nextQuery || typeof onSearchUsers !== 'function') {
       return;
     }
 
-    setSubmittedQuery(trimmedQuery);
-    setIsTrayOpen(true);
-    void onSearchUsers(trimmedQuery, user?.uid || null);
+    setSubmittedQuery(nextQuery);
+    void onSearchUsers(nextQuery, user?.uid || null);
   };
 
   /**
@@ -166,57 +131,29 @@ export default function SearchUsers({
     && lastSearchQuery === submittedQuery;
 
   return (
-    <div ref={containerRef} className="friends-unified-search text-white">
-      <form onSubmit={handleSearchSubmit} className="d-flex">
-        <div className="input-group navbar-search friends-searchbar flex-nowrap">
-          <span className="navSearchBar-button px-2 d-flex align-items-center justify-content-center" aria-hidden="true">
-            <i className="bi bi-search" />
-          </span>
-          <input
-            ref={inputRef}
-            type="search"
-            placeholder={t('social.unifiedSearchPlaceholder')}
-            aria-label={t('social.unifiedSearchPlaceholder')}
-            className="form-control input-navbar friends-search-input"
-            value={searchQuery}
-            onChange={(e) => handleQueryChange(e.target.value)}
-            onFocus={() => {
-              if (trimmedQuery && submittedQuery === trimmedQuery) setIsTrayOpen(true);
-            }}
-            onClick={() => {
-              if (trimmedQuery && submittedQuery === trimmedQuery) setIsTrayOpen(true);
-            }}
-          />
-          {trimmedQuery && (
-            <button
-              type="button"
-              className="btn bg-transparent border-0 pe-2 text-white-50 d-flex align-items-center"
-              aria-label={t('common.close')}
-              onClick={handleClear}
-            >
-              <i className="bi bi-x-lg" aria-hidden="true" />
-            </button>
-          )}
-          <button
-            type="submit"
-            className="btn btn-success fw-semibold text-nowrap"
-            disabled={!trimmedQuery || (isSearching && isCurrentSearch)}
-          >
-            <i className="bi bi-search me-1" aria-hidden="true" />
-            {t('social.searchUsersButton')}
-          </button>
-        </div>
-      </form>
+    <div className="friends-unified-search d-flex flex-column text-white">
+      <div className="flex-shrink-0">
+        <SearchBar
+          inputRef={inputRef}
+          value={searchQuery}
+          onChange={handleQueryChange}
+          onSearch={handleSearchSubmit}
+          onClear={handleClear}
+          showFilter={false}
+          placeholder={t('social.unifiedSearchPlaceholder')}
+          ariaLabel={t('social.unifiedSearchPlaceholder')}
+          className="friends-searchbar"
+          submitDisabled={!trimmedQuery || (isSearching && isCurrentSearch)}
+        />
+      </div>
 
-      {showDiscoveryTray && (
+      {showResults && (
         <div
-          className="friends-discovery-tray p-2"
+          className="friends-search-results scrollbar-none"
           role="region"
           aria-label={t('search.title')}
         >
-          <div className="mb-2 px-1">
-            <span className="friends-discovery-title">{t('search.title')}</span>
-          </div>
+          <span className="friends-discovery-title mb-2">{t('search.title')}</span>
 
           {isSearching && isCurrentSearch ? (
             <div className="text-white-50 friends-state-text py-1" role="status">

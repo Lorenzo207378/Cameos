@@ -17,7 +17,6 @@ import CrewCredits from '../components/media/CrewCredits.jsx';
 import ReviewSection from '../components/ReviewSection.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import TVSeasonsSection from '../components/tv/TVSeasonsSection.jsx';
-import { getReviewsForTarget } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { getDetailBackdropSize } from '../utils/dom/imageUtils.js';
@@ -46,7 +45,7 @@ export default function TVSeriesDetail() {
  * @param {string|null} [props.seasonParam=null]
  */
 function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
-  const { t, normalizedLang } = useTranslation();
+  const { t, normalizedLang, formatTranslation } = useTranslation();
   const { isMobile } = useDevice();
 
   const seriesViewModel = useSeriesViewModel({ language: normalizedLang });
@@ -129,10 +128,6 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
     () => getRelatedSeries(series),
     [series, getRelatedSeries]
   );
-
-  const reviews = useMemo(() => {
-    return series ? getReviewsForTarget(`tv:${series.id}`) : [];
-  }, [series]);
 
   const isLoadingSeason = isSeasonLoading(id, activeSeasonNumber);
 
@@ -263,6 +258,12 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
           className="mb-5"
         />
 
+        <ReviewSection
+          targetKey={`season:${series.id}:${activeSeasonNumber}`}
+          collapsible
+          title={`${t('reviews.sectionTitle')} - ${seriesTitle} - ${formatTranslation(t('detail.seasonLabel'), { number: activeSeasonNumber })}`}
+        />
+
         {/* PORZIONE INFERIORE: CAROUSEL ATTORI */}
         <CastCarousel cast={cast} title={t('cast.title')} />
 
@@ -282,8 +283,8 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
 
         {/* SEZIONE: RECENSIONI UTENTI SCROLLABILI & FORM */}
         <ReviewSection
-          initialReviews={reviews}
           targetKey={`tv:${series.id}`}
+          collapsible
           title={isMobile ? t('reviews.sectionTitle') : `${t('reviews.sectionTitle')} - ${seriesTitle}`}
         />
       </div>

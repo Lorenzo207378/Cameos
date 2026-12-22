@@ -516,7 +516,10 @@ test('social user search and requests run online-only without local fallback or 
   const repository = new SocialRepository(social, userBackend, storage);
   repository.setOnlineOverride(true);
   documents.set('users/alice', { uid: 'alice', username: 'Alice', friends: [] });
-  documents.set('users/bob', { uid: 'bob', username: 'BobRoss', friends: [] });
+  documents.set('users/bob', { uid: 'bob', username: 'BobRoss', photoURL: 'https://img/bob.png', friends: [] });
+  documents.set('friend_requests/alice_bob', { id: 'alice_bob', fromUid: 'alice', toUid: 'bob', toUsername: 'BobRoss', status: 'pending' });
+  const enrichedOutgoing = await repository.getOutgoingFriendRequests('alice');
+  assert.equal(enrichedOutgoing[0]?.toPhotoURL, 'https://img/bob.png', 'Legacy outgoing requests must enrich missing toPhotoURL');
 
   const byPrefix = await repository.searchUsersByUsername('bob', { excludeUid: 'alice' });
   assert.deepEqual(byPrefix.map((u) => u.uid), ['bob']);

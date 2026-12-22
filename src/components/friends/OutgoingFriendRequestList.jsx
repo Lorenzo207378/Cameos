@@ -35,7 +35,7 @@ export default function OutgoingFriendRequestList({
           <div className="friends-empty-emblem d-inline-flex align-items-center justify-content-center mb-3 friends-empty-emblem-muted" aria-hidden="true">
             <i className="bi bi-send-check" />
           </div>
-          <p className="mb-3 text-white fw-semibold friends-state-text">{t('social.noPendingRequests')}</p>
+          <p className="mb-0 text-white fw-semibold friends-state-text">{t('social.noPendingRequests')}</p>
         </div>
       ) : (
         <div className="row g-3">
@@ -47,7 +47,8 @@ export default function OutgoingFriendRequestList({
               <div className="col-12 col-md-6 col-xl-4" key={req.id}>
                 <FriendCard
                   uid={req.toUid}
-                  name={`@${targetName}`}
+                  name={targetName}
+                  photoURL={req.toPhotoURL}
                   subtitle={dateLabel ? formatTranslation(t('social.sentOn'), { date: dateLabel }) : undefined}
                   variant="outgoing"
                   onAction={() => handleCancelClick(req.id)}

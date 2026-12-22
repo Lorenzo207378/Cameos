@@ -45,8 +45,8 @@
   color: #fff;
 }
 
-.media-preferences-bar .media-pref-pill-btn.media-pref-tone--amber i {
-  color: var(--bs-warning, #ffc107);
+.media-preferences-bar .media-pref-pill-btn.media-pref-tone--red i {
+  color: #f87171;
 }
 
 .media-preferences-bar .media-pref-pill-btn.media-pref-tone--emerald.is-active {
@@ -55,14 +55,14 @@
   color: #fff;
 }
 
-.media-preferences-bar .media-pref-pill-btn.media-pref-tone--amber.is-active {
-  background-color: var(--bs-warning, #ffc107);
-  border-color: var(--bs-warning, #ffc107);
-  color: var(--bs-dark, #212529);
+.media-preferences-bar .media-pref-pill-btn.media-pref-tone--red.is-active {
+  background-color: #dc2626;
+  border-color: #ef4444;
+  color: #fff;
 }
 
-.media-preferences-bar .media-pref-pill-btn.media-pref-tone--amber.is-active i {
-  color: var(--bs-dark, #212529);
+.media-preferences-bar .media-pref-pill-btn.media-pref-tone--red.is-active i {
+  color: #fff;
 }
 
 /* Pulsanti icona con box invisibile (mantiene solo l'area cliccabile) */
@@ -100,8 +100,8 @@
   color: var(--bs-success, #198754);
 }
 
-.media-preferences-bar .media-pref-icon-btn--plain.media-pref-tone--amber.is-active {
-  color: var(--bs-warning, #ffc107);
+.media-preferences-bar .media-pref-icon-btn--plain.media-pref-tone--red.is-active {
+  color: #ef4444;
 }
 
 /* Frosted Glass + Icon-Badge & Tinted Active Glow (Desktop triangle + Tablet stacked) */
@@ -145,10 +145,10 @@
     color 160ms ease-out;
 }
 
-.media-preferences-bar .media-pref-glass-btn.media-pref-tone--amber .media-pref-icon-badge {
-  background: rgba(245, 158, 11, 0.15);
-  border: 1px solid rgba(245, 158, 11, 0.32);
-  color: #fbbf24;
+.media-preferences-bar .media-pref-glass-btn.media-pref-tone--red .media-pref-icon-badge {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(248, 113, 113, 0.34);
+  color: #f87171;
 }
 
 .media-preferences-bar .media-pref-glass-btn.media-pref-tone--emerald .media-pref-icon-badge {
@@ -158,12 +158,12 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .media-preferences-bar .media-pref-glass-btn.media-pref-tone--amber:hover {
+  .media-preferences-bar .media-pref-glass-btn.media-pref-tone--red:hover {
     transform: translateY(-2px);
-    background: linear-gradient(180deg, rgba(48, 38, 24, 0.72) 0%, rgba(24, 21, 26, 0.8) 100%);
-    border-color: rgba(251, 191, 36, 0.45);
-    color: #fffbeb;
-    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(251, 191, 36, 0.3);
+    background: linear-gradient(180deg, rgba(58, 22, 26, 0.72) 0%, rgba(28, 18, 24, 0.8) 100%);
+    border-color: rgba(248, 113, 113, 0.48);
+    color: #fef2f2;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(254, 202, 202, 0.3);
   }
 
   .media-preferences-bar .media-pref-glass-btn.media-pref-tone--emerald:hover {
@@ -178,9 +178,9 @@
     transform: scale(1.07);
   }
 
-  .media-preferences-bar .media-pref-glass-btn.media-pref-tone--amber:hover .media-pref-icon-badge {
-    background: rgba(245, 158, 11, 0.24);
-    border-color: rgba(251, 191, 36, 0.5);
+  .media-preferences-bar .media-pref-glass-btn.media-pref-tone--red:hover .media-pref-icon-badge {
+    background: rgba(239, 68, 68, 0.24);
+    border-color: rgba(248, 113, 113, 0.55);
   }
 
   .media-preferences-bar .media-pref-glass-btn.media-pref-tone--emerald:hover .media-pref-icon-badge {
@@ -189,18 +189,18 @@
   }
 }
 
-.media-preferences-bar .media-pref-glass-btn.media-pref-tone--amber.is-active {
-  background: linear-gradient(180deg, rgba(245, 158, 11, 0.28) 0%, rgba(180, 83, 9, 0.22) 100%);
-  border-color: rgba(251, 191, 36, 0.68);
-  color: #fef3c7;
-  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.2), inset 0 1px 0 rgba(254, 243, 199, 0.36);
+.media-preferences-bar .media-pref-glass-btn.media-pref-tone--red.is-active {
+  background: linear-gradient(180deg, rgba(239, 68, 68, 0.3) 0%, rgba(185, 28, 28, 0.24) 100%);
+  border-color: rgba(248, 113, 113, 0.68);
+  color: #fef2f2;
+  box-shadow: 0 10px 26px rgba(239, 68, 68, 0.22), inset 0 1px 0 rgba(254, 202, 202, 0.36);
 }
 
-.media-preferences-bar .media-pref-glass-btn.media-pref-tone--amber.is-active .media-pref-icon-badge {
-  background: #f59e0b;
-  border-color: rgba(254, 243, 199, 0.5);
-  color: #111827;
-  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35);
+.media-preferences-bar .media-pref-glass-btn.media-pref-tone--red.is-active .media-pref-icon-badge {
+  background: #ef4444;
+  border-color: rgba(254, 202, 202, 0.5);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.35);
 }
 
 .media-preferences-bar .media-pref-glass-btn.media-pref-tone--emerald.is-active {
