@@ -11,19 +11,13 @@ const cameosIconUrl = new URL('../../assets/app-icon.svg', import.meta.url).href
 const tmdbIconUrl = new URL('../../assets/tmdb_icon.png', import.meta.url).href;
 
 /**
- * Resolve normalized stats target reference for a Movie, Series, or Episode.
+ * Resolve normalized community-stats target reference for a Movie or Series.
  * @param {'movie'|'tv'|'episode'} type
  * @param {number|string|null} mediaId
- * @param {number|string|null} seriesId
- * @param {number|string|null} seasonNumber
- * @param {number|string|null} episodeNumber
  */
-function resolveMediaTarget(type, mediaId, seriesId, seasonNumber, episodeNumber) {
+function resolveMediaTarget(type, mediaId) {
   try {
-    if (type === 'episode') {
-      if (seriesId === null || seasonNumber === null || episodeNumber === null) return null;
-      return normalizeMediaReference({ mediaType: 'episode', seriesId, seasonNumber, episodeNumber });
-    }
+    if (type === 'episode') return null;
     if (!mediaId) return null;
     return normalizeMediaReference({ mediaType: type === 'movie' ? 'movie' : 'tv', mediaId });
   } catch {
@@ -48,13 +42,9 @@ export default function MediaOverview({ media, type = 'movie' }) {
   const isEpisode = type === 'episode';
   const isUpcoming = Boolean(media?.upcoming || media?.isUpcoming?.());
   const mediaId = media?.id ?? null;
-  const seriesId = media?.seriesId ?? null;
-  const seasonNumber = media?.seasonNumber ?? null;
-  const episodeNumber = media?.episodeNumber ?? null;
-
   const targetInfo = useMemo(
-    () => resolveMediaTarget(type, mediaId, seriesId, seasonNumber, episodeNumber),
-    [type, mediaId, seriesId, seasonNumber, episodeNumber]
+    () => resolveMediaTarget(type, mediaId),
+    [type, mediaId]
   );
 
   useEffect(() => {
@@ -145,13 +135,15 @@ export default function MediaOverview({ media, type = 'movie' }) {
               voteCount={media?.voteCount ?? media?.vote_count}
               label={t('detail.tmdbRatingLabel')}
             />
-            <MediaRatingPill
-              iconSrc={cameosIconUrl}
-              iconVariant="cameos"
-              rating={matchedStats?.averageRating ?? 0}
-              voteCount={matchedStats?.ratingCount ?? 0}
-              label={t('detail.cameosRatingLabel')}
-            />
+            {!isEpisode && (
+              <MediaRatingPill
+                iconSrc={cameosIconUrl}
+                iconVariant="cameos"
+                rating={matchedStats?.averageRating ?? 0}
+                voteCount={matchedStats?.ratingCount ?? 0}
+                label={t('detail.cameosRatingLabel')}
+              />
+            )}
           </div>
         )}
       </div>

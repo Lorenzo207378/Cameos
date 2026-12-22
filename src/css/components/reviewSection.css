@@ -19,6 +19,28 @@
   flex: 1 1 auto;
 }
 
+.review-section-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 1.75rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: #fff;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+}
+
+.review-section-toggle:focus-visible {
+  outline: 2px solid var(--app-primary-emphasis-color, #10b981);
+  outline-offset: 2px;
+}
+
+.review-login-link {
+  white-space: nowrap;
+}
+
 .review-section-title {
   font-size: clamp(1rem, 2.5vw, 1.35rem) !important;
   line-height: 1.25;

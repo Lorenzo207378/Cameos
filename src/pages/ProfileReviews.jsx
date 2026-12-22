@@ -16,7 +16,14 @@ export default function ProfileReviews() {
   const { t, normalizedLang } = useTranslation();
   const { uid: routeUid } = useParams();
 
-  const { isVisitor, userVm } = useProfileLoader({
+  const {
+    isVisitor,
+    userVm,
+    resolvedReviews,
+    reviewsLoading,
+    reviewsError,
+    retry
+  } = useProfileLoader({
     routeUid,
     user,
     userProfile,
@@ -27,7 +34,6 @@ export default function ProfileReviews() {
   const {
     currentUser,
     reviews,
-    resolvedReviews,
     loading: vmLoading,
     error: vmError
   } = userVm;
@@ -41,7 +47,10 @@ export default function ProfileReviews() {
   }
 
   const profileData = currentUser || (isVisitor ? null : userProfile);
-  const reviewsCount = isVisitor && !currentUser ? (profileData?.reviews?.length ?? 0) : reviews.length;
+  const reviewsCount = isVisitor && !currentUser
+    ? (profileData?.reviews?.length ?? 0)
+    : Math.max(reviews.length, resolvedReviews.length);
+  const activeError = vmError || reviewsError;
 
   return (
     <div className="profile-page w-100">
@@ -58,15 +67,18 @@ export default function ProfileReviews() {
           </button>
         </div>
 
-        {vmError && resolvedReviews.length === 0 ? (
+        {activeError && resolvedReviews.length === 0 && !reviewsLoading ? (
           <div className="glass-panel profile-state-box is-error" role="alert">
-            <span className="profile-state-text">{vmError}</span>
+            <span className="profile-state-text">{activeError}</span>
+            <button type="button" className="btn btn-outline-success btn-sm rounded-pill mt-3" onClick={retry}>
+              {t('common.retry')}
+            </button>
           </div>
         ) : (
           <ProfileReviewsList
             reviewItems={resolvedReviews}
             reviewsCount={reviewsCount}
-            loading={vmLoading}
+            loading={vmLoading || reviewsLoading}
           />
         )}
       </div>

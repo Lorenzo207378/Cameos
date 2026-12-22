@@ -4,7 +4,6 @@ import TrendingMediaCardSlider from '../components/media/TrendingMediaCardSlider
 import MediaCarousel from '../components/media/MediaCarousel.jsx';
 import { useScrollToTop } from '../utils/dom/domUtils.js';
 import ReviewSection from '../components/ReviewSection.jsx';
-import { INITIAL_COMMUNITY_REVIEWS } from '../data/catalogData.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { MOVIE_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
 import { getMovieCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
@@ -40,11 +39,6 @@ export default function Movies() {
   useEffect(() => {
     void loadFilmsFeed({ language: normalizedLang });
   }, [loadFilmsFeed, normalizedLang]);
-
-  const movieReviews = useMemo(
-    () => INITIAL_COMMUNITY_REVIEWS.filter((r) => r.mediaType === 'movie'),
-    []
-  );
 
   const carouselSections = useMemo(
     () => getMovieCarouselSections({ categoryMovies }, t),
@@ -114,7 +108,6 @@ export default function Movies() {
 
         {/* SEZIONE: RECENSIONI DELLA COMMUNITY */}
         <ReviewSection
-          initialReviews={movieReviews}
           targetKey="movie:299534"
           title={t('reviews.sectionTitle')}
         />

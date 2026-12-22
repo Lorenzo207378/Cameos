@@ -22,6 +22,7 @@ import '../../css/components/navbar.css';
  * @param {Array<any>} [props.outgoingRequests=[]]
  * @param {(targetUid: string, targetUser?: import('../../models/User.js').User) => Promise<any>} [props.onAddFriend]
  * @param {(requestId: string) => (void|Promise<any>)} [props.onCancelOutgoing]
+ * @param {(targetUid: string) => (void|Promise<any>)} [props.onRemoveFriend]
  * @param {Array<import('../../models/User.js').User>} [props.friendsList=[]]
  * @returns {import('react').JSX.Element}
  */
@@ -38,29 +39,20 @@ export default function SearchUsers({
   outgoingRequests = [],
   onAddFriend = undefined,
   onCancelOutgoing = undefined,
+  onRemoveFriend = undefined,
   friendsList = []
 }) {
   const { user } = useAuth();
-  const { t } = useTranslation();
+  const { t, formatTranslation } = useTranslation();
 
   const [sendingUids, setSendingUids] = useState(new Set());
   const [isTrayOpen, setIsTrayOpen] = useState(false);
+  const [submittedQuery, setSubmittedQuery] = useState('');
   const containerRef = useRef(/** @type {HTMLDivElement|null} */ (null));
   const trimmedQuery = searchQuery.trim();
-  const showDiscoveryTray = trimmedQuery !== '' && isTrayOpen;
-
-  useEffect(() => {
-    const query = searchQuery.trim();
-    if (!query || typeof onSearchUsers !== 'function') {
-      return undefined;
-    }
-
-    const timer = setTimeout(() => {
-      void onSearchUsers(query, user?.uid || null);
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [searchQuery, user?.uid, onSearchUsers]);
+  const showDiscoveryTray = trimmedQuery !== ''
+    && isTrayOpen
+    && submittedQuery === trimmedQuery;
 
   useEffect(() => {
     if (!showDiscoveryTray) {
@@ -91,17 +83,31 @@ export default function SearchUsers({
 
   const handleQueryChange = (value) => {
     onSearchQueryChange?.(value);
-    const hasQuery = Boolean(value.trim());
-    setIsTrayOpen(hasQuery);
-    if (!hasQuery) {
+    if (!value.trim()) {
+      setSubmittedQuery('');
+      setIsTrayOpen(false);
       onClearSearch?.();
+    } else {
+      setIsTrayOpen(false);
     }
   };
 
   const handleClear = () => {
     setIsTrayOpen(false);
+    setSubmittedQuery('');
     onSearchQueryChange?.('');
     onClearSearch?.();
+  };
+
+  const handleSearchSubmit = (event) => {
+    event.preventDefault();
+    if (!trimmedQuery || typeof onSearchUsers !== 'function') {
+      return;
+    }
+
+    setSubmittedQuery(trimmedQuery);
+    setIsTrayOpen(true);
+    void onSearchUsers(trimmedQuery, user?.uid || null);
   };
 
   /**
@@ -133,11 +139,35 @@ export default function SearchUsers({
     }
   };
 
-  const isWaitingForSearch = Boolean(trimmedQuery && lastSearchQuery !== undefined && trimmedQuery !== lastSearchQuery);
+  const handleRemoveFriend = async (targetUser) => {
+    const confirmed = window.confirm(
+      formatTranslation(t('social.removeFriendConfirm'), {
+        name: targetUser.username || t('social.friendFallback')
+      })
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    if (!onRemoveFriend) {
+      window.alert(t('social.removeFriendUnavailable'));
+      return;
+    }
+
+    try {
+      await onRemoveFriend(targetUser.uid);
+    } catch (error) {
+      window.alert(error?.message || t('common.error'));
+    }
+  };
+
+  const visibleResults = searchResults.filter((result) => result.uid !== user?.uid);
+  const isCurrentSearch = submittedQuery === trimmedQuery
+    && lastSearchQuery === submittedQuery;
 
   return (
     <div ref={containerRef} className="friends-unified-search text-white">
-      <form onSubmit={(e) => e.preventDefault()} className="d-flex">
+      <form onSubmit={handleSearchSubmit} className="d-flex">
         <div className="input-group navbar-search friends-searchbar flex-nowrap">
           <span className="navSearchBar-button px-2 d-flex align-items-center justify-content-center" aria-hidden="true">
             <i className="bi bi-search" />
@@ -151,10 +181,10 @@ export default function SearchUsers({
             value={searchQuery}
             onChange={(e) => handleQueryChange(e.target.value)}
             onFocus={() => {
-              if (trimmedQuery) setIsTrayOpen(true);
+              if (trimmedQuery && submittedQuery === trimmedQuery) setIsTrayOpen(true);
             }}
             onClick={() => {
-              if (trimmedQuery) setIsTrayOpen(true);
+              if (trimmedQuery && submittedQuery === trimmedQuery) setIsTrayOpen(true);
             }}
           />
           {trimmedQuery && (
@@ -167,6 +197,14 @@ export default function SearchUsers({
               <i className="bi bi-x-lg" aria-hidden="true" />
             </button>
           )}
+          <button
+            type="submit"
+            className="btn btn-success fw-semibold text-nowrap"
+            disabled={!trimmedQuery || (isSearching && isCurrentSearch)}
+          >
+            <i className="bi bi-search me-1" aria-hidden="true" />
+            {t('social.searchUsersButton')}
+          </button>
         </div>
       </form>
 
@@ -180,19 +218,19 @@ export default function SearchUsers({
             <span className="friends-discovery-title">{t('search.title')}</span>
           </div>
 
-          {isSearching || isWaitingForSearch ? (
+          {isSearching && isCurrentSearch ? (
             <div className="text-white-50 friends-state-text py-1" role="status">
               <span className="spinner-border spinner-border-sm text-success me-2" aria-hidden="true" />
               {t('common.loading')}
             </div>
-          ) : searchError ? (
+          ) : searchError && isCurrentSearch ? (
             <div className="text-danger friends-state-text py-1" role="alert">
               <i className="bi bi-exclamation-triangle me-2" aria-hidden="true" />
               {searchError}
             </div>
-          ) : searchResults.length > 0 ? (
+          ) : visibleResults.length > 0 && isCurrentSearch ? (
             <div className="d-flex flex-column gap-2">
-              {searchResults.map(/** @returns {import('react').JSX.Element} */ (u) => {
+              {visibleResults.map(/** @returns {import('react').JSX.Element} */ (u) => {
                 const isFriend = friendsList.some((f) => f.uid === u.uid);
                 const pendingRequest = !isFriend
                   ? outgoingRequests.find(
@@ -221,7 +259,17 @@ export default function SearchUsers({
                       </div>
                     </div>
 
-                    {hasPendingRequest ? (
+                    {isFriend ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void handleRemoveFriend(u);
+                        }}
+                        className="btn btn-sm btn-outline-success rounded-pill friend-action-btn text-nowrap"
+                      >
+                        {t('profile.friendsTab')}
+                      </button>
+                    ) : hasPendingRequest ? (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -233,12 +281,8 @@ export default function SearchUsers({
                         disabled={!pendingRequest}
                         className="btn btn-sm btn-outline-secondary rounded-pill friend-action-btn text-nowrap"
                       >
-                        {t('common.cancel')}
+                        {t('social.cancelRequestBtn')}
                       </button>
-                    ) : isFriend ? (
-                      <span className="badge rounded-pill bg-dark text-success border border-success border-opacity-25 friend-status-badge">
-                        {t('profile.friendsTab')}
-                      </span>
                     ) : (
                       <ClickSpark
                         sparkColor="#10b981"
@@ -264,9 +308,9 @@ export default function SearchUsers({
                 );
               })}
             </div>
-          ) : (
+          ) : isCurrentSearch ? (
             <div className="text-white-50 friends-state-text py-1">{t('common.noResults')}</div>
-          )}
+          ) : null}
         </div>
       )}
     </div>
@@ -293,5 +337,6 @@ SearchUsers.propTypes = {
   outgoingRequests: PropTypes.array,
   onAddFriend: PropTypes.func,
   onCancelOutgoing: PropTypes.func,
+  onRemoveFriend: PropTypes.func,
   friendsList: PropTypes.array
 };

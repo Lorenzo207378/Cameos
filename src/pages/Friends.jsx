@@ -139,7 +139,9 @@ export default function Friends() {
     });
 
     if (result) {
-      setFeedbackMsg(t('social.requestSentSuccess'));
+      setFeedbackMsg(result.accepted
+        ? t('social.requestAcceptedAndFriendsMsg')
+        : t('social.requestSentSuccess'));
       setFeedbackType('success');
       return result;
     }
@@ -293,6 +295,7 @@ export default function Friends() {
                     onAddFriend={handleAddFriend}
                     onCancelOutgoing={handleCancelOutgoing}
                     friendsList={friendsProfiles}
+                    onRemoveFriend={handleRemoveFriend}
                   />
                 </div>
               </div>
@@ -381,7 +384,13 @@ export default function Friends() {
 
         {!isMobile && (
           <div className="friends-search-column d-flex">
-            <FriendsSearchPanel />
+            <FriendsSearchPanel
+              onFriendshipAccepted={() => {
+                if (user?.uid) {
+                  void loadSocialData(user.uid);
+                }
+              }}
+            />
           </div>
         )}
       </div>

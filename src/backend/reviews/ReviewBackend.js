@@ -30,7 +30,7 @@ export class ReviewBackend {
    * @param {Object} [adapter]
    * @param {import('../notifications/NotificationBackend.js').NotificationBackend} [notificationBackend]
    */
-  constructor(db = defaultDb, adapter = defaultFirestoreAdapter, notificationBackend = defaultNotificationBackend) {
+  constructor(db = defaultDb || undefined, adapter = defaultFirestoreAdapter, notificationBackend = defaultNotificationBackend) {
     this.db = db;
     this.adapter = adapter;
     this.notificationBackend = notificationBackend;
@@ -92,7 +92,7 @@ export class ReviewBackend {
     const reviews = stored.filter((r) => r.id !== changedId);
     if (savedReview) reviews.push(savedReview);
 
-    const ratings = reviews.map((r) => Number(r.rating)).filter((r) => r > 0);
+    const ratings = reviews.map((r) => Number(r.rating)).filter(Review.isValidRating);
 
     return this._updateMediaStats(target, (stats) => ({
       ratingCount: ratings.length,
@@ -102,14 +102,23 @@ export class ReviewBackend {
   }
 
   /**
-   * Crea o aggiorna una recensione/valutazione/like per un'opera (film, serie, stagione o episodio)
+   * Crea o aggiorna una recensione/valutazione per un film, una serie TV, una stagione o un episodio
    * @param {Object} reviewInput
    * @returns {Promise<{ review: Review, stats: MediaStats }>}
    */
   async saveReview(reviewInput) {
     if (!reviewInput?.uid) throw new Error('review.uid is required');
 
-    const draft = new Review(reviewInput);
+    const draft = new Review({
+      ...reviewInput,
+      text: typeof reviewInput.text === 'string' ? reviewInput.text.trim() : ''
+    });
+    if (!Review.isSupportedMediaType(draft.mediaType)) {
+      throw new Error('Ratings are supported for movies, TV series, seasons, and episodes');
+    }
+    if (!Review.isValidRating(draft.rating)) {
+      throw new Error('A rating from 1 to 5 in half-star increments is required');
+    }
     const existing = await this.adapter.getDocument(this.db, REVIEWS_COLLECTION, draft.id);
 
     const review = new Review({
