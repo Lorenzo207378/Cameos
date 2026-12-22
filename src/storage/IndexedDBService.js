@@ -44,6 +44,7 @@ const DEFAULT_DB_VERSION = 3;
  * where globalThis.indexedDB is not provided.
  */
 export class IndexedDBService {
+  // ** PARAMETRI DI TEST ** (opzioni usate solo nei test; in src/ viene istanziato senza argomenti)
   /**
    * @param {Object} [options={}]
    * @param {string} [options.dbName]
@@ -54,6 +55,7 @@ export class IndexedDBService {
     this.dbName = dbName;
     this.dbVersion = dbVersion;
     this._customIdbFactory = idbFactory;
+    // ** FINE PARAMETRI DI TEST **
     /** @type {IDBDatabase|null} */
     this._db = null;
     /** @type {Promise<IDBDatabase|null>|null} */
@@ -70,6 +72,7 @@ export class IndexedDBService {
     return this._customIdbFactory || (typeof globalThis !== 'undefined' && globalThis.indexedDB ? globalThis.indexedDB : null);
   }
 
+  // ** FUNZIONI DI TEST ** (usata solo nei test per verificare il percorso nativo IndexedDB)
   /**
    * Check whether native IndexedDB is active
    * @returns {boolean}
@@ -77,6 +80,7 @@ export class IndexedDBService {
   get isNativeIndexedDB() {
     return Boolean(this.idbFactory);
   }
+  // ** FINE FUNZIONI DI TEST **
 
   /**
    * Deep-clone plain data before persisting so class prototypes do not interfere
@@ -290,6 +294,7 @@ export class IndexedDBService {
     return result || [];
   }
 
+  // ** FUNZIONI DI TEST ** (0 chiamanti in src/; usata solo dai test)
   /**
    * Retrieve all records in a store
    * @param {string} storeName
@@ -304,6 +309,7 @@ export class IndexedDBService {
     const result = await this._read(db, storeName, (store) => store.getAll(), 'getAll');
     return result || [];
   }
+  // ** FINE FUNZIONI DI TEST **
 
   /**
    * Delete a single record by cacheKey
@@ -321,31 +327,7 @@ export class IndexedDBService {
     await this._write(db, storeName, (store) => store.delete(cacheKey), 'delete');
   }
 
-  /**
-   * Clear all entries in a specific store
-   * @param {string} storeName
-   * @returns {Promise<void>}
-   */
-  async clear(storeName) {
-    const db = await this.open();
-    if (!db) {
-      this._memoryStore(storeName).clear();
-      return;
-    }
-
-    await this._write(db, storeName, (store) => store.clear(), 'clear');
-  }
-
-  /**
-   * Clear all object stores in the database
-   * @returns {Promise<void>}
-   */
-  async clearAll() {
-    for (const storeName of Object.values(STORES)) {
-      await this.clear(storeName);
-    }
-  }
-
+  // ** FUNZIONI DI TEST ** (0 chiamanti in src/; usata solo dai test per il cleanup)
   /**
    * Close active database connection
    */
@@ -356,6 +338,7 @@ export class IndexedDBService {
       this._openPromise = null;
     }
   }
+  // ** FINE FUNZIONI DI TEST **
 }
 
 export const indexedDBService = new IndexedDBService();

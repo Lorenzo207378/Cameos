@@ -126,3 +126,15 @@ test('interpolation preserves literal values, repeated placeholders and zero', (
   assert.equal(formatTranslation(translate('slider.seasonsCount', 'it'), { count: 3 }), '3 Stagioni');
   assert.equal(formatTranslation(translate('slider.seasonsCount', 'en'), { count: 3 }), '3 Seasons');
 });
+
+test('translate never falls back to Italian for keys missing in another language', () => {
+  translations.it.__onlyItProbe = 'Solo italiano';
+  try {
+    assert.equal(translate('__onlyItProbe', 'it'), 'Solo italiano');
+    assert.equal(translate('__onlyItProbe', 'en'), '__onlyItProbe');
+    assert.equal(translate('__onlyItProbe', 'en', null, 'Explicit EN fallback'), 'Explicit EN fallback');
+    assert.equal(translate('toString', 'en'), 'toString');
+  } finally {
+    delete translations.it.__onlyItProbe;
+  }
+});

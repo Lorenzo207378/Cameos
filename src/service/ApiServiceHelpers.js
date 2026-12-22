@@ -38,8 +38,7 @@ const IMAGE_FIELDS = Object.freeze([
  * @returns {string}
  */
 function extractApiKeyFromJwt(token) {
-  if (!token || typeof token !== 'string') return '';
-  const parts = token.trim().split('.');
+  const parts = token.split('.');
   if (parts.length !== 3) return '';
 
   try {
@@ -79,8 +78,11 @@ export function normalizeOrExtractApiKey(value) {
 export function resolveApiToken(explicitToken) {
   if (explicitToken) return explicitToken;
   if (import.meta.env?.VITE_TMDB_API_TOKEN) return import.meta.env.VITE_TMDB_API_TOKEN;
+  // ** PARAMETRI DI TEST **
   const nodeEnv = /** @type {{ process?: { env?: Record<string, string|undefined> } }} */ (globalThis).process?.env;
-  return nodeEnv?.VITE_TMDB_API_TOKEN || '';
+  if (nodeEnv?.VITE_TMDB_API_TOKEN) return nodeEnv.VITE_TMDB_API_TOKEN;
+  // ** FINE PARAMETRI DI TEST **
+  return '';
 }
 
 /**
@@ -142,7 +144,9 @@ export function createApiRequest(apiService, endpoint, params, options) {
     }
   }
 
+  // ** PARAMETRI DI TEST ** (`options.headers` usato solo nei test; in src/ e' sempre vuoto)
   const hasCustomHeaders = Boolean(options.headers && Object.keys(options.headers).length > 0);
+  // ** FINE PARAMETRI DI TEST **
   const resolvedApiKey = apiService.apiKey;
   const useSimpleCorsQuery = Boolean(resolvedApiKey && !hasCustomHeaders);
 
@@ -150,7 +154,10 @@ export function createApiRequest(apiService, endpoint, params, options) {
     url.searchParams.append('api_key', resolvedApiKey);
   }
 
+  url.searchParams.sort();
+  // ** PARAMETRI DI TEST **
   const headersKey = hasCustomHeaders ? JSON.stringify(options.headers) : '';
+  // ** FINE PARAMETRI DI TEST **
   const requestKey = `${url.toString()}|${headersKey}`;
 
   return { formattedEndpoint, url, useSimpleCorsQuery, requestKey, language };
@@ -163,9 +170,7 @@ export function createApiRequest(apiService, endpoint, params, options) {
  * @returns {T}
  */
 export function cloneApiPayload(data) {
-  return typeof structuredClone === 'function'
-    ? structuredClone(data)
-    : JSON.parse(JSON.stringify(data));
+  return structuredClone(data);
 }
 
 /**

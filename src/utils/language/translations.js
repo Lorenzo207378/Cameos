@@ -1,4 +1,4 @@
-import {resolveLangKey} from './languages.js';
+import { DEFAULT_LANGUAGE_KEY, resolveLangKey } from './languages.js';
 
 /**
  * Dizionario completo delle stringhe dell'applicazione in Italiano (it) e Inglese (en).
@@ -1077,7 +1077,27 @@ export const translations = {
     }
 };
 
-export const STORAGE_LANG_KEY = 'cameos_language';
+const STORAGE_LANG_KEY = 'cameos_language';
+
+/**
+ * Risolve una chiave con notazione a punto all'interno di un singolo dizionario lingua.
+ * Funzione interna: non applica fallback verso altre lingue.
+ * @param {Record<string, any>} dictionary
+ * @param {string} path
+ * @returns {string|undefined}
+ */
+function lookupTranslation(dictionary, path) {
+    /** @type {any} */
+    let current = dictionary;
+    for (const part of String(path).split('.')) {
+        if (current && typeof current === 'object' && Object.hasOwn(current, part)) {
+            current = current[part];
+        } else {
+            return undefined;
+        }
+    }
+    return typeof current === 'string' ? current : undefined;
+}
 
 /**
  * Interpolates named values in a translated string without interpreting replacement tokens.
@@ -1093,78 +1113,56 @@ export function formatTranslation(text, params = {}) {
 }
 
 /**
- * Legge la lingua attiva salvata localmente o dal browser ('it' | 'en')
+ * Legge la lingua attiva salvata localmente o dal browser ('it' | 'en').
  * @returns {'it'|'en'}
  */
 export function getSavedLanguage() {
-    if (typeof window === 'undefined') return 'it';
+    if (typeof window === 'undefined') return /** @type {'it'|'en'} */ (DEFAULT_LANGUAGE_KEY);
     try {
         const saved = localStorage.getItem(STORAGE_LANG_KEY);
         if (saved) return resolveLangKey(saved);
-        const navLang = navigator.language || 'it';
-        return resolveLangKey(navLang);
+        return resolveLangKey(navigator.language || DEFAULT_LANGUAGE_KEY);
     } catch {
-        return 'it';
+        return /** @type {'it'|'en'} */ (DEFAULT_LANGUAGE_KEY);
     }
 }
 
 /**
- * Risolve ricorsivamente una chiave di traduzione nidificata (es. 'nav.media' o 'slider.topOfMonth')
- * @param {string} path - Percorso con notazione a punto
- * @param {string} [lang='it']
- * @param {Object} [params] - Eventuali parametri di interpolazione { count: 3 }
- * @param {string} [fallback] - Testo di fallback se la chiave non esiste
+ * Normalizza e persiste la lingua attiva in localStorage, restituendo la chiave risolta ('it' | 'en').
+ * @param {string} lang
+ * @returns {'it'|'en'}
+ */
+export function saveLanguage(lang) {
+    const resolved = resolveLangKey(lang);
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(STORAGE_LANG_KEY, resolved);
+        }
+    } catch {
+        // storage non disponibile
+    }
+    return resolved;
+}
+
+/**
+ * Unico entry point di traduzione per UI e moduli di dominio.
+ * Cerca esclusivamente nel dizionario della lingua attiva (nessun fallback cross-lingua verso l'italiano).
+ * Se `lang` è omesso, utilizza la lingua attiva salvata (`getSavedLanguage()`).
+ * @param {string} path - Percorso con notazione a punto (es. 'nav.media')
+ * @param {string} [lang]
+ * @param {Object<string, *>|null} [params=null] - Eventuali parametri di interpolazione { count: 3 }
+ * @param {string} [fallback=''] - Testo di fallback esplicito se la chiave non esiste nella lingua richiesta
  * @returns {string}
  */
-export function translate(path, lang = 'it', params = null, fallback = '') {
+export function translate(path, lang = undefined, params = null, fallback = '') {
     if (!path) return fallback;
 
-    const activeLang = resolveLangKey(lang);
-    const langDict = translations[activeLang] || translations.it;
+    const activeLang = resolveLangKey(lang || getSavedLanguage());
+    const result = lookupTranslation(translations[activeLang], path) || fallback || path;
 
-    const parts = String(path).split('.');
-    /** @type {any} */
-    let current = langDict;
-
-    for (const part of parts) {
-        if (current && typeof current === 'object' && part in current) {
-            current = current[part];
-        } else {
-            current = undefined;
-            break;
-        }
-    }
-
-    // Fallback sul dizionario italiano se non trovato nella lingua corrente
-    if (current === undefined && activeLang !== 'it') {
-        /** @type {any} */
-        let itCurrent = translations.it;
-        for (const part of parts) {
-            if (itCurrent && typeof itCurrent === 'object' && part in itCurrent) {
-                itCurrent = itCurrent[part];
-            } else {
-                itCurrent = undefined;
-                break;
-            }
-        }
-        current = itCurrent;
-    }
-
-    const result = (typeof current === 'string' ? current : null) || fallback || path;
-
-    // Sostituzione parametri interpolati {key}
     if (params && typeof params === 'object') {
         return formatTranslation(result, params);
     }
 
     return result;
-}
-
-/**
- * @param {string} key
- * @param {string} [lang]
- * @returns {string}
- */
-export function translateLabel(key, lang = undefined) {
-    return translate(key, lang || getSavedLanguage());
 }

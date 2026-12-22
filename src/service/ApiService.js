@@ -51,6 +51,7 @@ function buildVideoLanguages(langKey) {
 }
 
 export class ApiService {
+  // ** PARAMETRI DI TEST ** (opzioni usate solo nei test; in src/ viene istanziato senza argomenti)
   /**
    * @param {Object} [options={}]
    * @param {string} [options.baseUrl]
@@ -71,6 +72,7 @@ export class ApiService {
     this.defaultLanguage = defaultLanguage;
     this._token = token;
     this._apiKey = apiKey;
+    // ** FINE PARAMETRI DI TEST **
     this._inflightRequests = new Map();
     this._activeRequests = 0;
     this._requestQueue = [];
@@ -115,7 +117,9 @@ export class ApiService {
       headers: {
         accept: 'application/json',
         Authorization: `Bearer ${this.token}`,
+        // ** PARAMETRI DI TEST ** (`options.headers` usato solo nei test)
         ...(options.headers || {})
+        // ** FINE PARAMETRI DI TEST **
       }
     });
   }

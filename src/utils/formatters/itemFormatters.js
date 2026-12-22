@@ -1,4 +1,4 @@
-import { translateLabel } from '../language/translations.js';
+import { translate } from '../language/translations.js';
 
 const CALENDAR_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}/;
 
@@ -40,8 +40,8 @@ export function formatNumber(value, language = 'it-IT') {
  */
 export function formatMillions(amount, lang = undefined) {
   return amount > 0
-    ? `$${(amount / 1_000_000).toFixed(0)} ${translateLabel('detail.millions', lang)}`
-    : translateLabel('detail.notDisclosed', lang);
+    ? `$${(amount / 1_000_000).toFixed(0)} ${translate('detail.millions', lang)}`
+    : translate('detail.notDisclosed', lang);
 }
 
 /**
@@ -116,8 +116,8 @@ export function calculateAge(birthDate, deathDate = null) {
  */
 export function formatRuntime(runtime, lang = undefined) {
   if (!runtime || runtime <= 0) return null;
-  if (runtime < 60) return `${runtime}${translateLabel('detail.minShort', lang)}`;
-  return `${Math.floor(runtime / 60)}${translateLabel('detail.hoursShort', lang)} ${runtime % 60}${translateLabel('detail.minShort', lang)}`;
+  if (runtime < 60) return `${runtime}${translate('detail.minShort', lang)}`;
+  return `${Math.floor(runtime / 60)}${translate('detail.hoursShort', lang)} ${runtime % 60}${translate('detail.minShort', lang)}`;
 }
 
 /**

@@ -101,6 +101,10 @@ test('unset language parameters retain the configured API default while explicit
     assert.equal(createApiRequest(api,'/movie/1',params,{}).url.searchParams.get('language'),'it-IT');
   }
   assert.equal(createApiRequest(api,'/movie/1',{language:'en-US'},{}).url.searchParams.get('language'),'en-US');
+  assert.equal(
+    createApiRequest(api, '/discover/movie', { page: 1, sort_by: 'popularity.desc' }, {}).requestKey,
+    createApiRequest(api, '/discover/movie', { sort_by: 'popularity.desc', page: 1 }, {}).requestKey
+  );
 });
 
 test('API deduplicates in-flight requests and returns independent enriched payloads', async (t) => {

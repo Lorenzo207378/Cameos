@@ -19,7 +19,7 @@ import { Cameo } from '../src/models/Cameo.js';
 import { WatchProvider } from '../src/models/WatchProvider.js';
 import { formatMillions } from '../src/utils/formatters/itemFormatters.js';
 import { getLocalizedGenres } from '../src/utils/media/mediaLabels.js';
-import { translateLabel } from '../src/utils/language/translations.js';
+import { translate } from '../src/utils/language/translations.js';
 
 function deferred() {
   let resolve;
@@ -212,8 +212,8 @@ test('Movie, Series, and Episode localization getters honor explicit lang indepe
     assert.equal(movie.getPosterUrl('w500'), 'https://image.tmdb.org/t/p/w500/poster-it.jpg');
 
     // Low-level helpers honor explicit lang too
-    assert.equal(translateLabel('status.planned', 'en'), 'Planned');
-    assert.equal(translateLabel('status.planned', 'it'), 'Pianificato');
+    assert.equal(translate('status.planned', 'en'), 'Planned');
+    assert.equal(translate('status.planned', 'it'), 'Pianificato');
     assert.equal(formatMillions(25_000_000, 'en'), '$25 Million');
     assert.equal(formatMillions(0, 'en'), 'Not disclosed');
     assert.deepEqual(getLocalizedGenres([{ id: 35, name: 'Comedy' }], 'en').map((g) => g.name), ['Comedy']);

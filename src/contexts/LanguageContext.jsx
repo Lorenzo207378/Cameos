@@ -2,7 +2,7 @@ import PropTypes from "prop-types";
 import {createContext, useCallback, useContext, useEffect, useMemo, useState} from "react";
 import {AuthContext} from "./AuthContext.jsx";
 import {normalizeLanguage, resolveLangKey} from "../utils/language/languages.js";
-import {getSavedLanguage, translate, formatTranslation, STORAGE_LANG_KEY} from "../utils/language/translations.js";
+import {getSavedLanguage, saveLanguage, translate, formatTranslation} from "../utils/language/translations.js";
 
 /**
  * @typedef {Object} TranslationContextValue
@@ -51,21 +51,12 @@ export function LanguageProvider({ children = undefined, userProfile: userProfil
     // Sincronizzazione localStorage quando cambia la lingua nel profilo utente autenticato
     useEffect(() => {
         if (!profileLang) return;
-        try {
-            localStorage.setItem(STORAGE_LANG_KEY, profileLang);
-        } catch {
-            // storage non disponibile
-        }
+        saveLanguage(profileLang);
     }, [profileLang]);
 
     const setLanguage = useCallback((newLang) => {
-        const resolved = resolveLangKey(newLang);
+        const resolved = saveLanguage(newLang);
         setLangKeyState(resolved);
-        try {
-            localStorage.setItem(STORAGE_LANG_KEY, resolved);
-        } catch {
-            // storage non disponibile
-        }
 
         if (auth?.updateUserProfile && auth?.user) {
             try {
