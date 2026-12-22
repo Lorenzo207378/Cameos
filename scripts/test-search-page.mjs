@@ -46,6 +46,7 @@ function fixture() {
 test('all prepares simultaneous movie, TV, actor and director carousels via MediaCatalogViewModel pagination with deduplicated people request', async () => {
   const { vm, calls } = fixture();
   assert.ok(vm instanceof MediaCatalogViewModel);
+  assert.equal('searchAll' in vm, false);
   await vm.search({ query: ' nolan ', filter: 'all' });
   assert.deepEqual(vm.state.sections.map((section) => section.id), ['movie', 'tv', 'actor', 'director']);
   assert.equal(calls.filter((call) => call.kind === 'people').length, 1);
@@ -170,14 +171,30 @@ test('person search retains all matches online, searches local STORES.PERSONS of
   const online = await repository.searchPeople({ query: ' No ' });
   assert.equal(online.results.length, 2);
   assert.equal(online.results[0].knownForDepartment, 'Directing');
+  const indexCalls = [];
+  const originalGetByIndex = storage.getByIndex.bind(storage);
+  storage.getByIndex = (storeName, indexName, value) => {
+    indexCalls.push({ storeName, indexName, value });
+    return originalGetByIndex(storeName, indexName, value);
+  };
+  storage.getAll = async () => { throw new Error('getAll must not be used for local person search'); };
+
   repository.setOnlineOverride(false);
   const offlineIt = await repository.searchPeople({ query: 'nolan', language: 'it-IT' });
   assert.equal(offlineIt.results.length, 1);
   assert.equal(offlineIt.results[0].name, 'Christopher Nolan');
+  assert.deepEqual(indexCalls.at(-1), { storeName: STORES.PERSONS, indexName: 'language', value: 'it-IT' });
   const offlineEn = await repository.searchPeople({ query: 'nolan', language: 'en-US' });
   assert.equal(offlineEn.results.length, 0);
+  await assert.rejects(repository.searchPeople({ query: 'nolan', page: 2, language: 'it-IT' }), /Connettività assente/);
   assert.equal(requests, 1);
   assert.equal((await storage.get(STORES.PERSONS, 'person:1:it-IT')).data.biography, 'Full biography');
+
+  // Online network error on page > 1 must propagate error instead of falling back to local page 1
+  const failingBackend = new PersonBackend({ searchPeople: async () => { throw new Error('People page 2 failed'); } });
+  const failingRepo = new PersonRepository(failingBackend, storage);
+  failingRepo.setOnlineOverride(true);
+  await assert.rejects(failingRepo.searchPeople({ query: 'nolan', page: 2, language: 'it-IT' }), /People page 2 failed/);
 });
 
 test('retry preserves the language supplied to the last search', async () => {

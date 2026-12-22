@@ -143,7 +143,6 @@ export class SeriesRepository extends MediaCatalogRepository {
    */
   async searchSeries(params = {}) {
     return this._executeMediaSearch(params, Series, {
-      mediaType: 'tv',
       fetchRemote: (search) => this.backend.searchSeries(search),
       saveItems: (results, language) => this._saveSeriesItemsFromList(results, language)
     });

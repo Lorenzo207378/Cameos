@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { useTranslation } from '../contexts/LanguageContext.jsx';
-import { useNetwork } from '../contexts/NetworkContext.jsx';
-import { useSearchViewModel } from '../viewmodel/useViewModel.js';
-import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
-import { APP_ROUTES } from '../utils/appRoutes.js';
-import { normalizeSearchRequest } from '../utils/media/search.js';
+import {useEffect, useMemo} from 'react';
+import {useSearchParams} from 'react-router-dom';
+import {useTranslation} from '../contexts/LanguageContext.jsx';
+import {useNetwork} from '../contexts/NetworkContext.jsx';
+import {useSearchViewModel} from '../viewmodel/useViewModel.js';
+import {useGoBack, useScrollToTop} from '../utils/dom/domUtils.js';
+import {APP_ROUTES} from '../utils/appRoutes.js';
+import {normalizeSearchRequest} from '../utils/media/search.js';
 import MediaCarousel from '../components/media/MediaCarousel.jsx';
 import CastCarousel from '../components/media/CastCarousel.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
@@ -23,47 +23,38 @@ export default function Search() {
   const { query, filter } = normalizeSearchRequest(params.get('q') || '', params.get('filter') || 'all');
 
   const {
-    query: stateQuery,
-    filter: stateFilter,
-    sections,
-    categoryResults,
-    categoryPagination,
-    loading,
-    error,
-    hasSearched,
-    search,
-    searchMedia,
-    searchPeople,
-    retrySearch
+    query: stateQuery, filter: stateFilter, sections, categoryResults, categoryPagination,
+    loading, error, hasSearched, search, searchMedia, searchPeople, retrySearch
   } = useSearchViewModel({ language: normalizedLang });
 
   useEffect(() => {
     void search({ query, filter, language: normalizedLang });
   }, [query, filter, normalizedLang, isOffline, search]);
 
-  const handleRetry = useCallback(() => {
-    void retrySearch();
-  }, [retrySearch]);
+  const loadMoreBySection = useMemo(() => {
+    const opts = { query, append: true, language: normalizedLang };
+    return {
+      movie: () => {
+        void searchMedia('movie', opts);
+      },
+      tv: () => {
+        void searchMedia('tv', opts);
+      },
+      actor: () => {
+        void searchPeople('actor', opts);
+      },
+      director: () => {
+        void searchPeople('director', opts);
+      }
+    };
+  }, [query, normalizedLang, searchMedia, searchPeople]);
 
   const isRouteSynced = stateQuery === query && stateFilter === filter;
-  const isLoading = loading || (Boolean(query) && !isRouteSynced);
-  const visibleSections = useMemo(
-    () => (isRouteSynced ? sections.filter((section) => (categoryResults?.[section.id]?.length || 0) > 0) : []),
-    [isRouteSynced, sections, categoryResults]
-  );
-  const loadMoreBySection = useMemo(() => {
-    /** @type {Record<string, () => void>} */
-    const handlers = {};
-    for (const section of visibleSections) {
-      handlers[section.id] = section.kind === 'people'
-        ? () => { void searchPeople(section.id, { query, append: true, language: normalizedLang }); }
-        : () => { void searchMedia(section.id, { query, append: true, language: normalizedLang }); };
-    }
-    return handlers;
-  }, [visibleSections, query, normalizedLang, searchPeople, searchMedia]);
-  const hasError = isRouteSynced && Boolean(
-    error || sections.some((section) => Boolean(categoryPagination?.[section.id]?.error))
-  );
+  const isLoading = Boolean(query) && (loading || !isRouteSynced);
+  const visibleSections = isRouteSynced
+    ? sections.filter((s) => (categoryResults?.[s.id]?.length || 0) > 0 || Boolean(categoryPagination?.[s.id]?.hasMore))
+    : [];
+  const hasError = isRouteSynced && Boolean(error || sections.some((s) => Boolean(categoryPagination?.[s.id]?.error)));
 
   useScrollToTop(`${query}:${filter}`, !isLoading);
 
@@ -93,39 +84,35 @@ export default function Search() {
       {hasError && (
         <div className="d-flex align-items-center gap-3 mb-4" role="alert">
           <span className="text-warning">{t('common.error')}</span>
-          <button type="button" className="btn btn-outline-success rounded-pill" onClick={handleRetry}>
-            {t('common.retry')}
-          </button>
+          <button type="button" className="btn btn-outline-success rounded-pill" onClick={retrySearch}>{t('common.retry')}</button>
         </div>
       )}
-      {(!isRouteSynced || !hasSearched) && !hasError && <p className="text-white-50">{t('search.prompt')}</p>}
-      {isRouteSynced && hasSearched && !visibleSections.length && !hasError && (
-        <p className="text-white-50">{t('common.noResults')}</p>
-      )}
-      {visibleSections.map((section) => (
-        <div key={section.id} className="mb-4">
-          {section.kind === 'people' ? (
-            <CastCarousel
-              title={t(section.titleKey)}
-              cast={categoryResults?.[section.id] || EMPTY_ITEMS}
-              limit={(categoryResults?.[section.id] || EMPTY_ITEMS).length}
-              showRoles={false}
-              onLoadMore={loadMoreBySection[section.id]}
-              hasMore={Boolean(categoryPagination?.[section.id]?.hasMore)}
-              isLoadingMore={Boolean(categoryPagination?.[section.id]?.loadingMore)}
-            />
-          ) : (
-            <MediaCarousel
-              title={t(section.titleKey)}
-              items={categoryResults?.[section.id] || EMPTY_ITEMS}
-              type={section.type}
-              onLoadMore={loadMoreBySection[section.id]}
-              hasMore={Boolean(categoryPagination?.[section.id]?.hasMore)}
-              isLoadingMore={Boolean(categoryPagination?.[section.id]?.loadingMore)}
-            />
-          )}
-        </div>
-      ))}
+      {!hasError && (!isRouteSynced || !hasSearched) && <p className="text-white-50">{t('search.prompt')}</p>}
+      {!hasError && isRouteSynced && hasSearched && !visibleSections.length && <p className="text-white-50">{t('common.noResults')}</p>}
+      {visibleSections.map(/** @returns {import('react').JSX.Element} */ (section) => {
+        const items = categoryResults?.[section.id] || EMPTY_ITEMS;
+        const { hasMore = false, loadingMore = false } = categoryPagination?.[section.id] || {};
+        const title = t(section.titleKey);
+        const onLoadMore = loadMoreBySection[section.id];
+        if (!items.length && hasMore) {
+          return (
+            <section key={section.id} className="mb-4 text-white" aria-label={title}>
+              <h2 className="h5">{title}</h2>
+              <button type="button" className="btn btn-outline-success rounded-pill d-inline-flex align-items-center gap-2" onClick={onLoadMore} disabled={loadingMore}>
+                {loadingMore && <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true" />}
+                {loadingMore ? t('common.loading') : t('search.more')}
+              </button>
+            </section>
+          );
+        }
+        return (
+          <div key={section.id} className="mb-4">
+            {section.kind === 'people'
+              ? <CastCarousel title={title} cast={items} limit={items.length} showRoles={false} onLoadMore={onLoadMore} hasMore={hasMore} isLoadingMore={loadingMore} />
+              : <MediaCarousel title={title} items={items} type={section.type || undefined} onLoadMore={onLoadMore} hasMore={hasMore} isLoadingMore={loadingMore} />}
+          </div>
+        );
+      })}
     </div>
   );
 }

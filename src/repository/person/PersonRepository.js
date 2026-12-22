@@ -40,6 +40,7 @@ export class PersonRepository extends BaseRepository {
       fetchRemote: () => this.backend.searchPeople({ query: trimmed, page: normalizedPage, language: lang }),
       saveLocal: async () => {},
       getLocal: async () => {
+        if (normalizedPage > 1) return null;
         const local = await this._searchLocalPeople(trimmed, lang);
         return !this.isOnline() || local.results.length > 0 ? local : null;
       }
@@ -57,8 +58,8 @@ export class PersonRepository extends BaseRepository {
     const needle = normalizeSearchText(query);
     const byId = new Map();
 
-    for (const record of await this.storage.getAll(STORES.PERSONS)) {
-      const entity = record?.language === language ? record.data : null;
+    for (const record of await this.storage.getByIndex(STORES.PERSONS, 'language', language)) {
+      const entity = record?.data;
       if (!entity || !needle || !normalizeSearchText(entity.name).includes(needle)) continue;
       if (!byId.has(entity.id) || record.isComplete) byId.set(entity.id, record);
     }

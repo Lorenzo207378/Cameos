@@ -86,7 +86,6 @@ export class SearchViewModel extends MediaCatalogViewModel {
 
     const query = params.query ?? this.state.query;
     const language = params.language || this.language;
-    const forceOpt = params.force ? { force: true } : {};
 
     return this.loadPagination({
       categoryKey: mediaType,
@@ -94,8 +93,8 @@ export class SearchViewModel extends MediaCatalogViewModel {
       asyncKey: `searchPagination_${mediaType}`,
       fetchPage: (page) => (
         mediaType === 'movie'
-          ? this.movieRepository.searchMovies({ query, page, language, ...forceOpt })
-          : this.seriesRepository.searchSeries({ query, page, language, ...forceOpt })
+          ? this.movieRepository.searchMovies({ query, page, language })
+          : this.seriesRepository.searchSeries({ query, page, language })
       ),
       params: { ...params, language }
     });
@@ -119,37 +118,17 @@ export class SearchViewModel extends MediaCatalogViewModel {
 
     const query = params.query ?? this.state.query;
     const language = params.language || this.language;
-    const forceOpt = params.force ? { force: true } : {};
 
     return this.loadPagination({
       categoryKey: roleConfig.id,
       listMapProp: 'categoryResults',
       asyncKey: `searchPagination_${roleConfig.id}`,
       fetchPage: async (page) => {
-        const res = await this.personRepository.searchPeople({ query, page, language, ...forceOpt });
+        const res = await this.personRepository.searchPeople({ query, page, language });
         return { ...res, results: (res?.results || []).filter((p) => p.knownForDepartment === roleConfig.department) };
       },
       params: { ...params, language }
     });
-  };
-
-  /**
-   * Esegue in parallelo la ricerca su tutte le categorie (film, serie TV, attori, registi).
-   * @param {Object} [params={}]
-   * @param {string} [params.query]
-   * @param {string} [params.language]
-   * @param {boolean} [params.force=false]
-   * @returns {Promise<Array<SearchSection>>}
-   */
-  searchAll = async ({ query = this.state.query, language = this.language, force = false } = {}) => {
-    const params = { query, language, force };
-    await Promise.all([
-      this.searchMedia('movie', params),
-      this.searchMedia('tv', params),
-      this.searchPeople('actor', params),
-      this.searchPeople('director', params)
-    ]);
-    return [...STATIC_SECTIONS];
   };
 
   /**
@@ -163,6 +142,7 @@ export class SearchViewModel extends MediaCatalogViewModel {
   search = async ({ query: rawQuery = '', filter: rawFilter = 'all', language: requestedLanguage = this.language, force = false } = {}) => {
     const { query, filter } = normalizeSearchRequest(rawQuery, rawFilter);
     this.setLanguage(requestedLanguage);
+    this.updateConnectivity();
     const { language, isOffline } = this.state;
     const searchKey = `${query}|${filter}|${language}|${isOffline}`;
 
@@ -172,21 +152,31 @@ export class SearchViewModel extends MediaCatalogViewModel {
 
     this._lastSearchKey = searchKey;
     for (const { id } of STATIC_SECTIONS) {
-      this._requestCounters.set(`searchPagination_${id}`, (this._requestCounters.get(`searchPagination_${id}`) || 0) + 1);
+      const key = `searchPagination_${id}`;
+      this._requestCounters.set(key, (this._requestCounters.get(key) || 0) + 1);
     }
-    this.setState({ query, filter, sections: [], categoryResults: {}, categoryPagination: {}, hasSearched: false });
-    if (!query) return [];
 
+    this.setState({ query, filter, sections: [], categoryResults: {}, categoryPagination: {}, hasSearched: false });
     return this.runAsync(
       'search',
       async () => {
+        if (!query) return [];
+        const sections = STATIC_SECTIONS.filter((section) => {
+          if (filter === 'all') return true;
+          if (filter === 'title') return section.kind === 'media';
+          return section.id === filter;
+        });
         const params = { query, language, force };
-        if (filter === 'all') return this.searchAll(params);
-        const sections = STATIC_SECTIONS.filter((s) => (filter === 'title' ? s.kind === 'media' : s.id === filter));
-        await Promise.all(sections.map((s) => (s.kind === 'people' ? this.searchPeople(s.id, params) : this.searchMedia(s.id, params))));
+        await Promise.all(
+          sections.map((section) => (
+            section.kind === 'people'
+              ? this.searchPeople(section.id, params)
+              : this.searchMedia(section.id, params)
+          ))
+        );
         return sections;
       },
-      (sections) => ({ sections, hasSearched: true })
+      (sections) => ({ sections, hasSearched: Boolean(query) })
     );
   };
 

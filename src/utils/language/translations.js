@@ -13,6 +13,7 @@ export const translations = {
             directors: 'Registi',
             filterLabel: 'Tipo di ricerca',
             prompt: 'Inserisci un titolo o un nome nella barra e avvia la ricerca.',
+            more: 'Altri risultati',
             offlineNotice: 'Sei offline: i risultati mostrano solo i contenuti già salvati sul dispositivo.'
         },
         actor: {
@@ -548,6 +549,7 @@ export const translations = {
             directors: 'Directors',
             filterLabel: 'Search category',
             prompt: 'Enter a title or name in the bar and start searching.',
+            more: 'More results',
             offlineNotice: 'You are offline: results only show content already saved on this device.'
         },
         actor: {

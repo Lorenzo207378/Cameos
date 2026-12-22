@@ -59,17 +59,17 @@ export class MediaCatalogRepository extends BaseRepository {
    * @template {{ popularity?: number }} T
    * @param {{ query?: string, page?: number, language?: string }|undefined} params
    * @param {function(new:T, Object)} ModelClass
-   * @param {{ mediaType: 'movie'|'tv', saveItems: Function, fetchRemote: Function }} options
+   * @param {{ saveItems: Function, fetchRemote: Function }} options
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<*> }>}
    */
-  async _executeMediaSearch(params, ModelClass, { mediaType, saveItems, fetchRemote }) {
+  async _executeMediaSearch(params, ModelClass, { saveItems, fetchRemote }) {
     const query = String(params?.query ?? '').trim();
     if (!query) return { page: 1, total_pages: 0, total_results: 0, results: [] };
 
     const page = Math.max(1, Number(params?.page) || 1);
     const lang = this.normalizeLanguage(params?.language);
-    const storeName = mediaType === 'movie' ? STORES.MOVIES : STORES.SERIES;
-    const context = this.buildCacheKey(`search_${mediaType}`, { query: query.toLowerCase(), page, language: lang });
+    const storeName = this.mediaType === 'movie' ? STORES.MOVIES : STORES.SERIES;
+    const context = this.buildCacheKey(`search_${this.mediaType}`, { query: query.toLowerCase(), page, language: lang });
 
     return this._dedupeRequest(`search:${context}`, () => this.executeWithFallback({
       context,
@@ -79,6 +79,7 @@ export class MediaCatalogRepository extends BaseRepository {
       },
       saveLocal: (fresh) => saveItems(fresh.results || [], lang),
       getLocal: async () => {
+        if (page > 1) return null;
         const local = await this._searchLocalMedia(storeName, { query, language: lang }, ModelClass);
         return !this.isOnline() || local.results.length > 0 ? local : null;
       }
@@ -99,8 +100,8 @@ export class MediaCatalogRepository extends BaseRepository {
     const needle = normalizeSearchText(query);
     const byId = new Map();
 
-    for (const record of await this.storage.getAll(storeName)) {
-      const entity = record?.language === language ? record.data : null;
+    for (const record of await this.storage.getByIndex(storeName, 'language', language)) {
+      const entity = record?.data;
       if (!entity || isExcludedMedia(entity)) continue;
       const matches = Boolean(needle) && fields.some((f) => normalizeSearchText(entity[f]).includes(needle));
       if (matches && (!byId.has(entity.id) || record.isComplete)) byId.set(entity.id, record);

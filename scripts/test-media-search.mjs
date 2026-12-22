@@ -58,7 +58,15 @@ for (const { mediaType, name, Backend, Repository, Model, store } of types) {
     assert.equal((await storage.getAll(STORES.QUERIES)).length, 0);
     assert.equal((await storage.getAll(store)).length, 1);
 
-    // Offline title search scans local entity store strictly for en-US (0 remote calls)
+    // Offline title search queries language index strictly for en-US (0 remote calls, no getAll)
+    const indexCalls = [];
+    const originalGetByIndex = storage.getByIndex.bind(storage);
+    storage.getByIndex = (storeName, indexName, value) => {
+      indexCalls.push({ storeName, indexName, value });
+      return originalGetByIndex(storeName, indexName, value);
+    };
+    storage.getAll = async () => { throw new Error('getAll must not be used for local media search'); };
+
     repository.setOnlineOverride(false);
     const callsBeforeOffline = calls.length;
     const offlineTitle = await repository[searchMethod]({ query: 'sample', language: 'en-US' });
@@ -66,6 +74,7 @@ for (const { mediaType, name, Backend, Repository, Model, store } of types) {
     assert.equal(offlineTitle.page, 1);
     assert.equal(offlineTitle.total_pages, 1);
     assert.deepEqual(offlineTitle.results.map((item) => item.id), [1]);
+    assert.deepEqual(indexCalls.at(-1), { storeName: store, indexName: 'language', value: 'en-US' });
 
     // Strict language isolation offline: it-IT has 0 cached items -> empty page cleanly (no throw)
     const offlineWrongLang = await repository[searchMethod]({ query: 'Sample', language: 'it-IT' });
@@ -74,9 +83,12 @@ for (const { mediaType, name, Backend, Repository, Model, store } of types) {
     // Unmatched query offline -> empty page cleanly
     const offlineUnmatched = await repository[searchMethod]({ query: 'NoMatchXYZ', language: 'en-US' });
     assert.deepEqual(offlineUnmatched, { page: 1, total_pages: 1, total_results: 0, results: [] });
+
+    // Offline pagination beyond page 1 must throw instead of returning local page 1
+    await assert.rejects(repository[searchMethod]({ query: 'sample', page: 2, language: 'en-US' }), /Connettività assente/);
   });
 
-  test(`${name}: online network failure falls back to matching local entities or propagates error when none exist`, async () => {
+  test(`${name}: online network failure falls back to local entities only on page 1`, async () => {
     const { api } = makeApi();
     const storage = new IndexedDBService();
     const repository = new Repository(new Backend(api), storage);
@@ -89,6 +101,7 @@ for (const { mediaType, name, Backend, Repository, Model, store } of types) {
     assert.ok(fallback.results[0] instanceof Model);
     assert.equal(fallback.results[0].id, 1);
 
+    await assert.rejects(repository[searchMethod]({ query: 'Sample', page: 2, language: 'it-IT' }), /Network failed/);
     await assert.rejects(repository[searchMethod]({ query: 'UnmatchedXYZ', language: 'it-IT' }), /Network failed/);
   });
 

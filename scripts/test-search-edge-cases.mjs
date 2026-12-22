@@ -5,6 +5,7 @@ import { getSharedSearchViewModel, resetSharedViewModels } from '../src/viewmode
 import { Movie } from '../src/models/Movie.js';
 import { Series } from '../src/models/Series.js';
 import { translations } from '../src/utils/language/translations.js';
+import { setOnlineOverride } from '../src/utils/network/networkStatus.js';
 
 function createFixture() {
   const calls = [];
@@ -90,7 +91,7 @@ test('failed people page append recovers cleanly on retry and supports options-o
   assert.equal(Object.values(vm.state.categoryPagination).some((p) => Boolean(p?.error)), false);
 });
 
-test('retrySearch forwards force:true to all repositories while initial search and append omit force', async () => {
+test('retrySearch re-invokes all repositories in the preserved language without forwarding force', async () => {
   const { vm, calls } = createFixture();
   await vm.search({ query: 'nolan', filter: 'all', language: 'en-US' });
   assert.ok(calls.length > 0);
@@ -104,7 +105,69 @@ test('retrySearch forwards force:true to all repositories while initial search a
   await vm.retrySearch();
   const retryCalls = calls.slice(beforeRetry);
   assert.ok(retryCalls.length >= 4);
-  assert.ok(retryCalls.every((call) => call.force === true && call.language === 'en-US'));
+  assert.ok(retryCalls.every((call) => call.force === undefined && call.language === 'en-US'));
+});
+
+test('search syncs connectivity before checking _lastSearchKey', async () => {
+  const { vm, calls } = createFixture();
+  try {
+    setOnlineOverride(true);
+    await vm.search({ query: 'nolan', filter: 'title', language: 'it-IT' });
+    const countOnline = calls.length;
+    assert.equal(vm.state.isOffline, false);
+
+    // Same query while connectivity stays online is idempotent
+    await vm.search({ query: 'nolan', filter: 'title', language: 'it-IT' });
+    assert.equal(calls.length, countOnline);
+
+    // Flip global connectivity without calling vm.updateConnectivity() first (simulates unmounted return)
+    setOnlineOverride(false);
+    await vm.search({ query: 'nolan', filter: 'title', language: 'it-IT' });
+    assert.equal(vm.state.isOffline, true);
+    assert.ok(calls.length > countOnline);
+  } finally {
+    setOnlineOverride(null);
+  }
+});
+
+test('empty query invalidates an in-flight search without loading flicker or stale restoration', async () => {
+  let resolveSlow;
+  let rejectSlow;
+  const slowMovies = {
+    searchMovies: () => new Promise((resolve, reject) => {
+      resolveSlow = resolve;
+      rejectSlow = reject;
+    })
+  };
+  const series = { searchSeries: async () => ({ page: 1, total_pages: 0, results: [] }) };
+  const people = { searchPeople: async () => ({ page: 1, total_pages: 0, results: [] }) };
+  const vm = new SearchViewModel({ movies: slowMovies, series, people });
+
+  const slowPromise = vm.search({ query: 'slow', filter: 'title', language: 'it-IT' });
+  assert.equal(vm.state.loading, true);
+
+  await vm.search({ query: '   ', filter: 'all', language: 'it-IT' });
+  assert.equal(vm.state.loading, false);
+  assert.equal(vm.state.hasSearched, false);
+  assert.equal(vm.state.error, null);
+  assert.deepEqual(vm.state.sections, []);
+
+  resolveSlow({ page: 1, total_pages: 2, results: [new Movie({ id: 99, title: 'Stale' })] });
+  await slowPromise;
+  assert.equal(vm.state.loading, false);
+  assert.equal(vm.state.hasSearched, false);
+  assert.equal(vm.state.error, null);
+  assert.deepEqual(vm.state.sections, []);
+  assert.equal(vm.state.categoryResults.movie, undefined);
+
+  // Also verify stale rejection cannot overwrite empty state
+  const failingPromise = vm.search({ query: 'fail', filter: 'title', language: 'it-IT' });
+  await vm.search({ query: '', filter: 'all', language: 'it-IT' });
+  rejectSlow(new Error('Late failure'));
+  await failingPromise;
+  assert.equal(vm.state.error, null);
+  assert.equal(vm.state.hasSearched, false);
+  assert.equal(vm.state.loading, false);
 });
 
 test('getSharedSearchViewModel returns a singleton cleared by resetSharedViewModels', () => {
@@ -118,9 +181,11 @@ test('getSharedSearchViewModel returns a singleton cleared by resetSharedViewMod
   resetSharedViewModels();
 });
 
-test('search.all dropdown label is properly localized in IT and EN and search.genres is removed', () => {
+test('search labels are properly localized in IT and EN and search.genres is removed', () => {
   assert.equal(translations.it.search.all, 'Tutti');
   assert.equal(translations.en.search.all, 'All');
+  assert.equal(translations.it.search.more, 'Altri risultati');
+  assert.equal(translations.en.search.more, 'More results');
   assert.equal(translations.it.search.genres, undefined);
   assert.equal(translations.en.search.genres, undefined);
 });

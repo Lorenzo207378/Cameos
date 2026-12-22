@@ -120,7 +120,6 @@ export class MovieRepository extends MediaCatalogRepository {
    */
   async searchMovies(params = {}) {
     return this._executeMediaSearch(params, Movie, {
-      mediaType: 'movie',
       fetchRemote: (search) => this.backend.searchMovies(search),
       saveItems: (results, language) => this._saveMovieItemsFromList(results, language)
     });

@@ -1235,6 +1235,16 @@ window.mountSearchEdge = async (mode = 'ok', initialEntry = '/Cameos/search?q=dr
   const seriesRepo = {
     searchSeries: async (params = {}) => {
       window.searchEdgeStats.calls.push({ kind: 'media', type: 'tv', ...params });
+      if (currentMode === 'empty-has-more') {
+        const page = params.page || 1;
+        return page === 1
+          ? { page: 1, total_pages: 2, results: [] }
+          : {
+            page: 2,
+            total_pages: 2,
+            results: [new Series({ id: 901, name: 'Serie Pagina 2', first_air_date: '2024-01-01', vote_average: 8.0 })]
+          };
+      }
       return { page: params.page || 1, total_pages: 1, results: [] };
     }
   };
@@ -2463,9 +2473,11 @@ try {
   await until('Boolean(document.querySelector(".search-page [role=alert]"))', 'Search failure must display alert with Retry');
   assert.equal(await evaluate('window.searchEdgeStats.consoleErrors.filter((m) => /Warning:|PropTypes|React/i.test(m)).length'), 0, 'Search error must not trigger React or PropTypes warnings');
   assert.equal(await evaluate('document.querySelectorAll(".search-page section").length'), 0, 'Search error must not leave an empty <section> in DOM');
+  const searchCallsBeforeRetry = await evaluate('window.searchEdgeStats.calls.length');
   await evaluate('window.setSearchEdgeMode("ok"); document.querySelector(".search-page [role=alert] button").click()');
   await until('!document.querySelector(".search-page [role=alert]") && document.querySelectorAll("section:has(h2[title=\\"Film\\"]) .media-card-title").length === 12', 'Search Retry must recover failed title section');
-  assert.equal(await evaluate('window.searchEdgeStats.calls.at(-1)?.force'), true, 'Search Retry must forward force:true to repositories');
+  assert.ok((await evaluate('window.searchEdgeStats.calls.length')) > searchCallsBeforeRetry, 'Search Retry must re-invoke repositories');
+  assert.equal(await evaluate('window.searchEdgeStats.calls.at(-1)?.force'), undefined, 'Search Retry must not forward unused force to repositories');
   await evaluate('window.setCameosOffline(true)');
   try {
     await until('Boolean(document.querySelector(".search-page .alert-warning[role=status]"))', 'Going offline on Search must display offline notice banner via NetworkContext');
@@ -2473,7 +2485,13 @@ try {
     await evaluate('window.setCameosOffline(null)');
   }
   await evaluate('window.restoreSearchEdge()');
-  console.log('PASS Search.jsx shared ViewModel back-nav preservation, per-language live switch, error recovery, NetworkContext offline banner and force:true retry');
+
+  await evaluate('window.mountSearchEdge("empty-has-more", "/Cameos/search?q=nolan&filter=title")');
+  await until('document.querySelector("section[aria-label=\\"Serie TV\\"] button")?.textContent?.trim() === "Altri risultati"', 'Empty section with hasMore must render Altri risultati CTA');
+  await evaluate('document.querySelector("section[aria-label=\\"Serie TV\\"] button").click()');
+  await until('document.querySelector("section:has(h2[title=\\"Serie TV\\"]) .media-card-title")?.textContent === "Serie Pagina 2"', 'Clicking Altri risultati must load next page and render carousel');
+  await evaluate('window.restoreSearchEdge()');
+  console.log('PASS Search.jsx shared ViewModel back-nav preservation, per-language live switch, error recovery, NetworkContext offline banner, retry without force and empty-section hasMore CTA');
 
   await evaluate('window.mountTranslatedCards()');
   await until('document.querySelector(".media-card-title")?.textContent === "Film italiano"','Cards must start with the active Italian language');
