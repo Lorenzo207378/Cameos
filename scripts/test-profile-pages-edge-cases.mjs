@@ -78,16 +78,24 @@ test('UserViewModel.loadProfile reuses loaded state across routes, forces refres
     watchlist: [{ mediaType: 'movie', mediaId: 10 }]
   });
 
+  const movieRepoStub = /** @type {any} */ ({
+    getMovieDetails: async () => {
+      resolveCalls += 1;
+      return movie;
+    }
+  });
+  const seriesRepoStub = /** @type {any} */ ({
+    getSeriesDetails: async () => null,
+    getSeasonDetails: async () => null,
+    getEpisodeDetails: async () => null
+  });
+
   const vm = new UserViewModel(/** @type {any} */ ({
     getUser: async (uid) => {
       getUserCalls += 1;
       return uid === 'u_a' ? userA : userB;
-    },
-    resolveUserMediaList: async () => {
-      resolveCalls += 1;
-      return [movie];
     }
-  }), { language: 'it-IT' });
+  }), { language: 'it-IT', movieRepository: movieRepoStub, seriesRepository: seriesRepoStub });
 
   await vm.loadProfile('u_a');
   assert.equal(vm.state.loadedUid, 'u_a');
@@ -109,9 +117,8 @@ test('UserViewModel.loadProfile reuses loaded state across routes, forces refres
   const slowLoad = deferred();
   const fastLoad = deferred();
   const raceVm = new UserViewModel(/** @type {any} */ ({
-    getVisitorProfile: (uid) => (uid === 'u_slow' ? slowLoad.promise : fastLoad.promise),
-    resolveUserMediaList: async () => [movie]
-  }), { language: 'it-IT' });
+    getVisitorProfile: (uid) => (uid === 'u_slow' ? slowLoad.promise : fastLoad.promise)
+  }), { language: 'it-IT', movieRepository: movieRepoStub, seriesRepository: seriesRepoStub });
 
   const slowRun = raceVm.loadProfile('u_slow', { isVisitor: true });
   const fastRun = raceVm.loadProfile('u_fast', { isVisitor: true });
@@ -130,9 +137,12 @@ test('UserViewModel.loadProfile reuses loaded state across routes, forces refres
 test('UserViewModel.syncFromUser keeps loadedUid on language-only change and invalidates on list swap or UID change', async () => {
   const movie1 = new Movie({ id: 1, title: 'One' });
   const vm = new UserViewModel(/** @type {any} */ ({
-    getUser: async () => new User({ uid: 'u1', language: 'en-US', watchlist: [{ mediaType: 'movie', mediaId: 1 }] }),
-    resolveUserMediaList: async () => [movie1]
-  }), { language: 'it-IT' });
+    getUser: async () => new User({ uid: 'u1', language: 'en-US', watchlist: [{ mediaType: 'movie', mediaId: 1 }] })
+  }), {
+    language: 'it-IT',
+    movieRepository: /** @type {any} */ ({ getMovieDetails: async () => movie1 }),
+    seriesRepository: /** @type {any} */ ({})
+  });
 
   await vm.loadProfile('u1');
   assert.equal(vm.state.loadedUid, 'u1');
@@ -170,9 +180,8 @@ test('UserViewModel.loadProfile handles offline error + retry recovery and missi
       if (uid === 'ghost') return null;
       if (shouldFail) throw new Error('Network error');
       return new User({ uid, username: 'Recovered', watchlist: [] });
-    },
-    resolveUserMediaList: async () => []
-  }), { language: 'it-IT' });
+    }
+  }), { language: 'it-IT', movieRepository: /** @type {any} */ ({}), seriesRepository: /** @type {any} */ ({}) });
 
   await vm.loadProfile('u_err', { isVisitor: true });
   assert.equal(vm.state.error, 'Network error');
@@ -185,17 +194,15 @@ test('UserViewModel.loadProfile handles offline error + retry recovery and missi
   assert.equal(vm.state.currentUser?.username, 'Recovered');
 
   const missingVm = new UserViewModel(/** @type {any} */ ({
-    getVisitorProfile: async () => null,
-    resolveUserMediaList: async () => []
-  }), { language: 'it-IT' });
+    getVisitorProfile: async () => null
+  }), { language: 'it-IT', movieRepository: /** @type {any} */ ({}), seriesRepository: /** @type {any} */ ({}) });
   await missingVm.loadProfile('ghost', { isVisitor: true });
   assert.equal(missingVm.state.error, null);
   assert.equal(missingVm.state.currentUser, null);
   assert.equal(missingVm.state.loadedUid, 'ghost', 'Missing visitor must finish loading cleanly');
 });
 
-test('UserRepository.getVisitorProfile reads directly from UserBackend and enrichment does not mutate cached Season/Episode', async () => {
-  let socialCalled = false;
+test('UserRepository.getVisitorProfile reads directly from UserBackend and UserViewModel enrichment does not mutate cached Season/Episode', async () => {
   const cachedSeason = new Season({ id: 301, seriesId: 30, seasonNumber: 2, name: 'Stagione 2' });
   const cachedEpisode = new Episode({ id: 401, seriesId: 30, seasonNumber: 2, episodeNumber: 5, name: 'Ep 5' });
   const parentSeries = new Series({
@@ -208,38 +215,46 @@ test('UserRepository.getVisitorProfile reads directly from UserBackend and enric
     /** @type {any} */ ({
       getUserById: async (uid) => new User({ uid, username: 'DirectVisitor' })
     }),
-    /** @type {any} */ ({ get: async () => null, put: async () => {}, delete: async () => {} }),
-    {
-      socialRepository: /** @type {any} */ ({
-        getUserProfile: async () => {
-          socialCalled = true;
-          return null;
-        }
-      }),
-      seriesRepository: /** @type {any} */ ({
-        getSeasonDetails: async () => cachedSeason,
-        getEpisodeDetails: async () => cachedEpisode,
-        getSeriesDetails: async () => parentSeries
-      })
-    }
+    /** @type {any} */ ({ get: async () => null, put: async () => {}, delete: async () => {} })
   );
 
   repo.setOnlineOverride(true);
   const visitor = await repo.getVisitorProfile('u_direct');
-  assert.equal(socialCalled, false, 'getVisitorProfile must not couple laterally to SocialRepository');
   assert.equal(visitor?.username, 'DirectVisitor');
 
-  const resolvedSeason = await repo.resolveMediaReference({ mediaType: 'season', mediaId: 30, seasonNumber: 2 });
+  const calls = [];
+  const vm = new UserViewModel(repo, {
+    seriesRepository: /** @type {any} */ ({
+      getSeasonDetails: async (params) => { calls.push(['season', params]); return cachedSeason; },
+      getEpisodeDetails: async (params) => { calls.push(['episode', params]); return cachedEpisode; },
+      getSeriesDetails: async (params) => { calls.push(['series', params]); return parentSeries; }
+    }),
+    movieRepository: /** @type {any} */ ({
+      getMovieDetails: async (params) => { calls.push(['movie', params]); return new Movie({ id: params.movieId, title: 'M' }); }
+    })
+  });
+
+  await vm._loadMediaDetails({ mediaType: 'movie', mediaId: 10 }, 'it-IT');
+  await vm._loadMediaDetails({ mediaType: 'tv', mediaId: 30 }, 'it-IT');
+  const resolvedSeason = await vm._loadMediaDetails({ mediaType: 'season', mediaId: 30, seasonNumber: 2 }, 'it-IT');
   assert.ok(resolvedSeason instanceof Season, 'Enriched season must preserve Season prototype');
   assert.equal(resolvedSeason.mediaType, 'season');
   assert.equal(resolvedSeason.seriesName, 'Serie Madre');
   assert.equal(cachedSeason.seriesName, '', 'Cached Season instance must not be mutated in place');
 
-  const resolvedEpisode = await repo.resolveMediaReference({ mediaType: 'episode', mediaId: 30, seasonNumber: 2, episodeNumber: 5 });
+  const resolvedEpisode = await vm._loadMediaDetails({ mediaType: 'episode', mediaId: 30, seasonNumber: 2, episodeNumber: 5 }, 'it-IT');
   assert.ok(resolvedEpisode instanceof Episode, 'Enriched episode must preserve Episode prototype');
   assert.equal(resolvedEpisode.mediaType, 'episode');
   assert.equal(resolvedEpisode.seriesName, 'Serie Madre');
   assert.equal(cachedEpisode.seriesName, '', 'Cached Episode instance must not be mutated in place');
+  assert.deepEqual(calls, [
+    ['movie', { movieId: 10, appendCredits: false, language: 'it-IT' }],
+    ['series', { seriesId: 30, appendAggregateCredits: false, language: 'it-IT' }],
+    ['season', { seriesId: 30, seasonNumber: 2, appendAggregateCredits: false, language: 'it-IT' }],
+    ['series', { seriesId: 30, appendAggregateCredits: false, language: 'it-IT' }],
+    ['episode', { seriesId: 30, seasonNumber: 2, episodeNumber: 5, appendCredits: false, language: 'it-IT' }],
+    ['series', { seriesId: 30, appendAggregateCredits: false, language: 'it-IT' }]
+  ], 'Profile media resolution must request lightweight payloads without credits for all entities and parent series');
 
   repo.setOnlineOverride(false);
   await assert.rejects(
@@ -260,17 +275,16 @@ test('UserViewModel.togglePreference: optimistic update, per-target isolation, s
   const gates = new Map();
   let storedWatchlist = [];
   const vm = new UserViewModel(/** @type {any} */ ({
-    addToWatchlist: async (uid, target) => {
-      const gate = gates.get(`add:${target.targetKey}`);
+    changePreference: async (uid, _listName, target, isAdded) => {
+      const action = isAdded ? 'add' : 'remove';
+      const gate = gates.get(`${action}:${target.targetKey}`);
       if (gate) await gate.promise;
-      if (!storedWatchlist.some((entry) => entry.targetKey === target.targetKey)) {
-        storedWatchlist = [...storedWatchlist, target];
+      if (isAdded) {
+        if (!storedWatchlist.some((entry) => entry.targetKey === target.targetKey)) {
+          storedWatchlist = [...storedWatchlist, target];
+        }
+        return new User({ uid, username: 'Tester', watchlist: storedWatchlist, updatedAt: '2026-12-01T15:00:00.000Z' });
       }
-      return new User({ uid, username: 'Tester', watchlist: storedWatchlist, updatedAt: '2026-12-01T15:00:00.000Z' });
-    },
-    removeFromWatchlist: async (uid, target) => {
-      const gate = gates.get(`remove:${target.targetKey}`);
-      if (gate) await gate.promise;
       storedWatchlist = storedWatchlist.filter((entry) => entry.targetKey !== target.targetKey);
       return new User({ uid, username: 'Tester', watchlist: storedWatchlist, updatedAt: '2026-12-01T15:05:00.000Z' });
     }

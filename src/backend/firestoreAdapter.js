@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   query,
+  runTransaction as firebaseRunTransaction,
   serverTimestamp,
   setDoc,
   where
@@ -37,6 +38,24 @@ export const defaultFirestoreAdapter = {
   async queryByField(db, collectionName, field, value) {
     const snapshot = await getDocs(query(collection(db, collectionName), where(field, '==', value)));
     return snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
+  },
+
+  async runTransaction(db, updateFunction) {
+    return firebaseRunTransaction(db, (transaction) => {
+      const tx = {
+        async getDocument(collectionName, docId) {
+          const snap = await transaction.get(doc(db, collectionName, docId));
+          return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+        },
+        setDocument(collectionName, docId, data, options = {}) {
+          transaction.set(doc(db, collectionName, docId), data, options);
+        },
+        deleteDocument(collectionName, docId) {
+          transaction.delete(doc(db, collectionName, docId));
+        }
+      };
+      return updateFunction(tx);
+    });
   },
 
   timestamp() {

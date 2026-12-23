@@ -18,7 +18,7 @@ flowchart LR
     UVM --> URepo["UserRepository\n(STORES.USERS)"]
     URepo <--> IDB[("IndexedDBService\nUSERS")]
     URepo --> UBack["UserBackend\n(Firestore users)"]
-    URepo --> MRepo["MovieRepository / SeriesRepository"]
+    UVM --> MRepo["MovieRepository / SeriesRepository"]
     MRepo <--> IDB2[("IndexedDBService\nMOVIES / SERIES / SEASONS / EPISODES")]
     MRepo --> TMDB[("TMDB API v3 (Lingua attiva)")]
 ```
@@ -43,9 +43,9 @@ La pagina gestisce **quattro scenari operativi**:
 ### 1.3 Snodo Centrale: Layer Repository & Sorgente Remota (`UserRepository`, `UserBackend`, `MovieRepository`, `SeriesRepository`)
 
 Identico al layer dati documentato in [profile.md](file:///C:/GitHub_Repositories/Cameos/docs/pages/profile.md), [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md) e [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md):
-- **Profilo proprio**: `UserRepository.getUser` (`STORES.USERS`, sync modifiche pendenti, Network-First + fallback IndexedDB).
+- `UserRepository.getUser` carica il profilo personale da Firestore e usa `STORES.USERS` come fallback offline.
 - **Profilo visitatore**: `UserRepository.getVisitorProfile` → `UserBackend.getUserById` (solo online, senza cache locale di terzi).
-- **Risoluzione media**: `UserRepository.resolveUserMediaList` (max `5` worker concorrenti) → `MovieRepository` / `SeriesRepository` (1 GET nella lingua attiva, TTL `300_000 ms` indipendente per lingua, dedup in-flight, fallback IndexedDB isolato per lingua, arricchimento non distruttivo di `Season`/`Episode` con dati della serie padre).
+- `UserViewModel._hydrateUserMediaLists` coordina `MovieRepository` e `SeriesRepository`. Le richieste leggere condividono la chiave dei dettagli nella stessa lingua. Il repository riusa la copia fresca per 5 minuti, sostituisce i record scaduti e protegge i dettagli completi ancora freschi.
 
 ---
 

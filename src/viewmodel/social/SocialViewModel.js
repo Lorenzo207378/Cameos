@@ -130,7 +130,7 @@ export class SocialViewModel extends BaseViewModel {
         if (created && 'accepted' in created && created.accepted) {
           const senderData = created.senderProfile;
           const nextProfiles = senderData?.uid && !this.state.friendsProfiles.some((f) => f.uid === senderData.uid)
-            ? [...this.state.friendsProfiles, new User(senderData)]
+            ? [...this.state.friendsProfiles, senderData instanceof User ? senderData : new User(senderData)]
             : this.state.friendsProfiles;
           return {
             friends: created.recipientFriends || this.state.friends,
@@ -181,14 +181,14 @@ export class SocialViewModel extends BaseViewModel {
       },
       (res) => {
         const senderData = res?.senderProfile || (acceptedReq?.fromUid
-          ? {
+          ? new User({
               uid: acceptedReq.fromUid,
               username: acceptedReq.fromUsername || acceptedReq.fromUid,
               photoURL: acceptedReq.fromPhotoURL || null
-            }
+            })
           : null);
         const nextProfiles = senderData?.uid && !this.state.friendsProfiles.some((f) => f.uid === senderData.uid)
-          ? [...this.state.friendsProfiles, new User(senderData)]
+          ? [...this.state.friendsProfiles, senderData instanceof User ? senderData : new User(senderData)]
           : this.state.friendsProfiles;
         return {
           friends: res.recipientFriends || this.state.friends,
@@ -202,10 +202,10 @@ export class SocialViewModel extends BaseViewModel {
   /**
    * Rifiuta o cancella una richiesta di amicizia
    * @param {string} requestId
-   * @param {string|null} [actingUid=null]
+   * @param {string} actingUid
    * @returns {Promise<boolean|null>}
    */
-  rejectFriendRequest = (requestId, actingUid = null) => {
+  rejectFriendRequest = (requestId, actingUid) => {
     const incomingBefore = this.state.incomingRequests;
     const outgoingBefore = this.state.outgoingRequests;
     this.setState({

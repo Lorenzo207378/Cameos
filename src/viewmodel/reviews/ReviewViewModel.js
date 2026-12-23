@@ -252,22 +252,20 @@ export class ReviewViewModel extends BaseViewModel {
    * @returns {Promise<Object|null>}
    */
   saveReview = (uid, reviewInput) => {
-    const draft = new Review(reviewInput);
-    if (!Review.isSupportedMediaType(draft.mediaType)) {
-      throw new Error('Ratings are supported for movies, TV series, seasons, and episodes');
-    }
-    if (!Review.isValidRating(draft.rating)) {
-      throw new Error('A rating from 1 to 5 in half-star increments is required');
-    }
+    Review.assertValid(reviewInput);
+    const { targetKey } = normalizeMediaReference(reviewInput);
     return this.runAsync(
-      `saveReview:${draft.targetKey}`,
+      `saveReview:${targetKey}`,
       () => this.repository.saveReview(uid, reviewInput),
       ({ review, stats }) => {
         const existingForTarget = this.state.mediaReviewsByTarget[review.targetKey] || [];
         const nextForTarget = [review, ...existingForTarget.filter((r) => r.id !== review.id)];
         const isCurrent = !this.state.mediaTargetKey || review.targetKey === this.state.mediaTargetKey;
+        const isSameUser = this.state.userReviewsUid === review.uid;
         return {
-          userReviews: [review, ...this.state.userReviews.filter((r) => r.id !== review.id)],
+          ...(isSameUser && {
+            userReviews: [review, ...this.state.userReviews.filter((r) => r.id !== review.id)]
+          }),
           mediaReviewsByTarget: { ...this.state.mediaReviewsByTarget, [review.targetKey]: nextForTarget },
           mediaStatsByTarget: { ...this.state.mediaStatsByTarget, [review.targetKey]: stats },
           ...(isCurrent && {
@@ -284,24 +282,24 @@ export class ReviewViewModel extends BaseViewModel {
    * Elimina una recensione
    * @param {string} uid
    * @param {string} reviewId
-   * @returns {Promise<import('../../models/MediaStats.js').MediaStats|null>}
+   * @returns {Promise<{ stats: import('../../models/MediaStats.js').MediaStats|null, userReviews: Array<Object> }|null>}
    */
   removeReview = (uid, reviewId) => {
     return this.runAsync(
       `removeReview:${reviewId}`,
-      async () => {
-        const res = await this.repository.removeReview(uid, reviewId);
-        return res.stats;
-      },
-      (stats) => {
+      () => this.repository.removeReview(uid, reviewId),
+      ({ stats }) => {
         const nextByTarget = Object.fromEntries(
           Object.entries(this.state.mediaReviewsByTarget).map(([key, list]) => [
             key,
             list.filter((r) => r.id !== reviewId)
           ])
         );
+        const isSameUser = this.state.userReviewsUid === uid;
         return {
-          userReviews: this.state.userReviews.filter((r) => r.id !== reviewId),
+          ...(isSameUser && {
+            userReviews: this.state.userReviews.filter((r) => r.id !== reviewId)
+          }),
           mediaReviews: this.state.mediaReviews.filter((r) => r.id !== reviewId),
           mediaReviewsByTarget: nextByTarget,
           ...(stats && {

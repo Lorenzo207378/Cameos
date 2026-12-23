@@ -70,7 +70,7 @@ La Repository è il punto di controllo unico di **caching, deduplicazione, persi
 
 #### Store IndexedDB, chiavi di cache e politica non-distruttiva (`shouldReplace: (existing) => !existing`)
 
-Database: `cameos_pwa_db` v3 gestito da [IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js).
+Database: `cameos_pwa_db` gestito da [IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js).
 
 | Repository & Metodo | Store principale | Formato `cacheKey` | Effetti secondari di salvataggio |
 | :--- | :--- | :--- | :--- |

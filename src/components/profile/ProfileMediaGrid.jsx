@@ -74,6 +74,8 @@ export default function ProfileMediaGrid({
       items={items}
       type="mixed"
       rows={2}
+      showRating={false}
+      showCameos={false}
     />
   );
 }

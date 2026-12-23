@@ -1,11 +1,11 @@
 import { BaseRepository, STORES } from '../BaseRepository.js';
 import { reviewBackend as defaultReviewBackend } from '../../backend/reviews/ReviewBackend.js';
-import { userBackend as defaultUserBackend } from '../../backend/user/UserBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
 import { Review } from '../../models/Review.js';
 import { MediaStats } from '../../models/MediaStats.js';
 import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
+const SESSION_USER_KEY = 'session:current_user';
 const reviewKey = (reviewId) => `review:${reviewId}`;
 const statsKey = (targetKey) => `stats:${targetKey}`;
 const userKey = (uid) => `user:${uid}`;
@@ -18,13 +18,11 @@ const userKey = (uid) => `user:${uid}`;
 export class ReviewRepository extends BaseRepository {
   /**
    * @param {import('../../backend/reviews/ReviewBackend.js').ReviewBackend} [backend]
-   * @param {import('../../backend/user/UserBackend.js').UserBackend} [userBackend]
    * @param {import('../../storage/IndexedDBService.js').IndexedDBService} [storage]
    */
-  constructor(backend = defaultReviewBackend, userBackend = defaultUserBackend, storage = defaultStorage) {
+  constructor(backend = defaultReviewBackend, storage = defaultStorage) {
     super(storage);
     this.backend = backend;
-    this.userBackend = userBackend;
   }
 
   /**
@@ -56,7 +54,34 @@ export class ReviewRepository extends BaseRepository {
   }
 
   /**
-   * Crea o aggiorna una recensione e aggiorna le statistiche dell'opera e il profilo utente (richiede connettività)
+   * Aggiorna i riferimenti `reviews` nella cache locale utente dopo il commit remoto.
+   * @param {string} uid
+   * @param {Array<Object>} userReviews
+   * @returns {Promise<void>}
+   */
+  async _syncLocalUserReviews(uid, userReviews) {
+    if (!uid) return;
+    const [localUser, session] = await Promise.all([
+      this.storage.get(STORES.USERS, userKey(uid)),
+      this.storage.get(STORES.USERS, SESSION_USER_KEY)
+    ]);
+
+    if (localUser?.data) {
+      await this.storage.put(STORES.USERS, {
+        ...localUser,
+        data: { ...localUser.data, reviews: userReviews }
+      });
+    }
+    if (session?.uid === uid && session?.data) {
+      await this.storage.put(STORES.USERS, {
+        ...session,
+        data: { ...session.data, reviews: userReviews }
+      });
+    }
+  }
+
+  /**
+   * Crea o aggiorna una recensione e aggiorna le cache locali dopo il commit atomico su Firestore.
    * @param {string} uid
    * @param {Object} reviewInput
    * @returns {Promise<{ review: Review, stats: MediaStats, userReviews: Array<Object> }>}
@@ -66,34 +91,19 @@ export class ReviewRepository extends BaseRepository {
       throw new Error('Connettività assente: impossibile salvare recensioni offline');
     }
 
-    const { review, stats } = await this.backend.saveReview({ ...reviewInput, uid });
+    const { review, stats, userReviews } = await this.backend.saveReview({ ...reviewInput, uid });
 
     await Promise.all([
       this.storage.putMany(STORES.REVIEWS, this._reviewRecords([review])),
-      this._cacheStats(stats)
+      this._cacheStats(stats),
+      this._syncLocalUserReviews(uid, userReviews)
     ]);
 
-    // Riferimento leggero da memorizzare nella lista reviews dell'utente
-    const reviewRef = review.toUserReference();
-
-    let updatedReviews = [reviewRef];
-    const localUser = await this.storage.get(STORES.USERS, userKey(uid));
-    if (localUser?.data) {
-      const filtered = (localUser.data.reviews || []).filter((r) => r.id !== review.id);
-      updatedReviews = [...filtered, reviewRef];
-      await this.storage.put(STORES.USERS, {
-        ...localUser,
-        data: { ...localUser.data, reviews: updatedReviews }
-      });
-    }
-
-    await this.userBackend.updateUser(uid, { reviews: updatedReviews });
-
-    return { review, stats, userReviews: updatedReviews };
+    return { review, stats, userReviews };
   }
 
   /**
-   * Elimina una recensione, ricalcola le statistiche e aggiorna la lista reviews dell'utente
+   * Elimina una recensione e aggiorna le cache locali dopo il commit atomico su Firestore.
    * @param {string} uid
    * @param {string} reviewId
    * @returns {Promise<{ stats: MediaStats|null, userReviews: Array<Object> }>}
@@ -103,23 +113,22 @@ export class ReviewRepository extends BaseRepository {
       throw new Error('Connettività assente: impossibile eliminare recensioni offline');
     }
 
-    const stats = await this.backend.deleteReview(reviewId);
-    if (stats) await this._cacheStats(stats);
+    const result = await this.backend.deleteReview(reviewId, uid);
     await this.storage.delete(STORES.REVIEWS, reviewKey(reviewId));
 
-    let updatedReviews = [];
-    const localUser = await this.storage.get(STORES.USERS, userKey(uid));
-    if (localUser?.data) {
-      updatedReviews = (localUser.data.reviews || []).filter((r) => r.id !== reviewId);
-      await this.storage.put(STORES.USERS, {
-        ...localUser,
-        data: { ...localUser.data, reviews: updatedReviews }
-      });
+    if (!result) {
+      const localUser = await this.storage.get(STORES.USERS, userKey(uid));
+      const remaining = (localUser?.data?.reviews || []).filter((r) => r.id !== reviewId);
+      if (localUser?.data) await this._syncLocalUserReviews(uid, remaining);
+      return { stats: null, userReviews: remaining };
     }
 
-    await this.userBackend.updateUser(uid, { reviews: updatedReviews });
+    await Promise.all([
+      this._cacheStats(result.stats),
+      this._syncLocalUserReviews(uid, result.userReviews)
+    ]);
 
-    return { stats, userReviews: updatedReviews };
+    return result;
   }
 
   /**

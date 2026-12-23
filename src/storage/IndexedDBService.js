@@ -10,7 +10,6 @@ export const STORES = Object.freeze({
   QUERIES: 'queries',
   USERS: 'users',
   FRIEND_REQUESTS: 'friend_requests',
-  NOTIFICATIONS: 'notifications',
   REVIEWS: 'reviews',
   MEDIA_STATS: 'media_stats'
 });
@@ -29,13 +28,42 @@ const STORE_INDEXES = Object.freeze({
   [STORES.QUERIES]: {},
   [STORES.USERS]: { uid: 'uid', username: 'username' },
   [STORES.FRIEND_REQUESTS]: { fromUid: 'fromUid', toUid: 'toUid' },
-  [STORES.NOTIFICATIONS]: { recipientUid: 'recipientUid' },
   [STORES.REVIEWS]: { targetKey: 'targetKey', uid: 'uid' },
   [STORES.MEDIA_STATS]: { targetKey: 'targetKey' }
 });
 
 const DEFAULT_DB_NAME = 'cameos_pwa_db';
-const DEFAULT_DB_VERSION = 3;
+const DEFAULT_DB_VERSION = 4;
+
+/**
+ * Merge legacy media keys during the v4 upgrade, preserving full details and original timestamps.
+ * @param {IDBObjectStore} store
+ */
+function migrateMediaKeys(store) {
+  const entries = store.openCursor();
+  entries.onsuccess = () => {
+    const cursor = entries.result;
+    if (!cursor) return;
+    const key = String(cursor.key);
+    const cacheKey = key.replace(/:(basic|summary)$/, '');
+    if (cacheKey === key) {
+      cursor.continue();
+      return;
+    }
+
+    const lookup = store.get(cacheKey);
+    lookup.onsuccess = () => {
+      const current = lookup.result;
+      const legacy = cursor.value;
+      const currentTime = current?.cachedAt ?? current?.updatedAt ?? 0;
+      if (!current || (!current.isComplete && (legacy.cachedAt ?? legacy.updatedAt) > currentTime)) {
+        store.put({ ...legacy, cacheKey });
+      }
+      cursor.delete();
+      cursor.continue();
+    };
+  };
+}
 
 /**
  * IndexedDBService
@@ -157,7 +185,7 @@ export class IndexedDBService {
     this._openPromise = new Promise((resolve, reject) => {
       const request = factory.open(this.dbName, this.dbVersion);
 
-      request.onupgradeneeded = () => {
+      request.onupgradeneeded = ({ oldVersion }) => {
         const db = request.result;
 
         for (const [storeName, indexes] of Object.entries(STORE_INDEXES)) {
@@ -165,6 +193,12 @@ export class IndexedDBService {
           const store = db.createObjectStore(storeName, { keyPath: 'cacheKey' });
           for (const [indexName, keyPath] of Object.entries(indexes)) {
             store.createIndex(indexName, keyPath, { unique: false });
+          }
+        }
+
+        if (oldVersion > 0 && oldVersion < 4 && request.transaction) {
+          for (const name of [STORES.MOVIES, STORES.SERIES, STORES.SEASONS, STORES.EPISODES, STORES.PERSONS]) {
+            migrateMediaKeys(request.transaction.objectStore(name));
           }
         }
       };

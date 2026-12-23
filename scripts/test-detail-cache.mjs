@@ -39,12 +39,13 @@ test('explicit no-credits requests reach TMDB without falling back to default cr
 });
 
 for(const kind of ['movie','series','season','episode','person']) {
- test(`${kind}: partial responses cannot replace full credits or masquerade as full records offline`, async()=>{
+ test(`${kind}: single-key cache honors freshness-first policy, upgrades basic to full, and protects fresh full records`, async()=>{
   const storage=new IndexedDBService();
   const method={movie:'getMovieDetails',series:'getSeriesDetails',season:'getSeasonDetails',episode:'getEpisodeDetails',person:'getPersonProfile'}[kind];
   const flag=['series','season'].includes(kind)?'appendAggregateCredits':'appendCredits';
   const model={movie:Movie,series:Series,season:Season,episode:Episode,person:Person}[kind];
   const params={movieId:1,seriesId:1,seasonNumber:0,episodeNumber:1,personId:1,language:'en-US'};
+  const store={movie:STORES.MOVIES,series:STORES.SERIES,season:STORES.SEASONS,episode:STORES.EPISODES,person:STORES.PERSONS}[kind];
   let calls=0;
   const backend={ [method]:async p=>{
    calls++;
@@ -53,21 +54,99 @@ for(const kind of ['movie','series','season','episode','person']) {
     cast:full?[actor]:[],cameos:full?[{...actor,id:8}]:[],movie_credits:full?{cast:[actor],crew:[]}:null});
   }};
   const repo=kind==='movie'?new MovieRepository(backend,storage):kind==='person'?new PersonRepository(backend,storage):new SeriesRepository(backend,storage);
+
+  // 1. Fresh full record satisfies both full and basic requests with 0 extra calls.
   const full=await repo[method](params);
-  await repo[method]({...params,[flag]:false});
-  const store={movie:STORES.MOVIES,series:STORES.SERIES,season:STORES.SEASONS,episode:STORES.EPISODES,person:STORES.PERSONS}[kind];
-  const records=await storage.getAll(store);
-  assert.equal(records.length,2);
-  assert.equal(records.find(r=>r.cacheKey.endsWith(':basic')).isComplete,false);
-  assert.equal(records.find(r=>!r.cacheKey.endsWith(':basic')).isComplete,true);
+  await repo[method](params);
+  const reused=await repo[method]({...params,[flag]:false});
+  assert.equal(calls,1);
+  assert.equal((await storage.getAll(store)).length,1);
+  if(kind==='person')assert.deepEqual(reused.movieCredits,full.movieCredits);
+  else if(kind==='season')assert.equal(reused.cameos[0].name,'Full credits');
+  else assert.equal(reused.cast[0].name,'Full credits');
+
+  // 2. Expired full record is replaced by a fresh basic fetch on the same single key; next basic hits cache.
+  const [mainRecord]=await storage.getAll(store);
+  await storage.put(store,{...mainRecord,cachedAt:Date.now()-10*60*1000});
+  const refreshedBasic=await repo[method]({...params,[flag]:false});
+  assert.equal(calls,2);
+  assert.equal(refreshedBasic.title || refreshedBasic.name,'Basic');
+  const afterBasic=await storage.getAll(store);
+  assert.equal(afterBasic.length,1);
+  assert.equal(afterBasic[0].isComplete,false);
+  const cachedBasic=await repo[method]({...params,[flag]:false});
+  assert.equal(calls,2);
+  assert.equal(cachedBasic.title || cachedBasic.name,'Basic');
+
+  // 3. Fresh basic record triggers a remote fetch when full details are requested and upgrades to isComplete: true.
+  const upgraded=await repo[method](params);
+  assert.equal(calls,3);
+  const afterUpgrade=await storage.getAll(store);
+  assert.equal(afterUpgrade.length,1);
+  assert.equal(afterUpgrade[0].isComplete,true);
+  if(kind==='person')assert.deepEqual(upgraded.movieCredits,full.movieCredits);
+  else if(kind==='season')assert.equal(upgraded.cameos[0].name,'Full credits');
+  else assert.equal(upgraded.cast[0].name,'Full credits');
+
+  // 4. Cross-language isolation: en-US cache must never satisfy it-IT basic request.
+  await repo[method]({...params,language:'it-IT',[flag]:false});
+  assert.equal(calls,4);
+  assert.equal((await storage.getAll(store)).length,2);
+
+  // 5. Offline full request returns the complete record in the requested language.
   repo.setOnlineOverride(false);
   const offline=await repo[method](params);
   if(kind==='person')assert.deepEqual(offline.movieCredits,full.movieCredits);
   else if(kind==='season')assert.equal(offline.cameos[0].name,'Full credits');
   else assert.equal(offline.cast[0].name,'Full credits');
-  assert.equal(calls,2);
+  assert.equal(calls,4);
  });
 }
+
+test('concurrent slow basic fetch cannot overwrite a fresh full detail record saved in the meantime', async () => {
+ const storage = new IndexedDBService();
+ let releaseBasic;
+ const basicGate = new Promise((resolve) => { releaseBasic = resolve; });
+ const repo = new MovieRepository({
+  getMovieDetails: async ({ appendCredits }) => {
+   if (appendCredits === false) {
+    await basicGate;
+    return new Movie({ id: 1, title: 'Basic', cast: [] });
+   }
+   return new Movie({ id: 1, title: 'Full', cast: [actor] });
+  }
+ }, storage);
+ const basicReq = repo.getMovieDetails({ movieId: 1, language: 'en-US', appendCredits: false });
+ await repo.getMovieDetails({ movieId: 1, language: 'en-US', appendCredits: true });
+ releaseBasic();
+ await basicReq;
+ const records = await storage.getAll(STORES.MOVIES);
+ assert.equal(records.length, 1);
+ assert.equal(records[0].isComplete, true);
+ assert.equal(records[0].data.cast[0].name, 'Full credits');
+});
+
+test('movie and series: basic requests reuse fresh carousel/list summaries that only carry updatedAt', async () => {
+ for (const kind of ['movie', 'series']) {
+  const storage = new IndexedDBService();
+  const Model = kind === 'movie' ? Movie : Series;
+  const Repository = kind === 'movie' ? MovieRepository : SeriesRepository;
+  const listMethod = kind === 'movie' ? 'getTrendingMovies' : 'getTrendingSeries';
+  const details = kind === 'movie' ? 'getMovieDetails' : 'getSeriesDetails';
+  const flag = kind === 'movie' ? 'appendCredits' : 'appendAggregateCredits';
+  let detailCalls = 0;
+  const repo = new Repository({
+   [listMethod]: async () => ({ page: 1, total_pages: 1, results: [new Model({ id: 1, title: 'List', name: 'List' })] }),
+   [details]: async () => { detailCalls++; return new Model({ id: 1, title: 'Remote', name: 'Remote' }); }
+  }, storage);
+  await repo[listMethod]({ language: 'it-IT' });
+  const basic = await repo[details]({ movieId: 1, seriesId: 1, language: 'it-IT', [flag]: false });
+  assert.equal(detailCalls, 0);
+  assert.equal(basic.title || basic.name, 'List');
+  await repo[details]({ movieId: 1, seriesId: 1, language: 'en-US', [flag]: false });
+  assert.equal(detailCalls, 1);
+ }
+});
 
 test('episode TTL does not reuse basic details for a full request and season refresh cannot overwrite full episode cache',async()=>{
  let calls=0;

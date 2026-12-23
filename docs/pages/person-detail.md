@@ -59,16 +59,10 @@ Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo 
 ### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `PersonRepository`)
 
 #### Profilo persona (`PersonRepository.getPersonProfile`)
-[PersonRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/person/PersonRepository.js#L57-L71) utilizza `BaseRepository._executeEntityDetails` su `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js)):
+[PersonRepository.getPersonProfile](../../src/repository/person/PersonRepository.js) conserva una sola voce `person:<id>:<lang>` in `STORES.PERSONS`.
 
-| Store | Chiave di cache | Contenuto salvato | TTL / Dedup |
-| :--- | :--- | :--- | :--- |
-| `STORES.PERSONS` | `person:<id>:<lang>` (`isComplete: true`) | `Person` completo di `tvCredits` e `movieCredits` + `cachedAt` | 5 min (`300_000 ms`) + dedup in-flight |
-
-- **Network-First + Fallback offline (isolato per lingua, store unico)**:
-  1. Online: se `person:<id>:<lang>` in `STORES.PERSONS` è completo (`isComplete: true`) ed entro TTL (e `force` è `false`), serve subito dalla cache locale; altrimenti interroga `PersonBackend.getPersonProfile` e persiste il modello `Person` in `STORES.PERSONS` senza duplicare copie in `STORES.QUERIES`.
-  2. Offline o su errore di rete (anche con `force: true`): consulta `STORES.PERSONS` tramite `_getLocalEntity(..., lang)`. La filmografia viene poi derivata in memoria da `PersonViewModel` tramite `buildPersonFilmography` ([personFilmography.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/personFilmography.js)).
-  3. **Isolamento linguistico rigoroso**: nessun fallback cross-lingua; se offline manca la copia nella lingua attiva, rilancia un errore controllato che fa mostrare a `PersonDetail.jsx` lo stato di errore con pulsante `Riprova`. Per i dettagli completi vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
+- La pagina riusa i dati completi con `tvCredits` e `movieCredits` entro il TTL di 5 minuti. Una risposta leggera sostituisce voci parziali o scadute, ma non sovrascrive un dettaglio completo ancora fresco.
+- Offline o su errore, anche con `force: true`, [BaseRepository](../../src/repository/BaseRepository.js) legge la chiave della lingua attiva. `PersonViewModel` ricava la filmografia dai dati disponibili. Se manca la copia locale, la pagina mostra `Riprova`. Vedi la [guida della cache](../repository-and-cache.md).
 
 ---
 

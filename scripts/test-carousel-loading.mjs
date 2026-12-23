@@ -331,11 +331,13 @@ window.seasonGeometry = () => {
     scrollable:track ? track.scrollHeight>track.clientHeight : false};
 };
 window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = null } = {}) => {
-  const [{ default: Profile }, { default: ProfileMediaCategory }, { resetSharedViewModels }, { userRepository }, { User }, { Series }, { Season }, { Episode }, { Cameo }] = await Promise.all([
+  const [{ default: Profile }, { default: ProfileMediaCategory }, { resetSharedViewModels }, { userRepository }, { movieRepository }, { seriesRepository }, { User }, { Series }, { Season }, { Episode }, { Cameo }] = await Promise.all([
     import('/src/pages/Profile.jsx'),
     import('/src/pages/ProfileMediaCategory.jsx'),
     import('/src/viewmodel/useViewModel.js'),
     import('/src/repository/user/UserRepository.js'),
+    import('/src/repository/movies/MovieRepository.js'),
+    import('/src/repository/series/SeriesRepository.js'),
     import('/src/models/User.js'),
     import('/src/models/Series.js'),
     import('/src/models/Season.js'),
@@ -347,11 +349,14 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
     window.__origProfileRepo = {
       getUser: userRepository.getUser,
       getVisitorProfile: userRepository.getVisitorProfile,
-      resolveUserMediaList: userRepository.resolveUserMediaList,
-      updateLanguage: userRepository.updateLanguage
+      updateUser: userRepository.updateUser,
+      getMovieDetails: movieRepository.getMovieDetails,
+      getSeriesDetails: seriesRepository.getSeriesDetails,
+      getSeasonDetails: seriesRepository.getSeasonDetails,
+      getEpisodeDetails: seriesRepository.getEpisodeDetails
     };
   }
-  window.__profileCounters = { getUser: 0, getVisitorProfile: 0, resolveUserMediaList: 0, updateLanguage: 0 };
+  window.__profileCounters = { getUser: 0, getVisitorProfile: 0, mediaCalls: 0, updateUser: 0 };
   const watchlistRefs = [
     { mediaType: 'episode', mediaId: 1418, seasonNumber: 3, episodeNumber: 16 },
     { mediaType: 'movie', mediaId: 10 },
@@ -431,35 +436,43 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
     window.__profileCounters.getVisitorProfile += 1;
     return targetUser;
   };
-  userRepository.updateLanguage = async () => {
-    window.__profileCounters.updateLanguage += 1;
+  userRepository.updateUser = async () => {
+    window.__profileCounters.updateUser += 1;
     return targetUser;
   };
-  userRepository.resolveUserMediaList = async (refs = []) => {
-    window.__profileCounters.resolveUserMediaList += 1;
-    return refs.map((ref) => {
-      const key = ref.mediaType === 'episode'
-        ? 'episode:' + ref.mediaId + ':' + ref.seasonNumber + ':' + ref.episodeNumber
-        : ref.mediaType === 'season'
-          ? 'season:' + ref.mediaId + ':' + ref.seasonNumber
-          : ref.mediaType + ':' + ref.mediaId;
-      return resolvedPool.get(key);
-    }).filter(Boolean);
+  movieRepository.getMovieDetails = async ({ movieId }) => {
+    window.__profileCounters.mediaCalls += 1;
+    return resolvedPool.get('movie:' + movieId);
+  };
+  seriesRepository.getSeriesDetails = async ({ seriesId }) => {
+    window.__profileCounters.mediaCalls += 1;
+    return resolvedPool.get('tv:' + seriesId) || null;
+  };
+  seriesRepository.getSeasonDetails = async ({ seriesId, seasonNumber }) => {
+    window.__profileCounters.mediaCalls += 1;
+    return resolvedPool.get('season:' + seriesId + ':' + seasonNumber);
+  };
+  seriesRepository.getEpisodeDetails = async ({ seriesId, seasonNumber, episodeNumber }) => {
+    window.__profileCounters.mediaCalls += 1;
+    return resolvedPool.get('episode:' + seriesId + ':' + seasonNumber + ':' + episodeNumber);
   };
   window.restoreProfileLayoutFixture = () => {
     resetSharedViewModels();
     if (!window.__origProfileRepo) return;
     userRepository.getUser = window.__origProfileRepo.getUser;
     userRepository.getVisitorProfile = window.__origProfileRepo.getVisitorProfile;
-    userRepository.resolveUserMediaList = window.__origProfileRepo.resolveUserMediaList;
-    userRepository.updateLanguage = window.__origProfileRepo.updateLanguage;
+    userRepository.updateUser = window.__origProfileRepo.updateUser;
+    movieRepository.getMovieDetails = window.__origProfileRepo.getMovieDetails;
+    seriesRepository.getSeriesDetails = window.__origProfileRepo.getSeriesDetails;
+    seriesRepository.getSeasonDetails = window.__origProfileRepo.getSeasonDetails;
+    seriesRepository.getEpisodeDetails = window.__origProfileRepo.getEpisodeDetails;
     delete window.__origProfileRepo;
     delete window.__profileCounters;
   };
   const routeEntry = initialEntry || (visitorUid ? '/Cameos/profile/' + visitorUid : '/Cameos/profile');
   root.render(h(StrictMode, { key: ++generation }, h(MemoryRouter, { initialEntries: [routeEntry] },
     h(LanguageProvider, { userProfile: { language: 'it' } },
-      h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, avatarDataUrl: null, loading: false, logout: async () => {}, updateUserProfile: async (patch) => new User({ ...mockUser, ...patch }) } },
+      h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, loading: false, logout: async () => {}, updateUserProfile: async (patch) => new User({ ...mockUser, ...patch }) } },
         h(DeviceProvider, null, h(Routes, null,
           h(Route, { path: '/Cameos/profile', element: h(Profile) }),
           h(Route, { path: '/Cameos/profile/:uid', element: h(Profile) }),
@@ -511,7 +524,7 @@ window.mountFriendsLayoutFixture = async () => {
   root.render(h(StrictMode, { key: ++generation }, h(MemoryRouter, { initialEntries: ['/friends'] },
     h(NetworkProvider, null,
       h(LanguageProvider, { userProfile: { language: 'it' } },
-        h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, avatarDataUrl: null, loading: false, logout: async () => {} } },
+        h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, loading: false, logout: async () => {} } },
           h(DeviceProvider, null, h(Routes, null, h(Route, { path: '/friends', element: h(Friends) })))))))));
 };
 window.mountReviewStarFixture = async () => {
@@ -2735,17 +2748,15 @@ try {
   assert.equal(await evaluate('window.authMock.saves'), 0, 'Cleaned-up effect must not save a late missing profile');
   assert.equal(await evaluate(`${authState}.profile.username`), 'current');
 
-  await evaluate('window.pendingProfileUpdate = window.updateAuthProfile({language:"en-US"}); window.dispatchEvent(new Event("online"))');
+  await evaluate('void (window.pendingProfileUpdate = window.updateAuthProfile({language:"en-US"}))');
   assert.equal(await evaluate('window.authMock.requests.updates.length'), 1);
-  assert.equal(await evaluate('window.authMock.requests.syncs.length'), 1);
   await evaluate('window.authMock.changeUser(null)');
   await until(`${authState}.uid === null && ${authState}.profile === null`, 'Logout must clear the displayed profile');
   await evaluate('window.authMock.changeUser("A")');
   await until('window.authMock.requests.reads.length === 3', 'Same-account login starts a new session');
   await evaluate('window.authMock.requests.reads[2].resolve({uid:"A", username:"new session"})');
   await until(`${authState}.profile?.username === "new session"`, 'New session must display its own profile');
-  await evaluate(`window.authMock.requests.updates[0].resolve({uid:"A", username:"stale update"});
-    window.authMock.requests.syncs[0].resolve({uid:"A", username:"stale sync"}); window.pendingProfileUpdate`);
+  await evaluate('window.authMock.requests.updates[0].resolve({uid:"A", username:"stale update"}); window.pendingProfileUpdate');
   await sleep(50);
   assert.equal(await evaluate(`${authState}.profile.username`), 'new session', 'Same UID must not allow results from the previous session');
 
@@ -2755,9 +2766,6 @@ try {
   await evaluate('window.pendingProfileUpdate = window.updateAuthProfile({username:"late"}); window.unmountAuthFixture()');
   await until('!document.querySelector("#auth-state") && window.authMock.subscriberCount() === 0', 'Unmount must detach Firebase subscription');
   await evaluate('window.authMock.requests.updates[2].resolve({uid:"A", username:"late"}); window.pendingProfileUpdate');
-  const syncCount = await evaluate('window.authMock.requests.syncs.length');
-  await evaluate('window.dispatchEvent(new Event("online"))');
-  assert.equal(await evaluate('window.authMock.requests.syncs.length'), syncCount, 'Unmount must remove the authentication online listener');
   console.log('PASS StrictMode: actual AuthProvider ignores obsolete effects/sessions and cleans up on unmount');
 
   // Season layout & preferences responsive checks:
@@ -2936,6 +2944,10 @@ try {
       return {
         epHasCameoBadge: Boolean(epCard.querySelector('.bi-eye-fill')),
         movieHasCameoBadge: Boolean(movieCard?.querySelector('.bi-eye-fill')),
+        epHasRatingBadge: Boolean(epCard.querySelector('.bi-star-fill')),
+        movieHasRatingBadge: Boolean(movieCard?.querySelector('.bi-star-fill')),
+        seriesHasRatingBadge: Boolean(seriesCard?.querySelector('.bi-star-fill')),
+        seasonHasRatingBadge: Boolean(seasonCard?.querySelector('.bi-star-fill')),
         epSeriesText: epSeries?.textContent.trim(),
         epTitleText: epTitle?.textContent.trim(),
         epTitleSingleLineClamped: Boolean(epTitle && epTitle.scrollWidth > epTitle.clientWidth && epTitle.getBoundingClientRect().height <= 24),
@@ -2948,8 +2960,9 @@ try {
         episodeBg: getComputedStyle(epCard.querySelector('.media-card-type--episode')).backgroundColor
       };
     })()`);
-    assert.equal(cardChecks.epHasCameoBadge, false, 'Episode cards must never render the Cameo pill');
-    assert.equal(cardChecks.movieHasCameoBadge, true, 'Movie cards with cameos must still render the Cameo pill');
+    assert.equal(cardChecks.epHasCameoBadge, false, 'Profile episode cards must not render the Cameo pill');
+    assert.equal(cardChecks.movieHasCameoBadge, false, 'Profile movie cards must not render the Cameo pill');
+    assert.equal(cardChecks.epHasRatingBadge || cardChecks.movieHasRatingBadge || cardChecks.seriesHasRatingBadge || cardChecks.seasonHasRatingBadge, false, 'Profile cards must not render rating badges');
     assert.equal(cardChecks.epSeriesText, 'The Big Bang Theory');
     assert.equal(cardChecks.epTitleSingleLineClamped, true, 'Long episode titles must clamp to a single line with ellipsis');
     assert.equal(cardChecks.epMetaText, 'Stagione 3 • Episodio 16');
@@ -3092,19 +3105,19 @@ try {
     assert.equal(filteredTabs[1], 'Preferiti (1)', 'Filter must apply to Preferiti count');
     assert.equal(filteredTabs[2], 'Watched (1)', 'Filter must apply to Watched count');
 
-    // Language switch IT -> EN on Profile must NOT refetch user doc on Firestore or trigger duplicate updateLanguage write,
+    // Language switch IT -> EN on Profile must NOT refetch user doc on Firestore or trigger duplicate updateUser write,
     // and must re-hydrate media lists in the newly selected language via Repository cache/network
     const countsBeforeLangSwitch = await evaluate('({ ...window.__profileCounters })');
     await evaluate('Array.from(document.querySelectorAll(".profile-lang-option")).find((el) => el.textContent.includes("EN")).click()');
-    await until(`document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Episodes" && window.__profileCounters.resolveUserMediaList === ${countsBeforeLangSwitch.resolveUserMediaList + 1}`, 'Language switch must update filter label live to EN and re-hydrate media lists in EN');
+    await until(`document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Episodes" && window.__profileCounters.mediaCalls === ${countsBeforeLangSwitch.mediaCalls + 11}`, 'Language switch must update filter label live to EN and re-hydrate deduplicated media lists in EN');
     await sleep(80);
     const countsAfterLangSwitch = await evaluate('({ ...window.__profileCounters })');
     assert.equal(countsAfterLangSwitch.getUser, countsBeforeLangSwitch.getUser, 'Language switch must not re-fetch user profile from Firestore');
-    assert.equal(countsAfterLangSwitch.resolveUserMediaList, countsBeforeLangSwitch.resolveUserMediaList + 1, 'Language switch must re-hydrate media lists once for the new language');
-    assert.equal(countsAfterLangSwitch.updateLanguage, 0, 'Profile must not trigger duplicate UserViewModel.switchLanguage write');
+    assert.equal(countsAfterLangSwitch.mediaCalls, countsBeforeLangSwitch.mediaCalls + 11, 'Language switch must re-hydrate each deduplicated media target once (3 movies + 2 tv + 1 season + 2 episodes + 3 parent series)');
+    assert.equal(countsAfterLangSwitch.updateUser, 0, 'Profile must not trigger duplicate UserViewModel.switchLanguage write');
     // Restore IT for subsequent Italian label assertions and wait for IT re-hydration before navigating
     await evaluate('Array.from(document.querySelectorAll(".profile-lang-option")).find((el) => el.textContent.includes("IT")).click()');
-    await until(`document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Episodi" && window.__profileCounters.resolveUserMediaList === ${countsBeforeLangSwitch.resolveUserMediaList + 2}`, 'Switching back to IT must update labels live and settle IT media lists');
+    await until(`document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Episodi" && window.__profileCounters.mediaCalls === ${countsBeforeLangSwitch.mediaCalls + 22}`, 'Switching back to IT must update labels live and settle IT media lists');
 
     // Navigating from filtered Profile into ProfileMediaCategory must reuse sharedUserVM (0 fetches) and inherit ?type=episode
     const countsBeforeCategory = await evaluate('({ ...window.__profileCounters })');
@@ -3113,12 +3126,16 @@ try {
     const categoryMetrics = await evaluate(`(() => ({
       filterLabel: document.querySelector('.media-category-header-actions .profile-filter-current-label')?.textContent.trim(),
       countPill: document.querySelector('.count-pill')?.textContent.trim(),
+      hasRatingBadge: Boolean(document.querySelector('.media-category-grid .bi-star-fill')),
+      hasCameoBadge: Boolean(document.querySelector('.media-category-grid .bi-eye-fill')),
       counters: { ...window.__profileCounters }
     }))()`);
     assert.equal(categoryMetrics.filterLabel, 'Episodi', 'ProfileMediaCategory must inherit active filter from Profile');
     assert.equal(categoryMetrics.countPill, '2 Media', 'Count pill must reflect filtered item count');
+    assert.equal(categoryMetrics.hasRatingBadge, false, 'ProfileMediaCategory cards must not render rating badges');
+    assert.equal(categoryMetrics.hasCameoBadge, false, 'ProfileMediaCategory cards must not render cameo badges');
     assert.equal(categoryMetrics.counters.getUser, countsBeforeCategory.getUser, 'ProfileMediaCategory must reuse sharedUserVM with zero getUser calls');
-    assert.equal(categoryMetrics.counters.resolveUserMediaList, countsBeforeCategory.resolveUserMediaList, 'ProfileMediaCategory must reuse hydrated lists with zero resolveUserMediaList calls');
+    assert.equal(categoryMetrics.counters.mediaCalls, countsBeforeCategory.mediaCalls, 'ProfileMediaCategory must reuse hydrated lists with zero media detail calls');
 
     // Changing filter locally in ProfileMediaCategory affects only that page and does not persist after leaving
     await evaluate('document.querySelector(".media-category-header-actions .profile-filter-trigger").click()');
@@ -3133,7 +3150,7 @@ try {
     await until('Boolean(document.querySelector(".page-not-found")) && !document.querySelector(".cameos-loading-screen")', 'Invalid profile collection slug must render PageNotFound');
     const invalidCollectionCounts = await evaluate('({ ...window.__profileCounters })');
     assert.equal(invalidCollectionCounts.getUser, 0, 'Invalid collection must trigger zero getUser calls');
-    assert.equal(invalidCollectionCounts.resolveUserMediaList, 0, 'Invalid collection must trigger zero media resolutions');
+    assert.equal(invalidCollectionCounts.mediaCalls, 0, 'Invalid collection must trigger zero media resolutions');
 
     // Remounting Profile must reset filter back to Tutti
     await evaluate('window.mountProfileLayoutFixture()');

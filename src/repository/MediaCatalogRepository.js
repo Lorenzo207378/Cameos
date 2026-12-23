@@ -98,18 +98,16 @@ export class MediaCatalogRepository extends BaseRepository {
   async _searchLocalMedia(storeName, { query = '', language }, ModelClass) {
     const fields = storeName === STORES.MOVIES ? ['title', 'originalTitle'] : ['name', 'originalName'];
     const needle = normalizeSearchText(query);
-    const byId = new Map();
+    const results = [];
 
     for (const record of await this.storage.getByIndex(storeName, 'language', language)) {
       const entity = record?.data;
       if (!entity || isExcludedMedia(entity)) continue;
       const matches = Boolean(needle) && fields.some((f) => normalizeSearchText(entity[f]).includes(needle));
-      if (matches && (!byId.has(entity.id) || record.isComplete)) byId.set(entity.id, record);
+      if (matches) results.push(new ModelClass(entity));
     }
 
-    const results = [...byId.values()]
-      .map((record) => new ModelClass(record.data))
-      .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+    results.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
     return { page: 1, total_pages: 1, total_results: results.length, results };
   }
 }

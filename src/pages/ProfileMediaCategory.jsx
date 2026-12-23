@@ -115,6 +115,8 @@ export default function ProfileMediaCategory() {
       subtitle={t('profile.title')}
       items={mediaItems}
       type="mixed"
+      showRating={false}
+      showCameos={false}
       hasMore={false}
       error={vmError}
       isOffline={isOffline}

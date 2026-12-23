@@ -12,13 +12,10 @@ import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { PersonRepository } from '../src/repository/person/PersonRepository.js';
 import { UserRepository } from '../src/repository/user/UserRepository.js';
-import { SocialRepository } from '../src/repository/social/SocialRepository.js';
-import { NotificationRepository } from '../src/repository/notifications/NotificationRepository.js';
 import { ReviewRepository } from '../src/repository/reviews/ReviewRepository.js';
 
 import { UserBackend } from '../src/backend/user/UserBackend.js';
 import { SocialBackend } from '../src/backend/social/SocialBackend.js';
-import { NotificationBackend } from '../src/backend/notifications/NotificationBackend.js';
 import { ReviewBackend } from '../src/backend/reviews/ReviewBackend.js';
 import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
 
@@ -75,22 +72,23 @@ async function main() {
       }
       return results;
     },
+    async runTransaction(db, updateFunction) {
+      const tx = {
+        getDocument: (col, docId) => mockFirestoreAdapter.getDocument(db, col, docId),
+        setDocument: (col, docId, data, options = {}) => mockFirestoreAdapter.setDocument(db, col, docId, data, options),
+        deleteDocument: (col, docId) => mockFirestoreAdapter.deleteDocument(db, col, docId)
+      };
+      return updateFunction(tx);
+    },
     timestamp: () => new Date().toISOString()
   };
 
   const userBackend = new UserBackend(/** @type {any} */ ({}), mockFirestoreAdapter);
-  const notifBackend = new NotificationBackend(/** @type {any} */ ({}), mockFirestoreAdapter);
-  const socialBackend = new SocialBackend(/** @type {any} */ ({}), mockFirestoreAdapter, notifBackend);
-  const reviewBackend = new ReviewBackend(/** @type {any} */ ({}), mockFirestoreAdapter, notifBackend);
+  const socialBackend = new SocialBackend(/** @type {any} */ ({}), mockFirestoreAdapter);
+  const reviewBackend = new ReviewBackend(/** @type {any} */ ({}), mockFirestoreAdapter);
 
-  const socialRepo = new SocialRepository(socialBackend, userBackend, storage);
-  const notifRepo = new NotificationRepository(notifBackend, storage);
-  const reviewRepo = new ReviewRepository(reviewBackend, userBackend, storage);
+  const reviewRepo = new ReviewRepository(reviewBackend, storage);
   const userRepo = new UserRepository(userBackend, storage, {
-    seriesRepository: seriesRepo,
-    movieRepository: movieRepo,
-    socialRepository: socialRepo,
-    notificationRepository: notifRepo,
     reviewRepository: reviewRepo
   });
 
@@ -207,30 +205,27 @@ async function main() {
   assert.ok(mockFirestoreDocs.get('users:user_2').friends.includes('user_1'));
   console.log('✓ Validazioni anti-duplicato, auto-amicizia e accettazione richiesta inversa verificate.');
 
-  // 1.7 Ciclo di Vita Offline Write -> Sincronizzazione al Rientro Online
-  divider('1.7 Situazione Limite: Modifiche Offline (pendingSync=true) e Riconnessione');
+  // 1.7 Ciclo di Vita Offline Read-Only vs Scritture Online-Only
+  divider('1.7 Situazione Limite: Letture Offline da Cache e Rifiuto Scritture');
   BaseRepository.setGlobalOnlineOverride(true);
   const user = await userRepo.saveUser({ uid: 'sync_user', email: 'sync@cameos.app' }, 'sync_user');
   assert.ok(user instanceof User);
 
-  // Vai offline e modifica preferenze
   BaseRepository.setGlobalOnlineOverride(false);
-  const offlineModified = await userRepo.addToWatchlist('sync_user', { id: 550, mediaType: 'movie' });
-  assert.equal(offlineModified.watchlist.length, 1);
-
-  const localRecord = await storage.get(STORES.USERS, 'user:sync_user');
-  assert.equal(localRecord.pendingSync, true, 'pendingSync deve essere true offline');
-  assert.equal((mockFirestoreDocs.get('users:sync_user')?.watchlist || []).length, 0, 'Firestore ancora invariato');
-
-  // Torna online e recupera utente -> sync automatico
-  BaseRepository.setGlobalOnlineOverride(true);
-  const syncedUser = await userRepo.getUser('sync_user');
-  assert.equal(syncedUser.watchlist.length, 1);
-  assert.equal(mockFirestoreDocs.get('users:sync_user').watchlist.length, 1, 'Firestore sincronizzato');
-
-  const postSyncLocal = await storage.get(STORES.USERS, 'user:sync_user');
-  assert.equal(postSyncLocal.pendingSync, false, 'pendingSync deve tornare false dopo sync');
-  console.log('✓ Sincronizzazione riconnessione verificata: modifiche offline riversate su Firestore con pendingSync=false.');
+  const cachedUser = await userRepo.getUser('sync_user');
+  assert.equal(cachedUser?.uid, 'sync_user', 'La lettura offline deve servire la cache IndexedDB');
+  await assert.rejects(
+    () => userRepo.changePreference('sync_user', 'watchlist', { id: 550, mediaType: 'movie' }, true),
+    /offline/i,
+    'Le scritture preferenze offline devono essere rifiutate'
+  );
+  await assert.rejects(
+    () => userRepo.updateUser('sync_user', { language: 'en-US' }),
+    /offline/i,
+    'Le scritture profilo offline devono essere rifiutate'
+  );
+  assert.equal((mockFirestoreDocs.get('users:sync_user')?.watchlist || []).length, 0, 'Firestore invariato');
+  console.log('✓ Modalità offline read-only verificata: cache leggibile e scritture bloccate.');
 
   // =========================================================================
   // FASE 2: ISPEZIONE DEI CONTRATTI DI RITORNO PER LA UI DEI COMPONENTI JSX
@@ -383,17 +378,15 @@ async function main() {
     loading: homeMovieVm.state.loading || homeSeriesVm.state.loading
   });
 
-  // 2.6 Contratto Utente, Social, Notifiche e Recensioni
+  // 2.6 Contratto Utente, Social e Recensioni
   const reviewResult = await reviewRepo.saveReview('sync_user', {
     mediaType: 'movie',
     mediaId: 299534,
     rating: 4.5,
-    text: 'Recensione test per verifica contratto UI',
-    liked: true
+    text: 'Recensione test per verifica contratto UI'
   });
 
   const mediaStats = await reviewRepo.getMediaStats({ mediaType: 'movie', mediaId: 299534 });
-  const notifications = await notifRepo.getUserNotifications('user_2');
 
   printContract('Review (Recensione utente)', {
     id: reviewResult.review.id,
@@ -401,7 +394,6 @@ async function main() {
     targetKey: reviewResult.review.targetKey,
     rating: reviewResult.review.rating,
     text: reviewResult.review.text,
-    liked: reviewResult.review.liked,
     likesCount: reviewResult.review.likesCount,
     createdAt: reviewResult.review.createdAt
   });
@@ -413,16 +405,6 @@ async function main() {
     averageRating: mediaStats.averageRating,
     likesCount: mediaStats.likesCount,
     watchlistedCount: mediaStats.watchlistCount
-  });
-
-  printContract('Notification (Notifica Utente)', {
-    id: notifications[0]?.id,
-    recipientUid: notifications[0]?.recipientUid,
-    type: notifications[0]?.type,
-    title: notifications[0]?.title,
-    message: notifications[0]?.message,
-    read: notifications[0]?.read,
-    createdAt: notifications[0]?.createdAt
   });
 
   storage.close();

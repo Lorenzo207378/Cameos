@@ -15,6 +15,8 @@ import { useElementOuterHeight } from '../../utils/dom/domUtils.js';
  * @param {Array<Object>} props.items
  * @param {'movie'|'tv'|'mixed'} props.type
  * @param {boolean} [props.upcoming=false]
+ * @param {boolean} [props.showRating=true]
+ * @param {boolean} [props.showCameos=true]
  * @param {boolean} [props.hasMore=false]
  * @param {boolean} [props.isLoadingMore=false]
  * @param {Error|string|Object|null} [props.error=null]
@@ -33,6 +35,8 @@ export default function MediaCategoryLayout({
   items,
   type,
   upcoming = false,
+  showRating = true,
+  showCameos = true,
   hasMore = false,
   isLoadingMore = false,
   error = null,
@@ -109,6 +113,8 @@ export default function MediaCategoryLayout({
                   item={item}
                   type={type === 'mixed' ? (item.mediaType === 'movie' ? 'movie' : 'tv') : type}
                   showType={type === 'mixed'}
+                  showRating={showRating}
+                  showCameos={showCameos}
                   upcoming={upcoming}
                 />
               ))}
@@ -185,6 +191,8 @@ MediaCategoryLayout.propTypes = {
   items: PropTypes.array.isRequired,
   type: PropTypes.oneOf(['movie', 'tv', 'mixed']).isRequired,
   upcoming: PropTypes.bool,
+  showRating: PropTypes.bool,
+  showCameos: PropTypes.bool,
   hasMore: PropTypes.bool,
   isLoadingMore: PropTypes.bool,
   error: PropTypes.oneOfType([

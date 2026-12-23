@@ -70,7 +70,7 @@ La Repository centralizza **TTL, deduplicazione delle richieste concorrenti, per
 
 #### Store IndexedDB, chiavi di cache e inserimento senza sovrascrittura
 
-Database: `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js)).
+Database: `cameos_pwa_db` ([IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js)).
 
 | Repository & Metodo | Store principale | Formato `cacheKey` | Effetti secondari di salvataggio |
 | :--- | :--- | :--- | :--- |

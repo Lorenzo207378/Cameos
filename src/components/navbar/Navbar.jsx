@@ -90,7 +90,7 @@ NavbarAuthControls.propTypes = {
 };
 
 export default function Navbar() {
-    const { user, userProfile, avatarDataUrl, loading } = useAuth();
+    const { user, userProfile, loading } = useAuth();
     const { t } = useTranslation();
     const { pathname: currentPath } = useLocation();
 
@@ -107,7 +107,7 @@ export default function Navbar() {
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    const avatarUrl = avatarDataUrl || userProfile?.photoURL || user?.photoURL || null;
+    const avatarUrl = userProfile?.photoURL || user?.photoURL || null;
     const displayName = userProfile?.username || user?.displayName || null;
     const isAuthPage = currentPath === APP_ROUTES.login;
     const isNoMarginBottom = FLUSH_NAVBAR_PATHS.some((path) => matchPath(path, currentPath));

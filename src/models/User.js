@@ -1,3 +1,5 @@
+import { normalizeTimestamp } from './utils/modelUtils.js';
+
 /**
  * User
  * Modello di dominio che rappresenta l'utente dell'applicazione.
@@ -9,7 +11,7 @@ export class User {
   constructor(data = {}) {
     this.uid = data.uid || null;
     this.email = data.email || null;
-    this.username = data.username || null;
+    this.username = typeof data.username === 'string' ? data.username.trim() || null : null;
     this.photoURL = data.photoURL || null;
     this.language = data.language || 'it-IT';
     this.friends = Array.isArray(data.friends) ? [...data.friends] : [];
@@ -17,7 +19,7 @@ export class User {
     this.favorites = Array.isArray(data.favorites) ? [...data.favorites] : [];
     this.watched = Array.isArray(data.watched) ? [...data.watched] : [];
     this.reviews = Array.isArray(data.reviews) ? [...data.reviews] : [];
-    this.createdAt = data.createdAt || null;
-    this.updatedAt = data.updatedAt || null;
+    this.createdAt = normalizeTimestamp(data.createdAt) || null;
+    this.updatedAt = normalizeTimestamp(data.updatedAt) || null;
   }
 }

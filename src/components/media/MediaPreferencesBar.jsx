@@ -3,6 +3,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useDevice } from '../../contexts/DeviceContext.jsx';
+import { useNetwork } from '../../contexts/NetworkContext.jsx';
 import { useUserViewModel } from '../../viewmodel/useViewModel.js';
 import { normalizeMediaReference, isSameMediaTarget } from '../../models/utils/modelUtils.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
@@ -74,6 +75,7 @@ export default function MediaPreferencesBar({
   const { user, userProfile, refreshUserProfile } = useAuth();
   const { t } = useTranslation();
   const { isMobile } = useDevice();
+  const { isOffline } = useNetwork();
   const navigate = useNavigate();
   const {
     currentUser,
@@ -111,6 +113,10 @@ export default function MediaPreferencesBar({
       return;
     }
     if (!targetInfo) return;
+    if (isOffline) {
+      setFeedback({ targetKey, guest: false, error: t('preferences.offlineError') });
+      return;
+    }
 
     const { user: updated, error } = await togglePreference(field, targetInfo);
     if (updated) {

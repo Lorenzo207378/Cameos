@@ -25,7 +25,7 @@ import '../css/pages/profile.css';
 const EMPTY_LIST = [];
 
 export default function Profile() {
-  const { user, userProfile, avatarDataUrl, loading: authLoading, logout } = useAuth();
+  const { user, userProfile, loading: authLoading, logout } = useAuth();
   const { isMobile } = useDevice();
   const { t, normalizedLang, setLanguage } = useTranslation();
   const prefersReducedMotion = useReducedMotion();
@@ -156,7 +156,7 @@ export default function Profile() {
 
   const avatarUrl = isVisitor
     ? (profileData?.photoURL || null)
-    : (avatarDataUrl || profileData?.photoURL || user.photoURL || null);
+    : (profileData?.photoURL || user.photoURL || null);
   const displayName = isVisitor
     ? (profileData?.username || profileData?.uid || t('nav.user'))
     : (profileData?.username || user.displayName || t('nav.user'));

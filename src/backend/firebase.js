@@ -41,4 +41,3 @@ function createFirestore(firebaseApp) {
 }
 
 export const db = createFirestore(app);
-export default app;

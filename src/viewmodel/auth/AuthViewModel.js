@@ -7,7 +7,6 @@ const AUTH_BOOTSTRAP_TIMEOUT_MS = 1500;
  * @typedef {Object} AuthViewModelState
  * @property {import('firebase/auth').User|null} user
  * @property {import('../../models/User.js').User|null} userProfile
- * @property {string|null} avatarDataUrl
  * @property {boolean} loading
  * @property {string|null} error
  * @property {boolean} isOffline
@@ -16,8 +15,8 @@ const AUTH_BOOTSTRAP_TIMEOUT_MS = 1500;
 
 /**
  * AuthViewModel
- * ViewModel MVVM puro per la gestione della sessione di autenticazione,
- * sincronizzazione offline del profilo e operazioni di login/logout/onboarding.
+ * ViewModel MVVM puro per la gestione della sessione di autenticazione
+ * e operazioni di login/logout/onboarding.
  */
 export class AuthViewModel extends BaseViewModel {
   /** @type {import('../../repository/auth/AuthRepository.js').AuthRepository} */
@@ -32,7 +31,6 @@ export class AuthViewModel extends BaseViewModel {
       {
         user: null,
         userProfile: null,
-        avatarDataUrl: null,
         loading: Boolean(repository.isConfigured())
       },
       options
@@ -40,8 +38,6 @@ export class AuthViewModel extends BaseViewModel {
     this.repository = repository;
     this._active = false;
     this._sessionId = 0;
-    /** @type {ReturnType<typeof setTimeout>|null} */
-    this._avatarCacheTimer = null;
   }
 
   /**
@@ -85,7 +81,6 @@ export class AuthViewModel extends BaseViewModel {
       this.setState({
         user: currentUser,
         userProfile: null,
-        avatarDataUrl: null,
         loading: Boolean(activeUid)
       });
 
@@ -100,21 +95,12 @@ export class AuthViewModel extends BaseViewModel {
         const cachedProfile = await this.repository.getSessionUser(activeUid);
         if (!isCurrentSession(currentSessionId, activeUid)) return;
         const domainUser = cachedProfile || await this.repository.saveSessionUser(currentUser);
-        if (!isCurrentSession(currentSessionId, activeUid)) return;
-
-        const photoURL = domainUser?.photoURL || currentUser?.photoURL || null;
-        const cachedAvatar = photoURL
-          ? await this.repository.getCachedSessionAvatar(activeUid, photoURL)
-          : null;
         if (isCurrentSession(currentSessionId, activeUid)) {
-          this.setState({ userProfile: domainUser, avatarDataUrl: cachedAvatar, loading: false });
-          if (photoURL && !cachedAvatar) {
-            this._scheduleAvatarCache(activeUid, photoURL, currentSessionId);
-          }
+          this.setState({ userProfile: domainUser, loading: false });
         }
       } catch {
         if (isCurrentSession(currentSessionId, activeUid)) {
-          this.setState({ userProfile: null, avatarDataUrl: null, loading: false });
+          this.setState({ userProfile: null, loading: false });
         }
       }
     };
@@ -129,87 +115,8 @@ export class AuthViewModel extends BaseViewModel {
       this._active = false;
       this._sessionId += 1;
       clearTimeout(fallbackTimer);
-      this._clearAvatarCacheTimer();
       unsubscribe();
     };
-  };
-
-  /** @private */
-  _clearAvatarCacheTimer() {
-    if (this._avatarCacheTimer !== null) {
-      clearTimeout(this._avatarCacheTimer);
-      this._avatarCacheTimer = null;
-    }
-  }
-
-  /**
-   * Differisce il download/encoding base64 dell'avatar dopo il primo paint per evitare picchi di memoria su mobile/iOS.
-   * @private
-   * @param {string} uid
-   * @param {string} photoURL
-   * @param {number} sessionId
-   */
-  _scheduleAvatarCache(uid, photoURL, sessionId) {
-    this._clearAvatarCacheTimer();
-    this._avatarCacheTimer = setTimeout(() => {
-      this._avatarCacheTimer = null;
-      void this._cacheSessionAvatar(uid, photoURL, sessionId);
-    }, 1500);
-  }
-
-  /**
-   * Salva in background la Data URL dell'avatar in IndexedDB per la sessione corrente.
-   * @private
-   * @param {string} uid
-   * @param {string|null|undefined} photoURL
-   * @param {number} sessionId
-   * @returns {Promise<void>}
-   */
-  async _cacheSessionAvatar(uid, photoURL, sessionId) {
-    if (!uid || !photoURL) return;
-    try {
-      const dataUrl = await this.repository.cacheSessionAvatar(uid, photoURL);
-      if (
-        dataUrl
-        && this._active
-        && this._sessionId === sessionId
-        && this.repository.getCurrentAuthUser()?.uid === uid
-      ) {
-        this.setState({ avatarDataUrl: dataUrl });
-      }
-    } catch {
-      // Cache avatar best-effort
-    }
-  }
-
-  /**
-   * Sincronizza le modifiche offline pendenti del profilo nella sessione attiva.
-   * @returns {Promise<import('../../models/User.js').User|null>}
-   */
-  syncPendingChanges = () => {
-    if (!this._active) return Promise.resolve(null);
-    const currentUser = this.repository.getCurrentAuthUser();
-    const onlineUid = currentUser?.uid;
-    const currentSessionId = this._sessionId;
-    if (!onlineUid) return Promise.resolve(null);
-
-    return this.repository.syncPendingChanges(onlineUid)
-      .then((synced) => {
-        if (
-          synced
-          && this._active
-          && this._sessionId === currentSessionId
-          && this.repository.getCurrentAuthUser()?.uid === onlineUid
-        ) {
-          this.setState({ userProfile: synced });
-          const photoURL = synced.photoURL || currentUser?.photoURL || null;
-          if (photoURL && !this.state.avatarDataUrl) {
-            void this._cacheSessionAvatar(onlineUid, photoURL, currentSessionId);
-          }
-        }
-        return synced;
-      })
-      .catch(() => null);
   };
 
   /**
@@ -228,9 +135,6 @@ export class AuthViewModel extends BaseViewModel {
       && this.repository.getCurrentAuthUser()?.uid === uid
     ) {
       this.setState({ userProfile: updated });
-      if (updated?.photoURL) {
-        void this._cacheSessionAvatar(uid, updated.photoURL, currentSessionId);
-      }
     }
     return updated;
   };
@@ -245,10 +149,6 @@ export class AuthViewModel extends BaseViewModel {
     if (!uid) return;
     if (!profile || profile.uid === uid) {
       this.setState({ userProfile: profile || null });
-      const photoURL = profile?.photoURL || currentUser?.photoURL || null;
-      if (photoURL) {
-        void this._cacheSessionAvatar(uid, photoURL, this._sessionId);
-      }
     }
   };
 

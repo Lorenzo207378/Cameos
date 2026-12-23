@@ -193,8 +193,6 @@ export class SeriesRepository extends MediaCatalogRepository {
     return this._executeEntityDetails(Season, {
       storeName: STORES.SEASONS,
       entityKey: this._seasonKey(seriesId, seasonNumber, lang),
-      indexName: 'seasonKey',
-      indexValue: [Number(seriesId), Number(seasonNumber)],
       extraFields: {
         seriesId: Number(seriesId),
         seasonNumber: Number(seasonNumber)
@@ -205,7 +203,7 @@ export class SeriesRepository extends MediaCatalogRepository {
       fetchRemote: () => this.backend.getSeasonDetails({ ...params, language: lang }),
       onSave: async (freshSeason, savedLang) => {
         const episodeRecords = (freshSeason.episodes || []).map((ep) => ({
-          cacheKey: this._episodeKey(seriesId, seasonNumber, ep.episodeNumber, savedLang) + ':summary',
+          cacheKey: this._episodeKey(seriesId, seasonNumber, ep.episodeNumber, savedLang),
           seriesId: Number(seriesId),
           seasonNumber: Number(seasonNumber),
           episodeNumber: Number(ep.episodeNumber),
@@ -215,7 +213,9 @@ export class SeriesRepository extends MediaCatalogRepository {
         }));
 
         if (episodeRecords.length > 0) {
-          await this.storage.putMany(STORES.EPISODES, episodeRecords);
+          await this.storage.putMany(STORES.EPISODES, episodeRecords, {
+            shouldReplace: (existing) => !existing?.isComplete
+          });
         }
       }
     });
@@ -242,8 +242,6 @@ export class SeriesRepository extends MediaCatalogRepository {
     return this._executeEntityDetails(Episode, {
       storeName: STORES.EPISODES,
       entityKey: this._episodeKey(seriesId, seasonNumber, episodeNumber, lang),
-      indexName: 'episodeKey',
-      indexValue: [Number(seriesId), Number(seasonNumber), Number(episodeNumber)],
       extraFields: {
         seriesId: Number(seriesId),
         seasonNumber: Number(seasonNumber),

@@ -52,14 +52,11 @@ Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeries
 
 ### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `SeriesRepository`)
 
-`SeriesRepository.getEpisodeDetails` ([SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L295-L316)) delega integralmente a [BaseRepository._executeEntityDetails](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L343-L382) su `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js)):
+[SeriesRepository.getEpisodeDetails](../../src/repository/series/SeriesRepository.js) e `getSeasonDetails` scrivono in `STORES.EPISODES` con la stessa chiave `episode:<seriesId>:<seasonNumber>:<episodeNumber>:<lang>`.
 
-| Store | Chiave completa (`isComplete: true`) | Chiave sommario (`isComplete: false`) | Indice fallback offline | TTL / Dedup |
-| :--- | :--- | :--- | :--- | :--- |
-| `STORES.EPISODES` | `episode:<seriesId>:<seasonNumber>:<episodeNumber>:<lang>` (`:basic` se `appendCredits: false`) | `episode:<seriesId>:<seasonNumber>:<episodeNumber>:<lang>:summary` (scritta da `getSeasonDetails`) | `episodeKey` `[seriesId, seasonNumber, episodeNumber]` | 5 min + dedup in-flight |
-
-- **Coabitazione non distruttiva con i sommari di stagione**: `getSeasonDetails` ([SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js)) salva gli episodi della stagione con suffisso `:summary` (`isComplete: false`) per ciascuna lingua, lasciando intatti i record completi (`isComplete: true`) comprensivi di `crew`, `cast`, `cameos` e `trailers`.
-- **Network-First + Fallback offline isolato per lingua (`_getLocalEntity`)**: anche su retry (`force: true`), in assenza di rete legge da `STORES.EPISODES` filtrando strettamente `record.language === lang` (preferendo `isComplete: true` rispetto a `:summary` nella stessa lingua) e re-idratando `new Episode(record.data)` (`Cameo`, `Trailer`, `crew`). Non esiste alcun fallback cross-lingua: se offline manca la copia nella lingua attiva lancia un errore gestito dalla UI tramite `PageNotFound` con pulsante `Riprova`. Per il flusso completo vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
+- Il sommario di stagione aggiorna un episodio solo se assente o parziale; una richiesta leggera diretta del profilo sostituisce invece anche un episodio scaduto, preservando un dettaglio completo ancora fresco nella stessa transazione.
+- La pagina riusa il dettaglio completo per 5 minuti. Le richieste simultanee dello stesso livello condividono la `Promise`.
+- Offline o su errore, anche con `force: true`, [BaseRepository](../../src/repository/BaseRepository.js) ricostruisce `Episode` dalla copia disponibile nella lingua attiva. Se manca, la pagina mostra `Riprova`. Vedi la [guida della cache](../repository-and-cache.md).
 
 ---
 

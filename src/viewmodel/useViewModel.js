@@ -8,7 +8,6 @@ import { SearchViewModel } from './search/SearchViewModel.js';
 import { UserViewModel } from './user/UserViewModel.js';
 import { AuthViewModel } from './auth/AuthViewModel.js';
 import { SocialViewModel } from './social/SocialViewModel.js';
-import { NotificationViewModel } from './notifications/NotificationViewModel.js';
 import { ReviewViewModel } from './reviews/ReviewViewModel.js';
 
 /**
@@ -198,10 +197,6 @@ export function useSocialViewModel({ language = 'it-IT', repository = undefined 
       : getSharedInstance('social', () => new SocialViewModel(undefined, { language }))),
     { language }
   );
-}
-
-export function useNotificationViewModel({ language = 'it-IT', repository = undefined } = {}) {
-  return useViewModel(() => new NotificationViewModel(repository, { language }), { language });
 }
 
 /**

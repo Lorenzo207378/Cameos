@@ -193,10 +193,10 @@ export class SocialRepository extends BaseRepository {
   /**
    * Rifiuta o annulla una richiesta di amicizia (richiede connettività)
    * @param {string} requestId
-   * @param {string|null} [actingUid=null]
+   * @param {string} actingUid
    * @returns {Promise<void>}
    */
-  async rejectFriendRequest(requestId, actingUid = null) {
+  async rejectFriendRequest(requestId, actingUid) {
     return this._runOnline(
       `friend_requests:reject:${requestId}`,
       'rifiutare richieste di amicizia',

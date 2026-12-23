@@ -11,8 +11,8 @@ Per la costruzione delle chiamate HTTP verso TMDB, i parametri `append_to_respon
 
 ## 1. Gerarchia dei Repository (SRP)
 
-- [IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js): wrapper W3C IndexedDB (`cameos_pwa_db` v3) con fallback in-memory automatico nei test Node headless. Ogni object store usa `cacheKey` come chiave primaria e definisce indici secondari dichiarativi (`STORE_INDEXES`).
-- [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js): motore unico di **deduplicazione in-flight**, **TTL (`CATALOG_CACHE_TTL_MS = 300_000 ms` = 5 min)**, **Network-First con fallback offline**, salvataggio non distruttivo delle liste (`_cacheEntitiesFromList`) e gestione dettagli entità (`_executeEntityDetails`, `_getLocalEntity`).
+- [IndexedDBService.js](../src/storage/IndexedDBService.js) gestisce `cameos_pwa_db` v4. Ogni store ha `cacheKey` come chiave primaria. I test Node senza IndexedDB usano la memoria.
+- [BaseRepository.js](../src/repository/BaseRepository.js) gestisce richieste concorrenti, TTL di 5 minuti, fallback offline, salvataggio delle liste e dettagli delle entità.
 - [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js): estende `BaseRepository` con le operazioni condivise di catalogo paginato (`_executeMediaCatalogPage`) e ricerca media per titolo (`_executeMediaSearch`).
 - Repository di dominio: [MovieRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js), [SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js), [PersonRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/person/PersonRepository.js).
 
@@ -25,7 +25,7 @@ Tutte le letture di catalogo e dettagli passano attraverso la stessa pipeline de
 ```mermaid
 flowchart TD
     Start["Richiesta Repository\n(es. getMovieDetails { movieId: 550, language: 'it-IT', force })"] --> Norm["Normalizza lingua: 'it' -> 'it-IT'\nCostruisce cacheKey univoca con lingua\n(es. movie:550:it-IT)"]
-    Norm --> Dedup{"Chiave gia' in volo\nin _catalogRequests?"}
+    Norm --> Dedup{"Stessa risorsa, lingua e livello di dettaglio\ngià richiesti?"}
     Dedup -- "Si'" --> Share["Restituisce la Promise in corso\n(0 chiamate extra)"]
     Dedup -- "No" --> Force{"force === true?"}
 
@@ -37,7 +37,7 @@ flowchart TD
     Force -- "Si'" --> Online
 
     Online -- "Si'" --> Fetch["Chiama Backend -> ApiService\n(1 sola GET nella lingua normalizzata)"]
-    Fetch -- "OK" --> Save["saveLocal(freshData)\nSalva/sovrascrive SOLO la copia di quella lingua\ncon nuovo cachedAt / updatedAt (TTL reset 300s)"]
+    Fetch -- "OK" --> Save["Scrive sulla chiave della lingua attiva\nUn record scaduto viene sostituito;\nuna risposta leggera conserva solo un dettaglio completo fresco"]
     Save --> ReturnFresh["Restituisce dati freschi"]
 
     Fetch -- "Errore di rete / HTTP" --> FallbackErr["getLocal(): cerca in IndexedDB\nSOLO nella lingua richiesta"]
@@ -54,18 +54,15 @@ flowchart TD
 1. **Normalizzazione lingua e coerenza della chiave**:
    Ogni Repository normalizza la lingua una volta sola con `this.normalizeLanguage(language)` (`'it'` / `'it-IT'` → `'it-IT'`; `'en'` / `'en-US'` → `'en-US'`) e usa la **stessa** stringa normalizzata sia nella `cacheKey` di IndexedDB sia nel parametro `language` passato al Backend.
 2. **Deduplicazione in-flight (`this._catalogRequests`)**:
-   La chiave di deduplicazione è `${storeName}:${cacheKey}`. Richieste simultanee (es. React StrictMode in sviluppo o più componenti montati insieme) condividono la stessa `Promise`; al completamento (successo o errore), il blocco `finally` rimuove sempre la chiave dalla mappa.
+   Le richieste simultanee per la stessa risorsa, lingua e livello di dettaglio condividono la `Promise`. Il prefisso `full:` distingue le richieste complete soltanto nella mappa in memoria. `finally` libera la voce al termine della richiesta.
 3. **Valutazione del TTL (`CATALOG_CACHE_TTL_MS = 5 * 60 * 1000`)** ([catalogCache.js](file:///C:/GitHub_Repositories/Cameos/src/repository/catalogCache.js)):
    - Il timestamp letto è `record.cachedAt ?? record.updatedAt`.
    - Un record è considerato fresco se `Date.now() - timestamp < 300_000`.
    - **Importante**: su `TTL HIT` il record viene restituito direttamente **senza** riscriverlo in IndexedDB, quindi la finestra di 5 minuti è una scadenza fissa dalla scrittura (non uno sliding TTL infinito).
 4. **Validità strutturale del record (`isRecordValid`)**:
    - Per le liste in `STORES.QUERIES`: basta che il record esista ed entro TTL.
-   - Per i dettagli entità (`_executeEntityDetails`, [BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L368)):
-     ```js
-     isRecordValid: (record) => Boolean(record?.cachedAt) && (!isComplete || Boolean(record?.isComplete))
-     ```
-     Questo garantisce che un record sommario (`isComplete: false`, privo di `cachedAt`) inserito da una lista catalogo **non venga mai scambiato per un dettaglio completo valido** quando si apre la scheda dettaglio online.
+   - Una richiesta leggera riusa qualsiasi record fresco della lingua attiva, inclusi i sommari dei caroselli e delle stagioni.
+   - Una richiesta completa richiede `isComplete: true` e un `cachedAt` valido. Online, se la voce è parziale o scaduta, il repository scarica i dettagli.
 5. **Comportamento di `force: true` (pulsante "Riprova")**:
    - **Online**: salta il controllo TTL e forza una nuova richiesta remota.
    - **Offline**: salta comunque la rete (non spreca un tentativo destinato a fallire) e prova il recupero locale per la lingua richiesta.
@@ -74,15 +71,17 @@ flowchart TD
 
 ## 3. Schema IndexedDB e Formato Esatto delle `cacheKey` per Lingua
 
-Ogni risorsa può avere **più copie indipendenti in cache**, una per lingua. Nessuna operazione in una lingua tocca, sovrascrive o invalida i record di un'altra lingua.
+Ogni entità ha **una sola chiave per lingua**. `isComplete` indica se contiene i dettagli completi. Un record scaduto viene sempre sostituito dal nuovo fetch (completo o leggero). Se esiste già un dettaglio completo **ancora fresco**, una risposta leggera non lo sovrascrive (anche in caso di richieste concorrenti). Il controllo avviene nella stessa transazione IndexedDB della scrittura.
+
+Durante il passaggio a v4, IndexedDB riunisce le vecchie chiavi `:basic` e `:summary` sotto quella della risorsa. Conserva il dettaglio completo o, in sua assenza, la copia leggera più recente. Mantiene i timestamp originali.
 
 | Store IndexedDB | Indici secondari | Formato `cacheKey` | `isComplete` | Timestamp TTL | Scritto da |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| `STORES.MOVIES` (`movies`) | `id`, `language` | `movie:<id>:<lang>` (dettaglio o sommario da lista)<br>`movie:<id>:<lang>:basic` (`appendCredits: false`) | `true` (dettaglio)<br>`false` (lista / basic) | `cachedAt` (dettaglio/basic)<br>`updatedAt` (sommario lista) | `MovieRepository.getMovieDetails`, `_cacheEntitiesFromList` |
-| `STORES.SERIES` (`series`) | `id`, `language` | `series:<id>:<lang>`<br>`series:<id>:<lang>:basic` | `true` / `false` | `cachedAt` / `updatedAt` | `SeriesRepository.getSeriesDetails`, `_cacheEntitiesFromList` |
-| `STORES.SEASONS` (`seasons`) | `seriesId`, `seasonKey: [seriesId, seasonNumber]` | `season:<seriesId>:<seasonNumber>:<lang>`<br>`...:basic` | `true` / `false` | `cachedAt` | `SeriesRepository.getSeasonDetails` |
-| `STORES.EPISODES` (`episodes`) | `seriesId`, `episodeKey: [seriesId, seasonNumber, episodeNumber]` | `episode:<seriesId>:<season>:<ep>:<lang>`<br>`...:basic`<br>`...:summary` (da lista stagione) | `true` (dettaglio)<br>`false` (basic / summary) | `cachedAt` (dettaglio)<br>`updatedAt` (summary) | `SeriesRepository.getEpisodeDetails`, `getSeasonDetails` (`onSave`) |
-| `STORES.PERSONS` (`persons`) | `id`, `language` | `person:<id>:<lang>`<br>`person:<id>:<lang>:basic` | `true` / `false` | `cachedAt` | `PersonRepository.getPersonProfile` |
+| `STORES.MOVIES` (`movies`) | `id`, `language` | `movie:<id>:<lang>` | `true` / `false` | `cachedAt` / `updatedAt` | `MovieRepository.getMovieDetails`, `_cacheEntitiesFromList` |
+| `STORES.SERIES` (`series`) | `id`, `language` | `series:<id>:<lang>` | `true` / `false` | `cachedAt` / `updatedAt` | `SeriesRepository.getSeriesDetails`, `_cacheEntitiesFromList` |
+| `STORES.SEASONS` (`seasons`) | `seriesId`, `seasonKey: [seriesId, seasonNumber]` | `season:<seriesId>:<seasonNumber>:<lang>` | `true` / `false` | `cachedAt` | `SeriesRepository.getSeasonDetails` |
+| `STORES.EPISODES` (`episodes`) | `seriesId`, `episodeKey: [seriesId, seasonNumber, episodeNumber]` | `episode:<seriesId>:<season>:<ep>:<lang>` | `true` / `false` | `cachedAt` / `updatedAt` | `SeriesRepository.getEpisodeDetails`, `getSeasonDetails` |
+| `STORES.PERSONS` (`persons`) | `id`, `language` | `person:<id>:<lang>` | `true` / `false` | `cachedAt` | `PersonRepository.getPersonProfile` |
 | `STORES.QUERIES` (`queries`) | *(nessuno)* | `<prefix>:<parametri ordinati alfabeticamente>&language=<lang>`<br>Es. `category_movies_action:categoryKey=action&language=it-IT&page=1`<br>Es. `trending_movies:language=en-US&limit=10&page=1` | *(n/a)* | `updatedAt` / `cachedAt` | `MediaCatalogRepository._executeMediaCatalogPage` |
 
 > **Nota Camei (Opzione 1A):** [CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js) deriva i camei di film, serie TV, episodi e carriera persona in modo 100% sincrono dai modelli già caricati (`Movie`, `Series`, `Episode`, `Person`) senza Repository, Backend, I/O né store dedicato (`CameoRepository`, `CameoBackend` e `STORES.CAMEOS` rimossi).
@@ -112,7 +111,7 @@ Quando una pagina catalogo (`discover`, `upcoming`, `category`, `trending`, `sea
      - La copia `movie:550:it-IT` ha chiave distinta, quindi non viene mai letta né modificata da una lista `en-US`.
 3. **Upgrade a record completo**:
    - Quando l'utente apre `/movie/550` in `en-US` online, `MovieRepository.getMovieDetails` trova `movie:550:en-US` con `isComplete: false` (e senza `cachedAt`) → `isRecordValid` restituisce `false` → scarica il dettaglio completo in `en-US` e sovrascrive `movie:550:en-US` con `isComplete: true` e `cachedAt = Date.now()`.
-   - Lo stesso vale per `SeriesRepository.getSeasonDetails`, che salva gli episodi della stagione come `episode:<seriesId>:<season>:<ep>:<lang>:summary` (`isComplete: false`), tenendoli separati dal record completo `episode:<seriesId>:<season>:<ep>:<lang>`.
+   - `SeriesRepository.getSeasonDetails` salva il sommario su `episode:<seriesId>:<season>:<ep>:<lang>` solo se la voce manca o è parziale. Un episodio completo mantiene anche il proprio TTL.
 
 ---
 
@@ -120,10 +119,7 @@ Quando una pagina catalogo (`discover`, `upcoming`, `category`, `trending`, `sea
 
 Cameos è una WebApp pensata per funzionare online; la cache IndexedDB offre una navigazione offline **limitata ai contenuti già visitati nella lingua attiva**, senza mai mischiare lingue diverse:
 
-- **Dettagli (`BaseRepository._getLocalEntity`)** ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L171-L209)):
-  1. Controlla `exact` (`storage.get(storeName, exactKey)`). Se `exact.isComplete === true`, lo restituisce subito.
-  2. Altrimenti cerca sull'indice secondario filtrando **esclusivamente** `record.language === lang` (per preferire un record completo della stessa lingua rispetto a un `:basic` o `:summary`, oppure usare il sommario nella stessa lingua se è l'unica copia disponibile).
-  3. Se in IndexedDB non esiste alcuna copia per `lang` (anche se esiste una copia in un'altra lingua), restituisce `null` → `executeWithFallback` lancia un errore controllato offline e la UI mostra lo stato di errore con pulsante **Riprova**.
+- **Dettagli**. `BaseRepository._executeEntityDetails` legge la chiave esatta e ricostruisce il modello dai dati locali nella lingua richiesta. Se la rete manca o fallisce, può usare anche un record parziale o scaduto. Se la copia manca, la schermata riceve un errore e propone `Riprova`.
 - **Liste e Query di catalogo (`STORES.QUERIES`)**:
   - Lookup esatto per `cacheKey` contenente `language=<lang>`. Se assente offline → errore controllato.
 - **Ricerca Online / Offline (`MediaCatalogRepository._executeMediaSearch`, `PersonRepository.searchPeople`)**:

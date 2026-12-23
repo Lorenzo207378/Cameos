@@ -107,38 +107,6 @@ export class AuthRepository {
   }
 
   /**
-   * @param {string} uid
-   * @returns {Promise<import('../../models/User.js').User|null>}
-   */
-  syncPendingChanges(uid) {
-    return this.userRepository.syncPendingChanges(uid);
-  }
-
-  /**
-   * @param {string} uid
-   * @param {string|null} [photoURL=null]
-   * @returns {Promise<string|null>}
-   */
-  getCachedSessionAvatar(uid, photoURL = null) {
-    if (typeof this.userRepository.getCachedAvatar !== 'function') {
-      return Promise.resolve(null);
-    }
-    return this.userRepository.getCachedAvatar(uid, photoURL);
-  }
-
-  /**
-   * @param {string} uid
-   * @param {string|null|undefined} photoURL
-   * @returns {Promise<string|null>}
-   */
-  cacheSessionAvatar(uid, photoURL) {
-    if (typeof this.userRepository.cacheUserAvatar !== 'function') {
-      return Promise.resolve(null);
-    }
-    return this.userRepository.cacheUserAvatar(uid, photoURL);
-  }
-
-  /**
    * @param {import('firebase/auth').User} user
    * @returns {Promise<import('../../backend/auth/authShared.js').AuthOutcome>}
    */

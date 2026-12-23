@@ -1,5 +1,7 @@
 import { BaseViewModel } from '../base/BaseViewModel.js';
 import { userRepository as defaultUserRepository } from '../../repository/user/UserRepository.js';
+import { movieRepository as defaultMovieRepository } from '../../repository/movies/MovieRepository.js';
+import { seriesRepository as defaultSeriesRepository } from '../../repository/series/SeriesRepository.js';
 import { isSameMediaTarget, normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
 export const PROFILE_COLLECTION_KEYS = Object.freeze(['watchlist', 'favorites', 'watched']);
@@ -44,14 +46,7 @@ const EMPTY_USER_STATE = Object.freeze({
   resolvedFavorites: [],
   resolvedWatched: [],
   resolvedReviews: [],
-  friendsProfiles: [],
-  incomingFriendRequests: [],
-  outgoingFriendRequests: [],
-  notifications: [],
-  unreadNotificationsCount: 0,
-  mediaTargetKey: null,
-  mediaReviews: [],
-  currentMediaStats: null
+  friendsProfiles: []
 });
 
 /**
@@ -69,13 +64,6 @@ const EMPTY_USER_STATE = Object.freeze({
  * @property {Array<Object>} resolvedWatched
  * @property {Array<{ media: Object, review: Object|null }>} resolvedReviews
  * @property {Array<import('../../models/User.js').User>} friendsProfiles
- * @property {Array<any>} incomingFriendRequests
- * @property {Array<any>} outgoingFriendRequests
- * @property {Array<import('../../models/Notification.js').Notification>} notifications
- * @property {number} unreadNotificationsCount
- * @property {string|null} mediaTargetKey
- * @property {Array<import('../../models/Review.js').Review>} mediaReviews
- * @property {Object|null} currentMediaStats
  * @property {boolean} loading
  * @property {string|null} error
  * @property {boolean} isOffline
@@ -90,13 +78,28 @@ export class UserViewModel extends BaseViewModel {
   /** @type {import('../../repository/user/UserRepository.js').UserRepository} */
   repository;
 
+  /** @type {import('../../repository/movies/MovieRepository.js').MovieRepository} */
+  movieRepository;
+
+  /** @type {import('../../repository/series/SeriesRepository.js').SeriesRepository} */
+  seriesRepository;
+
   /**
    * @param {import('../../repository/user/UserRepository.js').UserRepository} [repository]
    * @param {Object} [options={}]
    */
-  constructor(repository = defaultUserRepository, options = {}) {
+  constructor(
+    repository = defaultUserRepository,
+    {
+      movieRepository = defaultMovieRepository,
+      seriesRepository = defaultSeriesRepository,
+      ...options
+    } = {}
+  ) {
     super({ ...EMPTY_USER_STATE }, options);
     this.repository = repository;
+    this.movieRepository = movieRepository;
+    this.seriesRepository = seriesRepository;
     this._latestProfileRequest = 0;
   }
 
@@ -214,17 +217,16 @@ export class UserViewModel extends BaseViewModel {
   /**
    * Carica il profilo utente e lo imposta come utente attivo
    * @param {string} uid
-   * @param {{ force?: boolean }} [options={}]
    * @returns {Promise<import('../../models/User.js').User|null>}
    */
-  loadUser = (uid, { force = false } = {}) => {
+  loadUser = (uid) => {
     if (!uid) {
       this.setState({ ...EMPTY_USER_STATE });
       return Promise.resolve(null);
     }
     return this.runAsync(
       'loadUser',
-      () => this.repository.getUser(uid, { force }),
+      () => this.repository.getUser(uid),
       (user) => this.mapUserToState(user)
     );
   };
@@ -276,7 +278,7 @@ export class UserViewModel extends BaseViewModel {
       ? this.state.currentUser
       : isVisitor
         ? await this.loadVisitorProfile(uid)
-        : await this.loadUser(uid, { force });
+        : await this.loadUser(uid);
 
     if (requestId !== this._latestProfileRequest) return null;
     if (!loadedUser) {
@@ -284,7 +286,7 @@ export class UserViewModel extends BaseViewModel {
       return null;
     }
 
-    await this.hydrateUserMediaLists({ language: targetLang, user: loadedUser, force });
+    await this._hydrateUserMediaLists({ language: targetLang, user: loadedUser, force });
     if (requestId !== this._latestProfileRequest) return null;
     this.setState({ loadedUid: uid, loadedLanguage: targetLang });
     return loadedUser;
@@ -325,10 +327,14 @@ export class UserViewModel extends BaseViewModel {
   updateProfile = (profileUpdates = {}) => {
     const uid = this.uid;
     if (!uid) throw new Error('Nessun utente attivo');
+    const updates = { ...profileUpdates };
+    if (updates.language !== undefined) {
+      updates.language = this.normalizeLanguage(updates.language);
+    }
     return this.runAsync(
       'updateProfile',
-      () => this.repository.updateProfile(uid, profileUpdates),
-      (user) => this.mapUserToState(user, { syncLanguage: profileUpdates.language !== undefined })
+      () => this.repository.updateUser(uid, updates),
+      (user) => this.mapUserToState(user, { syncLanguage: updates.language !== undefined })
     );
   };
 
@@ -342,22 +348,8 @@ export class UserViewModel extends BaseViewModel {
     if (!uid) throw new Error('Nessun utente attivo');
     return this.runAsync(
       'switchLanguage',
-      () => this.repository.updateLanguage(uid, language),
+      () => this.repository.updateUser(uid, { language: this.normalizeLanguage(language) }),
       (user) => this.mapUserToState(user, { syncLanguage: true })
-    );
-  };
-
-  /**
-   * Sincronizza su Firestore le modifiche offline pendenti
-   * @returns {Promise<import('../../models/User.js').User|null>}
-   */
-  syncOfflineChanges = () => {
-    const uid = this.uid;
-    if (!uid) throw new Error('Nessun utente attivo');
-    return this.runAsync(
-      'syncOfflineChanges',
-      () => this.repository.syncPendingChanges(uid),
-      (user) => (user ? this.mapUserToState(user) : {})
     );
   };
 
@@ -374,9 +366,10 @@ export class UserViewModel extends BaseViewModel {
   // PREFERENZE PERSONALI (Watchlist, Favorites, Watched)
   // ===========================================================================
 
-  _runPreferenceOp(key, repoMethod, item) {
-    if (!this.uid) throw new Error('Nessun utente attivo');
-    return this.runAsync(key, () => repoMethod(this.uid, item), (user) => ({
+  _runPreferenceOp(listKey, item, isAdded) {
+    const uid = this.uid;
+    if (!uid) throw new Error('Nessun utente attivo');
+    return this.runAsync(listKey, () => this.repository.changePreference(uid, listKey, item, isAdded), (user) => ({
       ...this.mapUserToState(user),
       loadedUid: null
     }));
@@ -390,7 +383,8 @@ export class UserViewModel extends BaseViewModel {
    * @returns {Promise<{ user: import('../../models/User.js').User|null, error: string|null }>}
    */
   togglePreference = async (listKey, item) => {
-    if (!this.uid) return { user: null, error: 'Nessun utente attivo' };
+    const uid = this.uid;
+    if (!uid) return { user: null, error: 'Nessun utente attivo' };
 
     let target;
     try {
@@ -399,12 +393,9 @@ export class UserViewModel extends BaseViewModel {
       return { user: null, error: err instanceof Error ? err.message : String(err) };
     }
 
-    const repoActions = {
-      watchlist: [this.repository.addToWatchlist, this.repository.removeFromWatchlist],
-      favorites: [this.repository.addToFavorites, this.repository.removeFromFavorites],
-      watched: [this.repository.addToWatched, this.repository.removeFromWatched]
-    }[listKey];
-    if (!repoActions) return { user: null, error: `Lista preferenze non valida: ${listKey}` };
+    if (!PROFILE_COLLECTION_KEYS.includes(listKey)) {
+      return { user: null, error: `Lista preferenze non valida: ${listKey}` };
+    }
 
     const currentList = this.state[listKey] || [];
     const wasPresent = currentList.some((entry) => isSameMediaTarget(entry, target));
@@ -416,8 +407,6 @@ export class UserViewModel extends BaseViewModel {
 
     this.setState({ [listKey]: applyPatch(currentList, !wasPresent) });
 
-    const [addMethod, removeMethod] = repoActions;
-    const repoCall = wasPresent ? removeMethod : addMethod;
     const opKey = `pref:${listKey}:${target.targetKey}`;
     const expectedSeq = (this._requestCounters.get(opKey) || 0) + 1;
     let opError = null;
@@ -426,7 +415,7 @@ export class UserViewModel extends BaseViewModel {
       opKey,
       async () => {
         try {
-          return await repoCall.call(this.repository, this.uid, target);
+          return await this.repository.changePreference(uid, listKey, target, !wasPresent);
         } catch (err) {
           opError = err instanceof Error ? err.message : String(err);
           throw err;
@@ -450,28 +439,71 @@ export class UserViewModel extends BaseViewModel {
     return { user: updated, error: null };
   };
 
-  addToWatchlist = (item) => this._runPreferenceOp('watchlist', (uid, target) => this.repository.addToWatchlist(uid, target), item);
-  removeFromWatchlist = (item) => this._runPreferenceOp('watchlist', (uid, target) => this.repository.removeFromWatchlist(uid, target), item);
+  addToWatchlist = (item) => this._runPreferenceOp('watchlist', item, true);
+  removeFromWatchlist = (item) => this._runPreferenceOp('watchlist', item, false);
   toggleWatchlist = (item) => this.togglePreference('watchlist', item).then((result) => result.user);
 
-  addToFavorites = (item) => this._runPreferenceOp('favorites', (uid, target) => this.repository.addToFavorites(uid, target), item);
-  removeFromFavorites = (item) => this._runPreferenceOp('favorites', (uid, target) => this.repository.removeFromFavorites(uid, target), item);
+  addToFavorites = (item) => this._runPreferenceOp('favorites', item, true);
+  removeFromFavorites = (item) => this._runPreferenceOp('favorites', item, false);
   toggleFavorite = (item) => this.togglePreference('favorites', item).then((result) => result.user);
 
-  addToWatched = (item) => this._runPreferenceOp('watched', (uid, target) => this.repository.addToWatched(uid, target), item);
-  removeFromWatched = (item) => this._runPreferenceOp('watched', (uid, target) => this.repository.removeFromWatched(uid, target), item);
+  addToWatched = (item) => this._runPreferenceOp('watched', item, true);
+  removeFromWatched = (item) => this._runPreferenceOp('watched', item, false);
   toggleWatched = (item) => this.togglePreference('watched', item).then((result) => result.user);
 
   /**
-   * Risolve gli ID salvati nelle liste utente (watchlist, favorites, watched, reviews) nei modelli completi TMDB/IDB.
-   * Deduplica gli ID condivisi tra più liste così ogni opera viene risolta una sola volta.
+   * Carica i dettagli di un singolo riferimento media dal repository di dominio competente.
+   * Per stagioni ed episodi recupera in parallelo la serie padre senza mutare la cache.
+   * @param {Object} target
+   * @param {string} language
+   * @param {boolean} [force=false]
+   * @returns {Promise<Object>}
+   */
+  async _loadMediaDetails(target, language, force = false) {
+    const { mediaType, mediaId, seasonNumber, episodeNumber } = target;
+    const lang = this.normalizeLanguage(language);
+    const forceOpt = force ? { force: true } : {};
+
+    if (mediaType === 'movie') {
+      return this.movieRepository.getMovieDetails({ movieId: mediaId, appendCredits: false, language: lang, ...forceOpt });
+    }
+    if (mediaType === 'tv') {
+      return this.seriesRepository.getSeriesDetails({ seriesId: mediaId, appendAggregateCredits: false, language: lang, ...forceOpt });
+    }
+
+    const isEpisode = mediaType === 'episode';
+    const entityPromise = isEpisode
+      ? this.seriesRepository.getEpisodeDetails({ seriesId: mediaId, seasonNumber, episodeNumber, appendCredits: false, language: lang, ...forceOpt })
+      : this.seriesRepository.getSeasonDetails({ seriesId: mediaId, seasonNumber: seasonNumber ?? 1, appendAggregateCredits: false, language: lang, ...forceOpt });
+    const seriesPromise = typeof this.seriesRepository.getSeriesDetails === 'function'
+      ? this.seriesRepository.getSeriesDetails({ seriesId: mediaId, appendAggregateCredits: false, language: lang, ...forceOpt }).catch(() => null)
+      : Promise.resolve(null);
+
+    const [entity, series] = await Promise.all([entityPromise, seriesPromise]);
+    if (!entity || !series) return entity;
+
+    /** @type {Record<string, any>} */
+    const patch = {};
+    const entityData = /** @type {Record<string, any>} */ (entity);
+    if (!entityData.seriesName) patch.seriesName = series.name;
+    const missingArtwork = isEpisode ? (!entityData.stillUrl && !entityData.posterUrl) : !entityData.posterUrl;
+    if (missingArtwork && series.posterUrl) patch.posterUrl = series.posterUrl;
+
+    return Object.keys(patch).length > 0
+      ? Object.assign(Object.create(Object.getPrototypeOf(entity)), entity, patch)
+      : entity;
+  }
+
+  /**
+   * Risolve gli ID salvati nelle liste utente (watchlist, favorites, watched, reviews) nei modelli completi
+   * coordinando `MovieRepository` e `SeriesRepository`. Deduplica i riferimenti condivisi e isola gli errori.
    * @param {Object} [options={}]
    * @param {string} [options.language]
    * @param {import('../../models/User.js').User|Object|null} [options.user]
    * @param {boolean} [options.force=false]
    * @returns {Promise<Object|null>}
    */
-  hydrateUserMediaLists = ({ language = this.language, user = null, force = false } = {}) => {
+  _hydrateUserMediaLists = ({ language = this.language, user = null, force = false } = {}) => {
     const source = user || this.state;
     const watchlist = source.watchlist || [];
     const favorites = source.favorites || [];
@@ -483,20 +515,34 @@ export class UserViewModel extends BaseViewModel {
       async () => {
         const unique = new Map();
         for (const ref of [...watchlist, ...favorites, ...watched, ...reviews]) {
-          const key = getTargetKey(ref);
-          if (key && !unique.has(key)) unique.set(key, ref);
+          try {
+            const target = normalizeMediaReference(ref);
+            if (!unique.has(target.targetKey)) unique.set(target.targetKey, target);
+          } catch (error) {
+            console.error('[UserViewModel] Riferimento media non valido nella lista profilo:', error);
+          }
         }
 
-        const resolved = unique.size > 0
-          ? await this.repository.resolveUserMediaList([...unique.values()], language, { force })
-          : [];
+        const targets = [...unique.values()];
+        const resolved = await Promise.all(targets.map(async (target) => {
+          try {
+            const media = await this._loadMediaDetails(target, language, force);
+            if (!media) throw new Error(`Nessun dato multimediale restituito per ${target.targetKey}`);
+            if (!isSameMediaTarget(media, target)) {
+              throw new Error(`I dettagli restituiti non corrispondono al riferimento ${target.targetKey}`);
+            }
+            return media;
+          } catch (error) {
+            console.warn(`[UserViewModel] Risoluzione media fallita per ${target.targetKey}:`, error);
+            return {
+              ...target,
+              ...(target.mediaType !== 'movie' ? { seriesId: target.mediaId } : {}),
+              resolutionError: error instanceof Error ? error.message : String(error)
+            };
+          }
+        }));
 
-        const byKey = new Map();
-        for (const media of resolved) {
-          const key = getTargetKey(media);
-          if (key) byKey.set(key, media);
-        }
-
+        const byKey = new Map(targets.map((target, index) => [target.targetKey, resolved[index]]));
         const pick = (list) => list.map((ref) => byKey.get(getTargetKey(ref))).filter(Boolean);
         return {
           resolvedWatchlist: pick(watchlist),
@@ -512,83 +558,5 @@ export class UserViewModel extends BaseViewModel {
       },
       (resolved) => resolved
     );
-  };
-
-  // ===========================================================================
-  // DELEGATI PER RETROCOMPATIBILITÀ SOCIAL, NOTIFICHE E RECENSIONI
-  // ===========================================================================
-
-  sendFriendRequest = (toUid, metadata) => {
-    if (!this.uid) throw new Error('Nessun utente attivo');
-    return this.runAsync(
-      'sendFriendRequest',
-      () => this.repository.sendFriendRequest(this.uid, toUid, metadata),
-      (req) => ({
-        outgoingFriendRequests: [...this.state.outgoingFriendRequests.filter((r) => r.id !== req.id), req]
-      })
-    );
-  };
-
-  acceptFriendRequest = (requestId) => {
-    if (!this.uid) throw new Error('Nessun utente attivo');
-    return this.runAsync(
-      'acceptFriendRequest',
-      () => this.repository.acceptFriendRequest(requestId, this.uid),
-      (user) => ({
-        ...this.mapUserToState(user),
-        incomingFriendRequests: this.state.incomingFriendRequests.filter((r) => r.id !== requestId)
-      })
-    );
-  };
-
-  loadSocialState = () => {
-    if (!this.uid) throw new Error('Nessun utente attivo');
-    return this.runAsync(
-      'loadSocialState',
-      async () => {
-        const [incoming, outgoing, notifications] = await Promise.all([
-          this.repository.getIncomingFriendRequests(this.uid),
-          this.repository.getOutgoingFriendRequests(this.uid),
-          this.repository.getUserNotifications(this.uid)
-        ]);
-        return { incoming, outgoing, notifications };
-      },
-      ({ incoming, outgoing, notifications }) => ({
-        incomingFriendRequests: incoming,
-        outgoingFriendRequests: outgoing,
-        notifications,
-        unreadNotificationsCount: notifications.filter((n) => !n.read).length
-      })
-    );
-  };
-
-  saveReview = async (reviewInput) => {
-    if (!this.uid) throw new Error('Nessun utente attivo');
-    const result = await this.runAsync(
-      'saveReview',
-      () => this.repository.saveReview(this.uid, reviewInput),
-      ({ user, review, stats }) => ({
-        ...this.mapUserToState(user),
-        loadedUid: null,
-        mediaReviews: [review, ...this.state.mediaReviews.filter((r) => r.id !== review.id)],
-        currentMediaStats: stats
-      })
-    );
-    return result?.review ?? null;
-  };
-
-  removeReview = async (reviewId) => {
-    if (!this.uid) throw new Error('Nessun utente attivo');
-    const result = await this.runAsync(
-      'removeReview',
-      () => this.repository.removeReview(this.uid, reviewId),
-      ({ user, stats }) => ({
-        ...this.mapUserToState(user),
-        loadedUid: null,
-        mediaReviews: this.state.mediaReviews.filter((r) => r.id !== reviewId),
-        ...(stats && { currentMediaStats: stats })
-      })
-    );
-    return result?.user ?? null;
   };
 }

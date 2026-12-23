@@ -25,6 +25,8 @@ const EMPTY_ITEMS = [];
  * @param {'movie'|'tv'|'mixed'} [props.type='movie']
  * @param {1|2} [props.rows=1]
  * @param {boolean} [props.upcoming=false] Nasconde il rating su tutte le card del carosello.
+ * @param {boolean} [props.showRating=true] Mostra il badge di valutazione sulle card.
+ * @param {boolean} [props.showCameos=true] Mostra il badge cameo sulle card.
  * @param {() => any} [props.onLoadMore]
  * @param {() => void} [props.onRetry]
  * @param {boolean} [props.hasMore=false]
@@ -41,6 +43,8 @@ export default function MediaCarousel({
   type = 'movie',
   rows = 1,
   upcoming = false,
+  showRating = true,
+  showCameos = true,
   onLoadMore = undefined,
   onRetry = undefined,
   hasMore = false,
@@ -103,6 +107,8 @@ export default function MediaCarousel({
             item={item}
             type={type === 'mixed' ? (item.mediaType === 'movie' ? 'movie' : 'tv') : type}
             showType={type === 'mixed'}
+            showRating={showRating}
+            showCameos={showCameos}
             upcoming={upcoming || Boolean(item.upcoming)}
           />
         </div>
@@ -121,6 +127,8 @@ MediaCarousel.propTypes = {
   type: PropTypes.oneOf(['movie', 'tv', 'mixed']),
   rows: PropTypes.oneOf([1, 2]),
   upcoming: PropTypes.bool,
+  showRating: PropTypes.bool,
+  showCameos: PropTypes.bool,
   onLoadMore: PropTypes.func,
   onRetry: PropTypes.func,
   hasMore: PropTypes.bool,

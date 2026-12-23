@@ -67,16 +67,15 @@ I tre loader in [SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/v
 ### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `SeriesRepository`)
 
 #### Dettagli gerarchici Serie → Stagione → Episodio ([SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L222-L316))
-Tutti e tre i metodi delegano a [BaseRepository._executeEntityDetails](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L343-L382) su `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js)):
+[SeriesRepository](../../src/repository/series/SeriesRepository.js) usa [BaseRepository._executeEntityDetails](../../src/repository/BaseRepository.js) per tutte e tre le risorse.
 
-| Metodo | Store | Chiave completa (`isComplete: true`) | Indice fallback offline | Effetti secondari |
-| :--- | :--- | :--- | :--- | :--- |
-| `getSeriesDetails` | `STORES.SERIES` | `series:<id>:<lang>` (`:basic` se senza crediti) | `id` | Re-idrata `Series` (inclusi `WatchProvider` e `Trailer`); i record di lista (`isComplete: false`) non sovrascrivono mai i dettagli completi |
-| `getSeasonDetails` | `STORES.SEASONS` | `season:<id>:<n>:<lang>` (`:basic` se senza crediti) | `seasonKey` `[seriesId, seasonNumber]` | Salva i sommari degli episodi in `STORES.EPISODES` sotto chiave `episode:<id>:<n>:<e>:<lang>:summary` (`isComplete: false`) senza intaccare eventuali episodi completi |
-| `getEpisodeDetails` | `STORES.EPISODES` | `episode:<id>:<n>:<e>:<lang>` (`:basic` se senza crediti) | `episodeKey` `[seriesId, seasonNumber, episodeNumber]` | Re-idrata `Episode` con cast, guest star, camei e trailer |
+| Metodo | Store | Chiave unica | Contenuto |
+| :--- | :--- | :--- | :--- |
+| `getSeriesDetails` | `STORES.SERIES` | `series:<id>:<lang>` | Sommario o serie completa |
+| `getSeasonDetails` | `STORES.SEASONS` | `season:<id>:<n>:<lang>` | Stagione con elenco episodi |
+| `getEpisodeDetails` | `STORES.EPISODES` | `episode:<id>:<n>:<e>:<lang>` | Sommario di stagione o dettagli dell'episodio |
 
-- **Deduplicazione in-flight e TTL 5 minuti per lingua**: richieste concorrenti sulla stessa chiave condividono la stessa `Promise`; con `force: false`, record completi nella lingua attiva entro 300 s vengono serviti subito da IndexedDB. Ogni lingua mantiene copia e TTL indipendenti.
-- **Network-First + Fallback offline isolato per lingua (`_getLocalEntity`)**: anche quando `force: true` (es. click su `Riprova` offline), in assenza di rete legge da IndexedDB filtrando strettamente `record.language === lang` e preferendo `isComplete: true` per quella lingua. Non esiste alcun fallback cross-lingua: se offline manca la copia nella lingua attiva lancia un errore controllato gestito dalla UI con `PageNotFound` (con `onRetry`) o alert stagione. Per il flusso completo vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
+Il caricamento della stagione aggiorna solo gli episodi mancanti o parziali. Le richieste simultanee condividono la `Promise` a parità di chiave e livello di dettaglio. Ogni lingua ha un TTL di 5 minuti. Offline o su errore, anche con `force: true`, la pagina usa la copia disponibile nella lingua attiva. Vedi la [guida della cache](../repository-and-cache.md).
 
 ---
 

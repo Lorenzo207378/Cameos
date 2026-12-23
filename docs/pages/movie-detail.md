@@ -62,19 +62,11 @@ Al mount su `/movie/:id`, `MovieDetail.jsx` esegue **un solo flusso di rete** e 
 ### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `MovieRepository`)
 
 #### Dettagli film (`MovieRepository.getMovieDetails`)
-[MovieRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L197-L210) delega a [BaseRepository._executeEntityDetails](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L343-L382):
+[MovieRepository.getMovieDetails](../../src/repository/movies/MovieRepository.js) usa [BaseRepository._executeEntityDetails](../../src/repository/BaseRepository.js).
 
-1. **Separazione record completi vs sommari**:
-   - Store IndexedDB: `STORES.MOVIES` (`cameos_pwa_db` v3, [IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js)).
-   - Chiave di cache per dettagli completi (`appendCredits !== false`): `movie:<id>:<lang>` con flag `isComplete: true` e `cachedAt`.
-   - Chiave per richieste parziali (`appendCredits === false`): `movie:<id>:<lang>:basic` con `isComplete: false`.
-   - I record sommari salvati dalle liste catalogo (`isComplete: false`) non soddisfano mai `isRecordValid` per una richiesta completa e non possono mai sovrascrivere un record completo (`shouldReplace: (existing) => !existing`).
-2. **Deduplicazione in-flight e TTL 5 minuti (`executeCatalogQuery`)**:
-   - Richieste concorrenti per la stessa chiave (es. StrictMode in dev) condividono la stessa `Promise` in `this._catalogRequests`.
-   - Con `force: false`, un record completo con `Date.now() - cachedAt < 300_000 ms` viene servito subito da IndexedDB re-idratato in `new Movie(record.data)` (incluse istanze [WatchProvider](file:///C:/GitHub_Repositories/Cameos/src/models/WatchProvider.js) e [Trailer](file:///C:/GitHub_Repositories/Cameos/src/models/Trailer.js)).
-3. **Network-First con fallback offline isolato per lingua (`_getLocalEntity`)** ([BaseRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js)):
-   - Online: interroga `MovieBackend.getMovieDetails` nella lingua attiva, salva il record `isComplete: true` sotto `movie:<id>:<lang>` (lasciando intatte eventuali copie in altre lingue) e lo restituisce.
-   - Offline o su errore di rete (anche con `force: true`): cerca esclusivamente tra i record con `record.language === lang` (prima sulla chiave esatta `movie:<id>:<lang>`, poi filtrando l'indice `id` per la stessa lingua, preferendo `isComplete: true`). Non esiste alcun fallback cross-lingua: se offline manca la copia nella lingua attiva, rilancia un errore controllato che fa mostrare a `MovieDetail.jsx` lo stato di errore con pulsante `Riprova`. Per il flusso completo vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md).
+1. `STORES.MOVIES` usa una sola chiave `movie:<id>:<lang>`. I caroselli inseriscono il sommario solo se la chiave manca. Il profilo aggiorna i dati leggeri e sostituisce eventuali record scaduti; un dettaglio completo ancora fresco mantiene invece la precedenza anche se una risposta leggera arriva più tardi.
+2. Le richieste simultanee dello stesso livello condividono la `Promise`. Con `force: false`, la pagina riusa il dettaglio completo se `cachedAt` risale a meno di 5 minuti. Altrimenti online recupera il film e salva `isComplete: true` sulla stessa chiave.
+3. Offline o in caso di errore, la pagina ricostruisce `Movie` dalla copia nella lingua attiva, anche parziale. Se la copia manca, mostra `Riprova`. Vedi la [guida della cache](../repository-and-cache.md).
 
 ---
 

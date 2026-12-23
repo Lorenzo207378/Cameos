@@ -175,47 +175,6 @@ export class BaseRepository {
   }
 
   /**
-   * Read an entity from IndexedDB strictly within the requested language.
-   * Prefers a complete record over a summary/basic record in the same language,
-   * and returns `null` when no copy exists for that language (no cross-language fallback).
-   * @protected
-   * @template T
-   * @param {string} storeName
-   * @param {string} exactKey
-   * @param {string} indexName
-   * @param {*} indexValue
-   * @param {function(new:T, Object)} ModelClass
-   * @param {Object} [prefetchedExact]
-   * @param {string} [language]
-   * @returns {Promise<T|null>}
-   */
-  async _getLocalEntity(
-    storeName,
-    exactKey,
-    indexName,
-    indexValue,
-    ModelClass,
-    prefetchedExact = undefined,
-    language = undefined
-  ) {
-    const exact = prefetchedExact !== undefined
-      ? prefetchedExact
-      : await this.storage.get(storeName, exactKey);
-    if (exact?.data && exact.isComplete) {
-      return new ModelClass(exact.data);
-    }
-
-    const lang = this.normalizeLanguage(language);
-    const sameLangMatches = (await this.storage.getByIndex(storeName, indexName, indexValue))
-      .filter((record) => record?.language === lang && record?.data);
-
-    const preferred = sameLangMatches.find((record) => record.isComplete)
-      || (exact?.data ? exact : sameLangMatches[0]);
-
-    return preferred ? new ModelClass(preferred.data) : null;
-  }
-
-  /**
    * Execute a paginated query with automatic `STORES.QUERIES` caching and optional entity list caching
    * @protected
    * @template T
@@ -291,6 +250,7 @@ export class BaseRepository {
    * @param {Object} options
    * @param {string} options.storeName
    * @param {string} options.context
+   * @param {string} [options.requestKey] In-flight identity when different requests share a cache entry.
    * @param {Function} options.fetchRemote
    * @param {Function} options.saveLocal
    * @param {Function} options.getLocal
@@ -301,13 +261,14 @@ export class BaseRepository {
   async executeCatalogQuery({
     storeName,
     context,
+    requestKey = context,
     fetchRemote,
     saveLocal,
     getLocal,
     force = false,
     isRecordValid = () => true
   }) {
-    const key = `${storeName}:${context}`;
+    const key = `${storeName}:${requestKey}`;
     return this._dedupeRequest(key, async () => {
       let prefetchedRecord;
       let hasPrefetched = false;
@@ -352,7 +313,8 @@ export class BaseRepository {
   }
 
   /**
-   * Centralize single-entity detail lookup with complete vs. basic record separation and TTL cache.
+   * Store one record per entity and language. Expired records are always replaced by fresh fetches;
+   * lightweight responses never overwrite a still-fresh full detail record.
    * @protected
    * @template T
    * @param {function(new:T, Object)} ModelClass
@@ -360,8 +322,6 @@ export class BaseRepository {
    * @param {string} options.storeName
    * @param {string} options.entityKey
    * @param {number|string} [options.id]
-   * @param {string} [options.indexName='id']
-   * @param {*} [options.indexValue]
    * @param {Object} [options.extraFields={}]
    * @param {string} [options.language]
    * @param {boolean} options.isComplete
@@ -374,8 +334,6 @@ export class BaseRepository {
     storeName,
     entityKey,
     id = undefined,
-    indexName = 'id',
-    indexValue = Number(id),
     extraFields = {},
     language = undefined,
     isComplete,
@@ -384,30 +342,40 @@ export class BaseRepository {
     fetchRemote
   }) {
     const lang = this.normalizeLanguage(language);
-    const cacheKey = `${entityKey}${isComplete ? '' : ':basic'}`;
     return this.executeCatalogQuery({
       storeName,
       force,
-      context: cacheKey,
-      isRecordValid: (record) => Boolean(record?.cachedAt) && (!isComplete || Boolean(record?.isComplete)),
+      context: entityKey,
+      requestKey: isComplete ? `full:${entityKey}` : entityKey,
+      isRecordValid: (record) => !isComplete || Boolean(record?.isComplete && record.cachedAt),
       fetchRemote,
       saveLocal: async (freshEntity) => {
-        await this.storage.put(storeName, {
-          cacheKey,
+        const record = {
+          cacheKey: entityKey,
           ...(id !== undefined && id !== null ? { id: Number(id) } : {}),
           ...extraFields,
           language: lang,
           isComplete,
           cachedAt: Date.now(),
           data: freshEntity
-        });
+        };
+        if (isComplete) {
+          await this.storage.put(storeName, record);
+        } else {
+          await this.storage.putMany(storeName, [record], {
+            shouldReplace: (existing) => !existing?.isComplete || !isCatalogCacheFresh(existing.cachedAt ?? existing.updatedAt)
+          });
+        }
         if (onSave) {
           await onSave(freshEntity, lang);
         }
       },
-      getLocal: (prefetchedRecord) => this._getLocalEntity(
-        storeName, cacheKey, indexName, indexValue, ModelClass, prefetchedRecord, lang
-      )
+      getLocal: async (prefetchedRecord) => {
+        const record = prefetchedRecord !== undefined
+          ? prefetchedRecord
+          : await this.storage.get(storeName, entityKey);
+        return record?.data && record.language === lang ? new ModelClass(record.data) : null;
+      }
     });
   }
 }

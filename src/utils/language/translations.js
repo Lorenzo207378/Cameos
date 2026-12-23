@@ -316,7 +316,8 @@ export const translations = {
             loginPrompt: 'Effettua il login per sincronizzare le tue preferenze su cloud. Vuoi accedere ora?',
             loginNotice: 'Accedi per sincronizzare le tue preferenze su cloud.',
             loginAction: 'Accedi ora',
-            syncError: 'Impossibile salvare la preferenza. Riprova.'
+            syncError: 'Impossibile salvare la preferenza. Riprova.',
+            offlineError: 'Sei offline: impossibile aggiornare le preferenze senza connessione.'
         },
 
         // Sezione Recensioni (ReviewSection)
@@ -359,14 +360,8 @@ export const translations = {
             cancelledRequestMsg: 'Richiesta annullata.',
             friendRemovedMsg: 'Amico rimosso dalla lista.',
             friendFallback: 'amico',
-            socialRulesTitle: 'Tracciabilità & Regole Sociali',
-            guideRule1: '• Le richieste pending evitano invii duplicati allo stesso utente.',
-            guideRule2: '• Non è possibile inviare richieste di amicizia a se stessi.',
-            guideRule3: '• Quando una richiesta viene accettata, l\'ID viene salvato in lista amici Firestore.',
-            guideRule4: '• Funzionamento offline supportato con coda di sincronizzazione automatica.',
             receivedRequestsTab: 'Richieste Ricevute',
             sentRequestsTab: 'Richieste Inviate',
-            notificationsTab: 'Notifiche',
             addFriendCardTitle: 'Aggiungi Amico',
             addFriendInputPlaceholder: 'Cerca username...',
             sendRequestBtn: 'Invia Richiesta',
@@ -374,7 +369,6 @@ export const translations = {
             noFriendsSub: 'Aggiungi i tuoi amici tramite Username per condividere scoperte ed easter egg!',
             noIncomingRequests: 'Nessuna richiesta in arrivo',
             noPendingRequests: 'Nessuna richiesta in sospeso',
-            noNotifications: 'Nessuna nuova notifica',
             acceptBtn: 'Accetta',
             declineBtn: 'Rifiuta',
             cancelRequestBtn: 'Annulla richiesta',
@@ -860,7 +854,8 @@ export const translations = {
             loginPrompt: 'Please log in to sync your preferences to the cloud. Do you want to sign in now?',
             loginNotice: 'Sign in to sync your preferences to the cloud.',
             loginAction: 'Sign in',
-            syncError: 'Could not save your preference. Please try again.'
+            syncError: 'Could not save your preference. Please try again.',
+            offlineError: 'You are offline: preferences cannot be updated without an internet connection.'
         },
 
         // Reviews Section
@@ -903,14 +898,8 @@ export const translations = {
             cancelledRequestMsg: 'Request cancelled.',
             friendRemovedMsg: 'Friend removed from list.',
             friendFallback: 'friend',
-            socialRulesTitle: 'Traceability & Social Rules',
-            guideRule1: '• Pending requests prevent duplicate requests to the same user.',
-            guideRule2: '• You cannot send friend requests to yourself.',
-            guideRule3: '• When a request is accepted, the ID is saved to the Firestore friends list.',
-            guideRule4: '• Offline functionality supported with automatic sync queue.',
             receivedRequestsTab: 'Received Requests',
             sentRequestsTab: 'Sent Requests',
-            notificationsTab: 'Notifications',
             addFriendCardTitle: 'Add Friend',
             addFriendInputPlaceholder: 'Search username or UID...',
             sendRequestBtn: 'Send Request',
@@ -918,7 +907,6 @@ export const translations = {
             noFriendsSub: 'Add friends via UID or Username to share discoveries and easter eggs!',
             noIncomingRequests: 'No incoming requests',
             noPendingRequests: 'No pending requests',
-            noNotifications: 'No new notifications',
             acceptBtn: 'Accept',
             declineBtn: 'Decline',
             cancelRequestBtn: 'Cancel request',

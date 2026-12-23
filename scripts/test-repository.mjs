@@ -8,16 +8,15 @@ try {
 
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { BaseRepository } from '../src/repository/BaseRepository.js';
+import { UserViewModel } from '../src/viewmodel/user/UserViewModel.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { PersonRepository } from '../src/repository/person/PersonRepository.js';
 import { UserRepository } from '../src/repository/user/UserRepository.js';
 import { SocialRepository } from '../src/repository/social/SocialRepository.js';
-import { NotificationRepository } from '../src/repository/notifications/NotificationRepository.js';
 import { ReviewRepository } from '../src/repository/reviews/ReviewRepository.js';
 import { UserBackend } from '../src/backend/user/UserBackend.js';
 import { SocialBackend } from '../src/backend/social/SocialBackend.js';
-import { NotificationBackend } from '../src/backend/notifications/NotificationBackend.js';
 import { ReviewBackend } from '../src/backend/reviews/ReviewBackend.js';
 import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
 import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
@@ -29,7 +28,6 @@ import { Movie } from '../src/models/Movie.js';
 import { Person } from '../src/models/Person.js';
 import { Cameo } from '../src/models/Cameo.js';
 import { FriendRequest } from '../src/models/FriendRequest.js';
-import { Notification } from '../src/models/Notification.js';
 import { Review } from '../src/models/Review.js';
 import { MediaStats } from '../src/models/MediaStats.js';
 import { normalizeMediaReference } from '../src/models/utils/modelUtils.js';
@@ -346,8 +344,8 @@ async function main() {
   );
   console.log('Cache miss offline gestito correttamente con eccezione controllata.');
 
-  // 6. USER REPOSITORY TEST (FIRESTORE + INDEXEDDB + SOCIAL + NOTIFICATIONS + REVIEWS + MEDIA RESOLUTION)
-  divider('6. USER REPOSITORY: Rete Sociale, Notifiche, Recensioni/Like e Risoluzione ID Media');
+  // 6. USER REPOSITORY TEST (FIRESTORE + INDEXEDDB + SOCIAL + REVIEWS + MEDIA RESOLUTION)
+  divider('6. USER REPOSITORY: Rete Sociale, Recensioni/Like e Risoluzione ID Media');
   const mockFirestoreDocs = new Map();
   const docKey = (col, docId) => `${col}:${docId}`;
   const mockFirestoreAdapter = {
@@ -383,23 +381,25 @@ async function main() {
       }
       return results;
     },
+    async runTransaction(db, updateFunction) {
+      const tx = {
+        getDocument: (col, docId) => mockFirestoreAdapter.getDocument(db, col, docId),
+        setDocument: (col, docId, data, options = {}) => mockFirestoreAdapter.setDocument(db, col, docId, data, options),
+        deleteDocument: (col, docId) => mockFirestoreAdapter.deleteDocument(db, col, docId)
+      };
+      return updateFunction(tx);
+    },
     timestamp: () => new Date().toISOString()
   };
 
   const customUserBackend = new UserBackend(/** @type {any} */ ({}), mockFirestoreAdapter);
-  const customNotificationBackend = new NotificationBackend(/** @type {any} */ ({}), mockFirestoreAdapter);
-  const customSocialBackend = new SocialBackend(/** @type {any} */ ({}), mockFirestoreAdapter, customNotificationBackend);
-  const customReviewBackend = new ReviewBackend(/** @type {any} */ ({}), mockFirestoreAdapter, customNotificationBackend);
+  const customSocialBackend = new SocialBackend(/** @type {any} */ ({}), mockFirestoreAdapter);
+  const customReviewBackend = new ReviewBackend(/** @type {any} */ ({}), mockFirestoreAdapter);
 
   const socialRepo = new SocialRepository(customSocialBackend, customUserBackend, storage);
-  const notificationRepo = new NotificationRepository(customNotificationBackend, storage);
-  const reviewRepo = new ReviewRepository(customReviewBackend, customUserBackend, storage);
+  const reviewRepo = new ReviewRepository(customReviewBackend, storage);
 
   const userRepo = new UserRepository(customUserBackend, storage, {
-    seriesRepository: seriesRepo,
-    movieRepository: movieRepo,
-    socialRepository: socialRepo,
-    notificationRepository: notificationRepo,
     reviewRepository: reviewRepo
   });
 
@@ -423,22 +423,22 @@ async function main() {
   console.log(`Utenti salvati su Firestore e IndexedDB: ${loggedUser.username}, ${secondUser.username}, ${thirdUser.username}`);
 
   // Lightweight Media Preferences (only IDs/keys stored in User, no full Movie/Series objects)
-  await userRepo.updateLanguage('uid_test_1', 'it-IT');
-  await userRepo.addToWatchlist('uid_test_1', movieDetails);
+  await userRepo.updateUser('uid_test_1', { language: 'it-IT' });
+  await userRepo.changePreference('uid_test_1', 'watchlist', movieDetails, true);
   const seasonReference = { mediaType: 'season', seriesId: 1418, seasonNumber: 3 };
-  await userRepo.addToWatchlist('uid_test_1', seasonReference);
-  await userRepo.addToFavorites('uid_test_1', seriesDetails);
-  await userRepo.addToFavorites('uid_test_1', seasonReference);
-  await userRepo.addToWatched('uid_test_1', seasonReference);
+  await userRepo.changePreference('uid_test_1', 'watchlist', seasonReference, true);
+  await userRepo.changePreference('uid_test_1', 'favorites', seriesDetails, true);
+  await userRepo.changePreference('uid_test_1', 'favorites', seasonReference, true);
+  await userRepo.changePreference('uid_test_1', 'watched', seasonReference, true);
   const episodeReference = {
     mediaType: 'episode',
     seriesId: 1418,
     seasonNumber: 3,
     episodeNumber: 16
   };
-  await userRepo.addToWatchlist('uid_test_1', episodeReference);
-  await userRepo.addToFavorites('uid_test_1', episodeReference);
-  const updatedUserAfterPrefs = await userRepo.addToWatched('uid_test_1', episodeReference);
+  await userRepo.changePreference('uid_test_1', 'watchlist', episodeReference, true);
+  await userRepo.changePreference('uid_test_1', 'favorites', episodeReference, true);
+  const updatedUserAfterPrefs = await userRepo.changePreference('uid_test_1', 'watched', episodeReference, true);
 
   assert.equal(updatedUserAfterPrefs.watchlist.length, 3);
   assert.equal(updatedUserAfterPrefs.watchlist[0].targetKey, 'movie:299534');
@@ -463,37 +463,46 @@ async function main() {
   assert.equal(firestoreUser.favorites[2].mediaType, 'episode');
   assert.equal(firestoreUser.watched[1].mediaType, 'episode');
 
-  // On-demand hydration of lightweight IDs into full Domain Models
-  const hydratedWatchlist = await userRepo.resolveUserMediaList(updatedUserAfterPrefs.watchlist, 'it-IT');
+  // On-demand hydration of lightweight IDs into full Domain Models (coordinated by UserViewModel)
+  const hydrationVm = new UserViewModel(userRepo, {
+    movieRepository: movieRepo,
+    seriesRepository: seriesRepo,
+    language: 'it-IT'
+  });
+  hydrationVm.syncFromUser(updatedUserAfterPrefs);
+  await hydrationVm._hydrateUserMediaLists();
+  const hydratedWatchlist = hydrationVm.state.resolvedWatchlist;
   assert.ok(hydratedWatchlist[0] instanceof Movie, 'Resolved movie reference must be Movie instance');
   assert.equal(hydratedWatchlist[0].id, 299534);
   assert.ok(hydratedWatchlist[2] instanceof Episode, 'Watchlist episode reference must resolve to an Episode');
   assert.equal(normalizeMediaReference(hydratedWatchlist[2]).mediaType, 'episode');
   assert.ok(Boolean(hydratedWatchlist[2].seriesName), 'Resolved episode must carry parent series name');
 
-  const hydratedFavorites = await userRepo.resolveUserMediaList(updatedUserAfterPrefs.favorites, 'it-IT');
+  const hydratedFavorites = hydrationVm.state.resolvedFavorites;
   assert.ok(hydratedFavorites[2] instanceof Episode, 'Favorite episode reference must resolve to an Episode');
   assert.equal(normalizeMediaReference(hydratedFavorites[2]).mediaType, 'episode');
 
-  const hydratedWatched = await userRepo.resolveUserMediaList(updatedUserAfterPrefs.watched, 'it-IT');
+  const hydratedWatched = hydrationVm.state.resolvedWatched;
   assert.ok(hydratedWatched[0] instanceof Season, 'Resolved season reference must be Season instance');
   assert.ok(hydratedWatched[1] instanceof Episode, 'Resolved episode reference must be Episode instance');
   assert.equal(normalizeMediaReference(hydratedWatched[1]).mediaType, 'episode');
 
-  const partialResolutionRepo = new UserRepository(customUserBackend, storage, {
-    seriesRepository: {
+  const partialResolutionVm = new UserViewModel(userRepo, {
+    seriesRepository: /** @type {any} */ ({
       getEpisodeDetails: async () => {
         throw new Error('Episode details unavailable in test');
       }
-    },
-    movieRepository: {
+    }),
+    movieRepository: /** @type {any} */ ({
       getMovieDetails: async ({ movieId }) => new Movie({ id: movieId, title: 'Resolved movie' })
-    }
+    })
   });
-  const partiallyResolved = await partialResolutionRepo.resolveUserMediaList([
-    { mediaType: 'movie', mediaId: 299534 },
-    episodeReference
-  ], 'it-IT');
+  partialResolutionVm.syncFromUser(new User({
+    uid: 'uid_partial',
+    watchlist: [{ mediaType: 'movie', mediaId: 299534 }, episodeReference]
+  }));
+  await partialResolutionVm._hydrateUserMediaLists({ language: 'it-IT' });
+  const partiallyResolved = partialResolutionVm.state.resolvedWatchlist;
   assert.equal(partiallyResolved.length, 2, 'A failed media lookup must not remove the saved preference');
   assert.ok(partiallyResolved[0] instanceof Movie, 'Successful media lookups must remain resolved');
   assert.equal(partiallyResolved[1].targetKey, 'episode:1418:3:16');
@@ -501,8 +510,8 @@ async function main() {
   assert.match(partiallyResolved[1].resolutionError, /Episode details unavailable in test/);
 
   // Graceful fallback when parent series lookup fails while episode succeeds
-  const episodeFallbackRepo = new UserRepository(customUserBackend, storage, {
-    seriesRepository: {
+  const episodeFallbackVm = new UserViewModel(userRepo, {
+    seriesRepository: /** @type {any} */ ({
       getEpisodeDetails: async ({ seriesId, seasonNumber, episodeNumber }) => new Episode({
         id: 777,
         seriesId,
@@ -513,35 +522,35 @@ async function main() {
       getSeriesDetails: async () => {
         throw new Error('Parent series unavailable offline');
       }
-    },
-    movieRepository: {
+    }),
+    movieRepository: /** @type {any} */ ({
       getMovieDetails: async ({ movieId }) => new Movie({ id: movieId, title: 'Resolved movie' })
-    }
+    })
   });
-  const episodeWithoutSeries = await episodeFallbackRepo.resolveMediaReference(episodeReference, 'it-IT');
+  const episodeWithoutSeries = await episodeFallbackVm._loadMediaDetails(normalizeMediaReference(episodeReference), 'it-IT');
   assert.ok(episodeWithoutSeries instanceof Episode, 'Episode must still resolve even when parent series lookup fails');
   assert.equal(episodeWithoutSeries.name, 'Fallback Episode');
   console.log('Riferimenti leggeri salvati e risolti on-demand in oggetti Movie, Series, Season ed Episode.');
 
   // Social Network: Friend Requests (Pending collection, duplicate check, accept, reject)
-  const sentReq = await userRepo.sendFriendRequest('uid_test_1', 'uid_friend_2');
+  const sentReq = await socialRepo.sendFriendRequest('uid_test_1', 'uid_friend_2');
   assert.ok(sentReq instanceof FriendRequest, 'sendFriendRequest must return FriendRequest instance');
   assert.equal(sentReq.id, 'uid_test_1_uid_friend_2');
 
   // Duplicate request prevention
   await assert.rejects(
-    () => userRepo.sendFriendRequest('uid_test_1', 'uid_friend_2'),
+    () => socialRepo.sendFriendRequest('uid_test_1', 'uid_friend_2'),
     /already pending/,
     'Duplicate friend request must be rejected'
   );
 
-  const incomingForMarco = await userRepo.getIncomingFriendRequests('uid_friend_2');
+  const incomingForMarco = await socialRepo.getIncomingFriendRequests('uid_friend_2');
   assert.equal(incomingForMarco.length, 1, 'Recipient must see 1 incoming request');
 
   // Accept friend request -> adds UIDs to both users' friends list and deletes pending document
-  const acceptedRecipient = await userRepo.acceptFriendRequest(sentReq.id, 'uid_friend_2');
+  const acceptedResult = await socialRepo.acceptFriendRequest(sentReq.id, 'uid_friend_2');
   const updatedSenderAfterAccept = await userRepo.getUser('uid_test_1');
-  assert.ok(acceptedRecipient.friends.includes('uid_test_1'), 'Recipient friends list must include sender UID');
+  assert.ok(acceptedResult.recipientFriends.includes('uid_test_1'), 'Recipient friends list must include sender UID');
   assert.ok(updatedSenderAfterAccept.friends.includes('uid_friend_2'), 'Sender friends list must include recipient UID');
   assert.equal(
     mockFirestoreDocs.get('friend_requests:uid_test_1_uid_friend_2'),
@@ -550,34 +559,32 @@ async function main() {
   );
 
   // Reject friend request flow with third user
-  const reqToGiulia = await userRepo.sendFriendRequest('uid_test_1', 'uid_friend_3');
-  await userRepo.rejectFriendRequest(reqToGiulia.id, 'uid_friend_3');
+  const reqToGiulia = await socialRepo.sendFriendRequest('uid_test_1', 'uid_friend_3');
+  await socialRepo.rejectFriendRequest(reqToGiulia.id, 'uid_friend_3');
   assert.equal(
     mockFirestoreDocs.get('friend_requests:uid_test_1_uid_friend_3'),
     undefined,
     'Rejected request must be deleted from friend_requests collection'
   );
 
-  // Sending a request back accepts the pending incoming request
-  await userRepo.sendFriendRequest('uid_friend_3', 'uid_test_1');
-  const legacyOutgoing = await userRepo.getOutgoingFriendRequests('uid_friend_3');
-  assert.equal(legacyOutgoing.length, 1, 'Sender must see 1 outgoing request');
-  assert.equal(legacyOutgoing[0].toPhotoURL, 'https://example.com/avatar.png', 'Outgoing request must persist recipient photoURL');
-  const acceptedBySending = await userRepo.sendFriendRequest('uid_test_1', 'uid_friend_3');
-  assert.equal(acceptedBySending.accepted, true);
-  assert.equal(
-    mockFirestoreDocs.get('friend_requests:uid_friend_3_uid_test_1'),
-    undefined,
-    'Automatically accepted request must be deleted from friend_requests collection'
+  // Sending a request back is rejected while incoming request is pending (no auto-accept)
+  await socialRepo.sendFriendRequest('uid_friend_3', 'uid_test_1');
+  const outgoingForGiulia = await socialRepo.getOutgoingFriendRequests('uid_friend_3');
+  assert.equal(outgoingForGiulia.length, 1, 'Sender must see 1 outgoing request');
+  assert.equal(outgoingForGiulia[0].toPhotoURL, 'https://example.com/avatar.png', 'Outgoing request must persist recipient photoURL');
+  await assert.rejects(
+    () => socialRepo.sendFriendRequest('uid_test_1', 'uid_friend_3'),
+    /Incoming friend request already pending/
   );
+  await socialRepo.acceptFriendRequest(outgoingForGiulia[0].id, 'uid_test_1');
   assert.equal(
-    (await userRepo.getIncomingFriendRequests('uid_test_1')).length,
+    (await socialRepo.getIncomingFriendRequests('uid_test_1')).length,
     0,
-    'Automatically accepted request must disappear from incoming requests'
+    'Accepted request must disappear from incoming requests'
   );
 
   // Resolve friends UIDs to User domain profiles
-  const friendsProfiles = await userRepo.getFriendsProfiles('uid_test_1');
+  const friendsProfiles = await socialRepo.getFriendsProfiles('uid_test_1');
   assert.equal(friendsProfiles.length, 2);
   assert.ok(friendsProfiles[0] instanceof User);
   assert.equal(friendsProfiles[0].uid, 'uid_friend_2');
@@ -589,36 +596,34 @@ async function main() {
     username: 'StanLeeFan',
     friends: []
   });
-  const searchedByPrefix = await userRepo.searchUsersByUsername('stan', { excludeUid: 'uid_test_1' });
+  const searchedByPrefix = await socialRepo.searchUsersByUsername('stan', { excludeUid: 'uid_test_1' });
   assert.equal(searchedByPrefix.length, 1);
   assert.equal(searchedByPrefix[0].uid, 'uid_remote_search');
   assert.equal(await storage.get(STORES.USERS, 'user:uid_remote_search'), null, 'Searched users must not pollute STORES.USERS');
-  const searchedByUid = await userRepo.searchUsersByUsername('uid_remote_search', { excludeUid: 'uid_test_1' });
+  const searchedByUid = await socialRepo.searchUsersByUsername('uid_remote_search', { excludeUid: 'uid_test_1' });
   assert.equal(searchedByUid.length, 1);
   assert.equal(searchedByUid[0].username, 'StanLeeFan');
   console.log('Flusso richieste amicizia (invio, blocco duplicati, accettazione, rifiuto, eliminazione pending) e ricerca online-only verificati.');
 
   // Ratings and optional reviews are supported for movies, TV series, seasons and episodes.
-  const { review: movieReview } = await userRepo.saveReview('uid_test_1', {
+  const { review: movieReview } = await reviewRepo.saveReview('uid_test_1', {
     mediaType: 'movie',
     mediaId: 299534,
     rating: 4.5,
-    text: 'Finale epico!',
-    liked: true
+    text: 'Finale epico!'
   });
   assert.ok(movieReview instanceof Review, 'saveReview must return Review domain model');
   assert.equal(movieReview.targetKey, 'movie:299534');
 
-  const { review: seriesReview } = await userRepo.saveReview('uid_test_1', {
+  const { review: seriesReview } = await reviewRepo.saveReview('uid_test_1', {
     mediaType: 'tv',
     mediaId: 1418,
-    rating: 5,
-    liked: true
+    rating: 5
   });
   assert.equal(seriesReview.targetKey, 'tv:1418');
   assert.equal(seriesReview.text, '', 'A rating must be saved without requiring a comment');
 
-  const { review: seasonReview } = await userRepo.saveReview('uid_test_1', {
+  const { review: seasonReview } = await reviewRepo.saveReview('uid_test_1', {
     mediaType: 'season',
     mediaId: 1418,
     seasonNumber: 3,
@@ -626,7 +631,7 @@ async function main() {
   });
   assert.equal(seasonReview.targetKey, 'season:1418:3');
 
-  const { review: episodeReview } = await userRepo.saveReview('uid_test_1', {
+  const { review: episodeReview } = await reviewRepo.saveReview('uid_test_1', {
     mediaType: 'episode',
     mediaId: 1418,
     seasonNumber: 3,
@@ -635,50 +640,37 @@ async function main() {
   });
   assert.equal(episodeReview.targetKey, 'episode:1418:3:16');
 
-  // Friend likes user's review -> triggers notification to author
-  const likedReview = await userRepo.toggleReviewLike(seriesReview.id, 'uid_friend_2');
+  // Friend likes user's review
+  const likedReview = await reviewRepo.toggleReviewLike(seriesReview.id, 'uid_friend_2');
   assert.equal(likedReview.likesCount, 1);
   assert.ok(likedReview.likes.includes('uid_friend_2'));
 
-  const mediaStats = await userRepo.getMediaStats({ mediaType: 'tv', mediaId: 1418 });
+  await reviewRepo.toggleMediaLike('uid_test_1', seriesReview.targetKey);
+  const mediaStats = await reviewRepo.getMediaStats({ mediaType: 'tv', mediaId: 1418 });
   assert.ok(mediaStats instanceof MediaStats, 'getMediaStats must return MediaStats domain model');
   assert.equal(mediaStats.averageRating, 5);
   assert.equal(mediaStats.likesCount, 1);
   console.log(`Recensioni e MediaStats verificate (TV stats: avg=${mediaStats.averageRating}, likes=${mediaStats.likesCount}).`);
 
-  // Notifications verification (friend request accepted + review liked)
-  const lorenzoNotifications = await userRepo.getUserNotifications('uid_test_1');
-  assert.ok(lorenzoNotifications.length >= 2, 'User must have received notifications for friend accept and review like');
-  assert.ok(lorenzoNotifications[0] instanceof Notification, 'Notifications must be Notification instances');
-  await userRepo.markAllNotificationsAsRead('uid_test_1');
-  const readNotifications = await userRepo.getUserNotifications('uid_test_1', { unreadOnly: true });
-  assert.equal(readNotifications.length, 0, 'All notifications must be marked as read');
-  console.log(`Sistema notifiche verificato (${lorenzoNotifications.length} notifiche ricevute e segnate come lette).`);
-
-  // Offline Mode: Autologin Session + Offline Profile Updates (pendingSync = true)
+  // Offline Mode: Autologin Session works read-only; writes reject cleanly without mutating cache/Firestore
   BaseRepository.setGlobalOnlineOverride(false);
   const autologinOfflineUser = await userRepo.getSessionUser('uid_test_1');
   assert.ok(autologinOfflineUser instanceof User, 'Offline getSessionUser must return User instance');
   assert.equal(autologinOfflineUser.username, 'lorenzo_cameos');
 
-  const offlineModifiedUser = await userRepo.addToWatchlist('uid_test_1', {
-    id: 550,
-    mediaType: 'movie'
-  });
-  assert.equal(offlineModifiedUser.watchlist.length, 4, 'Offline watchlist update must persist in IndexedDB');
-
-  const localUserRecord = await storage.get(STORES.USERS, 'user:uid_test_1');
-  assert.equal(localUserRecord.pendingSync, true, 'Offline update must flag pendingSync: true in IndexedDB');
-  assert.equal(mockFirestoreDocs.get('users:uid_test_1').watchlist.length, 3, 'Firestore not yet updated while offline');
-
-  // Back Online -> Auto-sync pending changes to Firestore
-  BaseRepository.setGlobalOnlineOverride(true);
-  const syncedUser = await userRepo.getUser('uid_test_1');
-  assert.equal(syncedUser.watchlist.length, 4, 'Synced user must retain 4 watchlist items');
-  assert.equal(mockFirestoreDocs.get('users:uid_test_1').watchlist.length, 4, 'Firestore must receive synced offline changes');
-  const postSyncRecord = await storage.get(STORES.USERS, 'user:uid_test_1');
-  assert.equal(postSyncRecord.pendingSync, false, 'pendingSync must be reset to false after sync');
-  console.log('Riconnessione rilevata: modifiche offline sincronizzate automaticamente su Firestore (pendingSync=false).');
+  await assert.rejects(
+    () => userRepo.changePreference('uid_test_1', 'watchlist', { id: 550, mediaType: 'movie' }, true),
+    /offline/i,
+    'Offline preference write must reject'
+  );
+  await assert.rejects(
+    () => userRepo.updateUser('uid_test_1', { language: 'en-US' }),
+    /offline/i,
+    'Offline profile update must reject'
+  );
+  assert.equal((await storage.get(STORES.USERS, 'user:uid_test_1')).data.watchlist.length, 3, 'Local cache must stay unchanged offline');
+  assert.equal(mockFirestoreDocs.get('users:uid_test_1').watchlist.length, 3, 'Firestore must stay unchanged offline');
+  console.log('Modalità offline read-only verificata: autologin da cache e rifiuto scritture.');
 
   BaseRepository.setGlobalOnlineOverride(null);
   storage.close();

@@ -56,17 +56,15 @@ export class PersonRepository extends BaseRepository {
    */
   async _searchLocalPeople(query, language) {
     const needle = normalizeSearchText(query);
-    const byId = new Map();
+    const results = [];
 
     for (const record of await this.storage.getByIndex(STORES.PERSONS, 'language', language)) {
       const entity = record?.data;
       if (!entity || !needle || !normalizeSearchText(entity.name).includes(needle)) continue;
-      if (!byId.has(entity.id) || record.isComplete) byId.set(entity.id, record);
+      results.push(new Person(entity));
     }
 
-    const results = [...byId.values()]
-      .map((record) => new Person(record.data))
-      .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+    results.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
     return { page: 1, total_pages: 1, total_results: results.length, results };
   }
 

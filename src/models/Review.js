@@ -13,7 +13,7 @@ export class Review {
    * @returns {boolean}
    */
   static isSupportedMediaType(mediaType) {
-    return ['movie', 'tv', 'season', 'episode'].includes(mediaType);
+    return ['movie', 'tv', 'series', 'season', 'episode'].includes(mediaType);
   }
 
   /**
@@ -24,6 +24,23 @@ export class Review {
   static isValidRating(value) {
     const rating = Number(value);
     return Number.isFinite(rating) && rating >= 1 && rating <= 5 && Number.isInteger(rating * 2);
+  }
+
+  /**
+   * Validate explicit media types before normalization defaults unknown types to movie.
+   * @param {Object} review
+   */
+  static assertValid(review) {
+    const types = [review.mediaType, review.media_type];
+    for (const key of [review.targetKey, review.id]) {
+      if (typeof key === 'string' && key.includes(':')) types.push(key.split(':')[0]);
+    }
+    if (types.some((type) => type !== null && type !== undefined && !Review.isSupportedMediaType(type))) {
+      throw new Error('Ratings are supported for movies, TV series, seasons, and episodes');
+    }
+    if (!Review.isValidRating(review.rating)) {
+      throw new Error('A rating from 1 to 5 in half-star increments is required');
+    }
   }
 
   /**
@@ -55,7 +72,6 @@ export class Review {
     this.id = data.id && !String(data.id).includes(':') ? data.id : Review.buildId(this.uid, this.targetKey);
     this.rating = data.rating !== undefined && data.rating !== null ? Number(data.rating) : null;
     this.text = typeof data.text === 'string' ? data.text : '';
-    this.liked = Boolean(data.liked);
     this.likes = uniqueStrings(data.likes);
 
     this.createdAt = normalizeTimestamp(data.createdAt) || new Date().toISOString();
@@ -82,8 +98,7 @@ export class Review {
       mediaId: this.mediaId,
       seasonNumber: this.seasonNumber,
       episodeNumber: this.episodeNumber,
-      rating: this.rating,
-      liked: this.liked
+      rating: this.rating
     };
   }
 

@@ -6,13 +6,11 @@ import {
   useMemo
 } from "react";
 import { useAuthViewModel } from "../viewmodel/useViewModel.js";
-import { subscribeNetworkStatus } from "../utils/network/networkStatus.js";
 
 /**
  * @typedef {Object} AuthContextValue
  * @property {import('firebase/auth').User|null} user
  * @property {import('../models/User.js').User|null} userProfile
- * @property {string|null} avatarDataUrl
  * @property {boolean} loading
  * @property {(rememberMe?: boolean) => Promise<import('../backend/auth/authShared.js').AuthOutcome>} login
  * @property {() => Promise<void>} logout
@@ -40,10 +38,8 @@ export function AuthProvider({ children = undefined, repository = undefined }) {
   const {
     user,
     userProfile,
-    avatarDataUrl,
     loading,
     startSession,
-    syncPendingChanges,
     login,
     logout,
     deleteUserProfile,
@@ -57,16 +53,9 @@ export function AuthProvider({ children = undefined, repository = undefined }) {
 
   useEffect(() => startSession(), [startSession]);
 
-  useEffect(() => subscribeNetworkStatus((online) => {
-    if (online) {
-      void syncPendingChanges();
-    }
-  }), [syncPendingChanges]);
-
   const value = useMemo(() => ({
     user,
     userProfile,
-    avatarDataUrl,
     loading,
     login,
     logout,
@@ -80,7 +69,6 @@ export function AuthProvider({ children = undefined, repository = undefined }) {
   }), [
     user,
     userProfile,
-    avatarDataUrl,
     loading,
     login,
     logout,

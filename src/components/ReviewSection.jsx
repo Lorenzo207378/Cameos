@@ -3,8 +3,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Modal } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { useReviewViewModel, useUserViewModel } from '../viewmodel/useViewModel.js';
+import { useReviewViewModel } from '../viewmodel/useViewModel.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
+import { User } from '../models/User.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import { formatDate } from '../utils/formatters/itemFormatters.js';
 import CountUp from './reactbits/CountUp/CountUp.jsx';
@@ -26,21 +27,17 @@ export default function ReviewSection({
   title = undefined,
   collapsible = false
 }) {
-  const { user, userProfile } = useAuth();
+  const { user, userProfile, refreshUserProfile } = useAuth();
   const { t, normalizedLang, formatTranslation } = useTranslation();
   const {
     mediaReviewsByTarget,
     mediaReviewsLoadingByTarget,
     mediaReviewsErrorByTarget,
     loadMediaReviews,
-    loadMediaStats,
-    loadUserReviews,
+    saveReview,
+    removeReview,
     toggleReviewLike
   } = useReviewViewModel({ language: normalizedLang });
-  const { saveReview, removeReview } = useUserViewModel({
-    initialUser: userProfile || user,
-    shared: true
-  });
   const commentInputId = useId();
   const [modalOpen, setModalOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(true);
@@ -99,7 +96,7 @@ export default function ReviewSection({
     setIsDeleting(true);
     setSectionError('');
     setSubmitError('');
-    const deleted = await removeReview(ownReview.id);
+    const deleted = await removeReview(user.uid, ownReview.id);
     if (!mountedRef.current) return;
     if (!deleted) {
       setSectionError(t('common.error'));
@@ -107,15 +104,17 @@ export default function ReviewSection({
       return;
     }
 
-    const [mediaReviews, mediaStats, userReviews] = await Promise.all([
-      loadMediaReviews(targetKey),
-      loadMediaStats(targetKey),
-      loadUserReviews(user.uid)
-    ]);
-    if (!mountedRef.current) return;
+    refreshUserProfile?.(new User({
+      ...userProfile,
+      uid: user.uid,
+      email: userProfile?.email ?? user.email ?? null,
+      username: userProfile?.username ?? user.displayName ?? null,
+      photoURL: userProfile?.photoURL ?? user.photoURL ?? null,
+      reviews: deleted.userReviews,
+      updatedAt: new Date().toISOString()
+    }));
     setIsDeleting(false);
     closeModal();
-    if (!mediaReviews || !mediaStats || !userReviews) setSectionError(t('reviews.loadError'));
   };
 
   const handleSubmitReview = async (event) => {
@@ -124,7 +123,7 @@ export default function ReviewSection({
 
     setIsSubmitting(true);
     setSubmitError('');
-    const saved = await saveReview({
+    const saved = await saveReview(user.uid, {
       targetKey,
       rating,
       text: commentText.trim(),
@@ -139,15 +138,17 @@ export default function ReviewSection({
       return;
     }
 
-    const [mediaReviews, mediaStats, userReviews] = await Promise.all([
-      loadMediaReviews(targetKey),
-      loadMediaStats(targetKey),
-      loadUserReviews(user.uid)
-    ]);
-    if (!mountedRef.current) return;
+    refreshUserProfile?.(new User({
+      ...userProfile,
+      uid: user.uid,
+      email: userProfile?.email ?? user.email ?? null,
+      username: userProfile?.username ?? user.displayName ?? null,
+      photoURL: userProfile?.photoURL ?? user.photoURL ?? null,
+      reviews: saved.userReviews,
+      updatedAt: new Date().toISOString()
+    }));
     setIsSubmitting(false);
     closeModal();
-    if (!mediaReviews || !mediaStats || !userReviews) setSectionError(t('reviews.loadError'));
   };
 
   return (

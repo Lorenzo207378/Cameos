@@ -1,21 +1,18 @@
 import { defaultDb, defaultFirestoreAdapter } from '../firestoreAdapter.js';
-import { notificationBackend as defaultNotificationBackend } from '../notifications/NotificationBackend.js';
 import { FriendRequest } from '../../models/FriendRequest.js';
-import { NOTIFICATION_TYPES } from '../../models/Notification.js';
+import { User } from '../../models/User.js';
 import { extractFriendUid, uniqueStrings } from '../../models/utils/modelUtils.js';
 
 const FRIEND_REQUESTS_COLLECTION = 'friend_requests';
 const USERS_COLLECTION = 'users';
 
 /**
- * @typedef {Object} AutoAcceptedFriendRequest
- * @property {true} accepted
- * @property {string} requestId
+ * @typedef {Object} AcceptedFriendRequest
  * @property {string} recipientUid
  * @property {string} senderUid
  * @property {Array<string>} recipientFriends
  * @property {Array<string>} senderFriends
- * @property {Object} senderProfile
+ * @property {User} senderProfile
  */
 
 /**
@@ -26,20 +23,51 @@ export class SocialBackend {
   /**
    * @param {import('firebase/firestore').Firestore|null} [db]
    * @param {Object} [adapter]
-   * @param {import('../notifications/NotificationBackend.js').NotificationBackend} [notificationBackend]
    */
-  constructor(db = defaultDb, adapter = defaultFirestoreAdapter, notificationBackend = defaultNotificationBackend) {
+  constructor(db = defaultDb, adapter = defaultFirestoreAdapter) {
     this.db = db;
     this.adapter = adapter;
-    this.notificationBackend = notificationBackend;
   }
 
   /**
-   * Invia una richiesta di amicizia da un utente all'altro
+   * Recupera e ordina dalla più recente le richieste di amicizia pendenti che corrispondono a un campo Firestore.
+   * @param {string} field
+   * @param {string} uid
+   * @returns {Promise<Array<FriendRequest>>}
+   */
+  async _queryRequests(field, uid) {
+    if (!uid) throw new Error('uid is required');
+    const docs = await this.adapter.queryByField(this.db, FRIEND_REQUESTS_COLLECTION, field, uid);
+    return docs
+      .map((data) => new FriendRequest(data))
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  }
+
+  /**
+   * Richieste di amicizia pendenti ricevute da un utente (toUid == uid)
+   * @param {string} uid
+   * @returns {Promise<Array<FriendRequest>>}
+   */
+  getIncomingFriendRequests(uid) {
+    return this._queryRequests('toUid', uid);
+  }
+
+  /**
+   * Richieste di amicizia pendenti inviate da un utente (fromUid == uid)
+   * @param {string} uid
+   * @returns {Promise<Array<FriendRequest>>}
+   */
+  getOutgoingFriendRequests(uid) {
+    return this._queryRequests('fromUid', uid);
+  }
+
+  /**
+   * Invia una richiesta di amicizia pendente da un utente all'altro.
+   * Rifiuta richieste duplicate, incrociate o tra utenti già amici o inesistenti.
    * @param {string} fromUid
    * @param {string} toUid
    * @param {Object} [metadata={}]
-   * @returns {Promise<FriendRequest|AutoAcceptedFriendRequest>}
+   * @returns {Promise<FriendRequest>}
    */
   async sendFriendRequest(fromUid, toUid, metadata = {}) {
     const from = extractFriendUid(fromUid);
@@ -50,162 +78,123 @@ export class SocialBackend {
     const requestId = FriendRequest.buildId(from, to);
     const reverseRequestId = FriendRequest.buildId(to, from);
 
-    const [senderDoc, recipientDoc, directRequest, reverseRequest] = await Promise.all([
-      this.adapter.getDocument(this.db, USERS_COLLECTION, from),
-      this.adapter.getDocument(this.db, USERS_COLLECTION, to),
-      this.adapter.getDocument(this.db, FRIEND_REQUESTS_COLLECTION, requestId),
-      this.adapter.getDocument(this.db, FRIEND_REQUESTS_COLLECTION, reverseRequestId)
-    ]);
+    return this.adapter.runTransaction(this.db, async (tx) => {
+      const [senderDoc, recipientDoc, directRequest, reverseRequest] = await Promise.all([
+        tx.getDocument(USERS_COLLECTION, from),
+        tx.getDocument(USERS_COLLECTION, to),
+        tx.getDocument(FRIEND_REQUESTS_COLLECTION, requestId),
+        tx.getDocument(FRIEND_REQUESTS_COLLECTION, reverseRequestId)
+      ]);
 
-    if ((senderDoc?.friends || []).includes(to)) {
-      throw new Error('Users are already friends');
-    }
-    if (directRequest) {
-      throw new Error('Friend request already pending for this user');
-    }
-    if (reverseRequest) {
-      const accepted = await this.acceptFriendRequest(reverseRequestId, from);
-      return { ...accepted, accepted: true, requestId: reverseRequestId };
-    }
+      if (!senderDoc || !recipientDoc) {
+        throw new Error('User profile not found');
+      }
+      if ((senderDoc.friends || []).includes(to) || (recipientDoc.friends || []).includes(from)) {
+        throw new Error('Users are already friends');
+      }
+      if (directRequest) {
+        throw new Error(
+          directRequest.fromUid === from && directRequest.toUid === to
+            ? 'Friend request already pending for this user'
+            : 'Friend request ID collision detected'
+        );
+      }
+      if (reverseRequest && reverseRequest.fromUid === to && reverseRequest.toUid === from) {
+        throw new Error('Incoming friend request already pending from this user');
+      }
 
-    const request = new FriendRequest({
-      id: requestId,
-      fromUid: from,
-      fromUsername: metadata.fromUsername || senderDoc?.username,
-      fromPhotoURL: metadata.fromPhotoURL || senderDoc?.photoURL,
-      toUid: to,
-      toUsername: metadata.toUsername || recipientDoc?.username,
-      toPhotoURL: metadata.toPhotoURL || recipientDoc?.photoURL || null
+      const request = new FriendRequest({
+        id: requestId,
+        fromUid: from,
+        fromUsername: metadata.fromUsername || senderDoc.username,
+        fromPhotoURL: metadata.fromPhotoURL || senderDoc.photoURL,
+        toUid: to,
+        toUsername: metadata.toUsername || recipientDoc.username,
+        toPhotoURL: metadata.toPhotoURL || recipientDoc.photoURL || null
+      });
+
+      tx.setDocument(FRIEND_REQUESTS_COLLECTION, request.id, request.toPlainObject());
+      return request;
     });
-
-    await this.adapter.setDocument(this.db, FRIEND_REQUESTS_COLLECTION, request.id, request.toPlainObject());
-
-    await this.notificationBackend.notifySafely({
-      recipientUid: to,
-      senderUid: from,
-      senderUsername: request.fromUsername,
-      type: NOTIFICATION_TYPES.FRIEND_REQUEST,
-      title: 'Nuova richiesta di amicizia',
-      message: `${request.fromUsername || from} ti ha inviato una richiesta di amicizia.`,
-      referenceId: request.id,
-      payload: { requestId: request.id }
-    });
-
-    return request;
   }
 
   /**
-   * Richieste di amicizia pendenti ricevute da un utente (toUid == uid)
-   * @param {string} uid
-   * @returns {Promise<Array<FriendRequest>>}
-   */
-  async getIncomingFriendRequests(uid) {
-    if (!uid) throw new Error('uid is required');
-    const docs = await this.adapter.queryByField(this.db, FRIEND_REQUESTS_COLLECTION, 'toUid', uid);
-    return docs.map((data) => new FriendRequest(data));
-  }
-
-  /**
-   * Richieste di amicizia pendenti inviate da un utente (fromUid == uid)
-   * @param {string} uid
-   * @returns {Promise<Array<FriendRequest>>}
-   */
-  async getOutgoingFriendRequests(uid) {
-    if (!uid) throw new Error('uid is required');
-    const docs = await this.adapter.queryByField(this.db, FRIEND_REQUESTS_COLLECTION, 'fromUid', uid);
-    return docs.map((data) => new FriendRequest(data));
-  }
-
-  /**
-   * Accetta una richiesta di amicizia pendente.
-   * Aggiunge reciprocamente gli UID nella lista friends dei due utenti,
-   * elimina il documento pending ed invia una notifica al mittente.
+   * Accetta atomicamente una richiesta di amicizia pendente.
+   * Aggiunge reciprocamente gli UID nella lista friends dei due utenti ed elimina il documento pending.
    * @param {string} requestId
    * @param {string} actingUid - UID dell'utente che accetta (deve essere il destinatario)
-   * @returns {Promise<{ recipientFriends: Array<string>, senderFriends: Array<string>, recipientUid: string, senderUid: string, senderProfile: Object }>}
+   * @returns {Promise<AcceptedFriendRequest>}
    */
   async acceptFriendRequest(requestId, actingUid) {
-    const raw = requestId ? await this.adapter.getDocument(this.db, FRIEND_REQUESTS_COLLECTION, requestId) : null;
-    if (!raw) throw new Error(`Friend request "${requestId}" not found`);
+    if (!requestId) throw new Error('requestId is required');
+    if (!actingUid) throw new Error('actingUid is required');
 
-    const request = new FriendRequest(raw);
-    if (actingUid && request.toUid !== actingUid) {
-      throw new Error('Only the recipient can accept a friend request');
-    }
+    return this.adapter.runTransaction(this.db, async (tx) => {
+      const raw = await tx.getDocument(FRIEND_REQUESTS_COLLECTION, requestId);
+      if (!raw) throw new Error(`Friend request "${requestId}" not found`);
 
-    const [senderDoc, recipientDoc] = await Promise.all([
-      this.adapter.getDocument(this.db, USERS_COLLECTION, request.fromUid),
-      this.adapter.getDocument(this.db, USERS_COLLECTION, request.toUid)
-    ]);
-
-    const senderFriends = uniqueStrings([...(senderDoc?.friends || []), request.toUid]);
-    const recipientFriends = uniqueStrings([...(recipientDoc?.friends || []), request.fromUid]);
-
-    await Promise.all([
-      this.adapter.setDocument(
-        this.db,
-        USERS_COLLECTION,
-        request.fromUid,
-        { friends: senderFriends, updatedAt: this.adapter.timestamp() },
-        { merge: true }
-      ),
-      this.adapter.setDocument(
-        this.db,
-        USERS_COLLECTION,
-        request.toUid,
-        { friends: recipientFriends, updatedAt: this.adapter.timestamp() },
-        { merge: true }
-      ),
-      this.adapter.deleteDocument(this.db, FRIEND_REQUESTS_COLLECTION, request.id)
-    ]);
-
-    const recipientUsername = recipientDoc?.username || actingUid;
-    await this.notificationBackend.notifySafely({
-      recipientUid: request.fromUid,
-      senderUid: request.toUid,
-      senderUsername: recipientUsername,
-      type: NOTIFICATION_TYPES.FRIEND_REQUEST_ACCEPTED,
-      title: 'Richiesta di amicizia accettata',
-      message: `${recipientUsername} ha accettato la tua richiesta di amicizia.`,
-      referenceId: request.id,
-      payload: { friendUid: request.toUid }
-    });
-
-    return {
-      recipientUid: request.toUid,
-      senderUid: request.fromUid,
-      recipientFriends,
-      senderFriends,
-      senderProfile: {
-        uid: request.fromUid,
-        username: senderDoc?.username || request.fromUsername || request.fromUid,
-        email: senderDoc?.email || null,
-        photoURL: senderDoc?.photoURL || request.fromPhotoURL || null,
-        friends: senderFriends
+      const request = new FriendRequest(raw);
+      if (request.toUid !== actingUid) {
+        throw new Error('Only the recipient can accept a friend request');
       }
-    };
+
+      const [senderDoc, recipientDoc] = await Promise.all([
+        tx.getDocument(USERS_COLLECTION, request.fromUid),
+        tx.getDocument(USERS_COLLECTION, request.toUid)
+      ]);
+      if (!senderDoc || !recipientDoc) {
+        throw new Error('User profile not found');
+      }
+
+      const senderFriends = uniqueStrings([...(senderDoc.friends || []), request.toUid]);
+      const recipientFriends = uniqueStrings([...(recipientDoc.friends || []), request.fromUid]);
+      const updatedAt = this.adapter.timestamp();
+
+      tx.setDocument(USERS_COLLECTION, request.fromUid, { friends: senderFriends, updatedAt }, { merge: true });
+      tx.setDocument(USERS_COLLECTION, request.toUid, { friends: recipientFriends, updatedAt }, { merge: true });
+      tx.deleteDocument(FRIEND_REQUESTS_COLLECTION, request.id);
+
+      return {
+        recipientUid: request.toUid,
+        senderUid: request.fromUid,
+        recipientFriends,
+        senderFriends,
+        senderProfile: new User({
+          uid: request.fromUid,
+          username: senderDoc.username || request.fromUsername || request.fromUid,
+          email: senderDoc.email || null,
+          photoURL: senderDoc.photoURL || request.fromPhotoURL || null,
+          friends: senderFriends
+        })
+      };
+    });
   }
 
   /**
-   * Rifiuta o annulla una richiesta di amicizia pendente eliminandola
+   * Rifiuta o annulla atomicamente una richiesta di amicizia pendente eliminandola.
    * @param {string} requestId
-   * @param {string|null} [actingUid=null]
+   * @param {string} actingUid
    * @returns {Promise<void>}
    */
-  async rejectFriendRequest(requestId, actingUid = null) {
-    const raw = requestId ? await this.adapter.getDocument(this.db, FRIEND_REQUESTS_COLLECTION, requestId) : null;
-    if (!raw) return;
+  async rejectFriendRequest(requestId, actingUid) {
+    if (!requestId) throw new Error('requestId is required');
+    if (!actingUid) throw new Error('actingUid is required');
 
-    const request = new FriendRequest(raw);
-    if (actingUid && actingUid !== request.toUid && actingUid !== request.fromUid) {
-      throw new Error('Only sender or recipient can discard a friend request');
-    }
+    await this.adapter.runTransaction(this.db, async (tx) => {
+      const raw = await tx.getDocument(FRIEND_REQUESTS_COLLECTION, requestId);
+      if (!raw) return;
 
-    await this.adapter.deleteDocument(this.db, FRIEND_REQUESTS_COLLECTION, request.id);
+      const request = new FriendRequest(raw);
+      if (actingUid !== request.toUid && actingUid !== request.fromUid) {
+        throw new Error('Only sender or recipient can discard a friend request');
+      }
+
+      tx.deleteDocument(FRIEND_REQUESTS_COLLECTION, request.id);
+    });
   }
 
   /**
-   * Rimuove un'amicizia esistente da entrambi gli utenti
+   * Rimuove atomicamente un'amicizia esistente da entrambi gli utenti esistenti.
    * @param {string} uid
    * @param {string|Object} friendOrUid
    * @returns {Promise<Array<string>>} Nuova lista amici di `uid`
@@ -214,35 +203,26 @@ export class SocialBackend {
     const friendUid = extractFriendUid(friendOrUid);
     if (!uid || !friendUid) throw new Error('uid and friendUid are required');
 
-    const [userDoc, friendDoc] = await Promise.all([
-      this.adapter.getDocument(this.db, USERS_COLLECTION, uid),
-      this.adapter.getDocument(this.db, USERS_COLLECTION, friendUid)
-    ]);
+    return this.adapter.runTransaction(this.db, async (tx) => {
+      const [userDoc, friendDoc] = await Promise.all([
+        tx.getDocument(USERS_COLLECTION, uid),
+        tx.getDocument(USERS_COLLECTION, friendUid)
+      ]);
 
-    /** @type {string[]} */
-    const updatedUserFriends = (userDoc?.friends || []).filter((id) => id !== friendUid);
-    const updatedFriendFriends = (friendDoc?.friends || []).filter((id) => id !== uid);
+      /** @type {string[]} */
+      const updatedUserFriends = (userDoc?.friends || []).filter((id) => id !== friendUid);
+      const updatedFriendFriends = (friendDoc?.friends || []).filter((id) => id !== uid);
+      const updatedAt = this.adapter.timestamp();
 
-    await Promise.all([
-      this.adapter.setDocument(
-        this.db,
-        USERS_COLLECTION,
-        uid,
-        { friends: updatedUserFriends, updatedAt: this.adapter.timestamp() },
-        { merge: true }
-      ),
-      friendDoc
-        ? this.adapter.setDocument(
-            this.db,
-            USERS_COLLECTION,
-            friendUid,
-            { friends: updatedFriendFriends, updatedAt: this.adapter.timestamp() },
-            { merge: true }
-          )
-        : null
-    ]);
+      if (userDoc) {
+        tx.setDocument(USERS_COLLECTION, uid, { friends: updatedUserFriends, updatedAt }, { merge: true });
+      }
+      if (friendDoc) {
+        tx.setDocument(USERS_COLLECTION, friendUid, { friends: updatedFriendFriends, updatedAt }, { merge: true });
+      }
 
-    return updatedUserFriends;
+      return updatedUserFriends;
+    });
   }
 }
 

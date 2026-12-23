@@ -15,16 +15,16 @@ flowchart LR
     View["Profile.jsx (View)"] --> Auth["AuthContext\n(sessione + avatar + lingua)"]
     View --> Loader["useProfileLoader\n(useViewModel.js)"]
     Loader --> UVM["UserViewModel\n(sharedUserVM proprio / locale visitatore)"]
-    UVM --> URepo["UserRepository\n(STORES.USERS + PENDING_SYNC)"]
+    UVM --> URepo["UserRepository\n(STORES.USERS)"]
     URepo <--> IDB[("IndexedDBService\nUSERS")]
     URepo --> UBack["UserBackend\n(Firestore users)"]
-    URepo --> MRepo["MovieRepository / SeriesRepository"]
+    UVM --> MRepo["MovieRepository / SeriesRepository"]
     MRepo <--> IDB2[("IndexedDBService\nMOVIES / SERIES / SEASONS / EPISODES")]
     MRepo --> TMDB[("TMDB API v3 (Lingua attiva)")]
 ```
 
 La pagina coordina **due flussi principali**:
-1. **Profilo proprio (`/Cameos/profile`)**: `useProfileLoader` riusa il singleton di sessione `sharedUserVM` (`shared: true`), pre-popolato da `AuthContext.userProfile`. Al primo ingresso (o quando `syncFromUser` rileva una modifica reale alle liste `watchlist`/`favorites`/`watched`/`reviews` o un cambio UID), `UserViewModel.loadProfile` esegue `UserRepository.getUser` (Network-First + fallback IndexedDB) e risolve i riferimenti leggeri salvati su Firestore (`movie:id`, `tv:id`, `season:id:s`, `episode:id:s:e`) nei corrispondenti modelli completi (`Movie`, `Series`, `Season`, `Episode`) nella lingua attiva tramite `hydrateUserMediaLists`.
+1. Nel **profilo proprio** (`/Cameos/profile`), `useProfileLoader` riusa `sharedUserVM`. Al primo accesso o quando cambiano le liste, `UserViewModel.loadProfile` recupera i riferimenti da `UserRepository.getUser`. `_hydrateUserMediaLists` prepara le card nella lingua attiva.
 2. **Profilo visitatore (`/Cameos/profile/:uid`)**: `useProfileLoader` istanzia un `UserViewModel` isolato (`shared: false`) affinché i dati di un altro utente non sovrascrivano mai `sharedUserVM`. `UserViewModel.loadProfile(..., { isVisitor: true })` legge direttamente `UserRepository.getVisitorProfile(uid)` → `UserBackend.getUserById(uid)` (solo online, senza dipendenza laterale da `SocialRepository`) e risolve le sue collezioni media nella lingua attiva; non modifica mai `this._language` né mostra la sezione Recensioni.
 
 Il **cambio lingua** dal controllo segmentato `IT / EN` in `ProfileHeader` passa esclusivamente da `LanguageContext.setLanguage(nextLang)` (che aggiorna stato UI, `localStorage` e persiste `language` su Firestore tramite `AuthContext.updateUserProfile`), senza doppie scritture su `UserViewModel.switchLanguage`: al cambio di `normalizedLang`, `loadProfile` riutilizza `currentUser` già in memoria (**0 nuove letture Firestore `getUser`** e nessun `<LoadingScreen />`) e ri-idrata le sole liste media nella nuova lingua tramite `MovieRepository`/`SeriesRepository` (TTL hit immediato se già presenti in cache, altrimenti 1 GET per media).
@@ -38,10 +38,10 @@ Il **cambio lingua** dal controllo segmentato `IT / EN` in `ProfileHeader` passa
   - `useProfileLoader` monitora `[enabled, user?.uid, targetUid, isVisitor, loadedUid, loadedLanguage, normalizedLang, loadProfile]`: salta il caricamento quando `loadedUid === targetUid && loadedLanguage === normalizedLang`, mentre sul cambio lingua re-idrata i media nella nuova lingua senza rileggere l'utente da Firestore.
   - Espone `isInitialLoading` (`enabled && user?.uid && targetUid && loadedUid !== targetUid && !error`), eliminando il flash iniziale di 1 frame di stato vuoto prima dell'avvio dell'effetto e tra caricamento utente e risoluzione liste (e senza flash al cambio lingua, perché `loadedUid` resta valorizzato).
 - **Orchestrazione e anti-stale ([UserViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/user/UserViewModel.js))**:
-  - `loadProfile(uid, { isVisitor, language, force })` esegue caricamento utente + `hydrateUserMediaLists` con un singolo contatore sequenziale `_latestProfileRequest` (scarta risposte obsolete su cambi rapidi di profilo) e imposta `loadedUid: uid` e `loadedLanguage: targetLang` solo a completamento (oppure su visitatore inesistente senza errore).
+  - `loadProfile(uid, { isVisitor, language, force })` esegue caricamento utente + `_hydrateUserMediaLists` con un singolo contatore sequenziale `_latestProfileRequest` (scarta risposte obsolete su cambi rapidi di profilo) e imposta `loadedUid: uid` e `loadedLanguage: targetLang` solo a completamento (oppure su visitatore inesistente senza errore).
   - Se `!force && this.state.loadedUid === uid && this.state.loadedLanguage === targetLang`, ritorna immediatamente `currentUser` con `0` chiamate al Repository. Se cambia solo la lingua (`this.state.loadedUid === uid && this.state.currentUser`), salta `getUser`/`getVisitorProfile` e ri-idrata le liste media nella nuova lingua.
   - `syncFromUser(user)` confronta le liste tramite `isSameMediaTarget`: una modifica della sola lingua/anagrafica non invalida `loadedUid`, mentre aggiunta/rimozione/sostituzione di elementi nelle liste invalida `loadedUid: null` (e il cambio UID svuota anche `resolved*`).
-  - `hydrateUserMediaLists` deduplica i riferimenti condivisi tra `watchlist`, `favorites`, `watched` e `reviews` in una `Map` per `targetKey` così ogni media viene risolto una sola volta.
+  - `_hydrateUserMediaLists` usa `targetKey` per caricare una volta sola le opere presenti in più liste. `_loadMediaDetails` richiede i dati leggeri tramite `MovieRepository` e `SeriesRepository`. Per stagioni ed episodi recupera anche la serie e completa nome e immagini mancanti senza modificare i modelli in cache.
   - `filterByMediaType(items, filter)` filtra direttamente su `item.mediaType` (`'movie' | 'tv' | 'season' | 'episode'`) esposto da tutti i modelli di dominio e dai riferimenti Firestore.
 
 ---
@@ -50,16 +50,16 @@ Il **cambio lingua** dal controllo segmentato `IT / EN` in `ProfileHeader` passa
 
 | Flusso | Store IndexedDB | Strategia | Note |
 | :--- | :--- | :--- | :--- |
-| `getUser(uid, { force })` | `STORES.USERS` (`user:<uid>`, `session:current_user`) | Sync pendenti → Network-First + fallback locale | Sincronizza prima eventuali modifiche offline in `pendingSync`; con `force: true` forza refresh online mantenendo il fallback offline. |
+| `getUser(uid)` | `STORES.USERS` (`user:<uid>`, `session:current_user`) | Firestore con fallback locale | Il profilo personale può essere letto offline. |
 | `getVisitorProfile(uid)` | Nessuno (solo online) | Chiamata diretta a `UserBackend.getUserById(uid)` | Nessuna cache locale di utenti terzi e nessun accoppiamento laterale con `SocialRepository`; lancia errore controllato se offline. |
-| `resolveUserMediaList(refs, lang, { force })` | `STORES.MOVIES`, `STORES.SERIES`, `STORES.SEASONS`, `STORES.EPISODES` | Worker pool parallelo (max `5` concorrenti) | Delega a `MovieRepository` / `SeriesRepository` (TTL 5m + fallback offline). Arricchisce `Season`/`Episode` con `seriesNames` e fallback `posterUrl` clonando shallow senza mutare le istanze in cache; in caso di fallimento singolo restituisce un oggetto fallback con `resolutionError`. |
+| `UserViewModel._hydrateUserMediaLists` | `STORES.MOVIES`, `STORES.SERIES`, `STORES.SEASONS`, `STORES.EPISODES` | `Promise.all` e gestione degli errori per singola opera | Un solo record per opera e lingua. Il profilo riusa anche i dettagli completi entro il TTL di 5 minuti. |
 
 ---
 
 ### 1.4 Layer Backend & Sorgente Remota (`UserBackend`, `ApiService`)
 
 - **`UserBackend.getUserById(uid)`** ([UserBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/user/UserBackend.js#L55-L59)): legge il documento Firestore `users/{uid}` e lo idrata in [User](file:///C:/GitHub_Repositories/Cameos/src/models/User.js).
-- **Risoluzione media TMDB**: ogni riferimento viene risolto via `MovieRepository.getMovieDetails` (`/movie/{id}`), `SeriesRepository.getSeriesDetails` (`/tv/{id}`), `SeriesRepository.getSeasonDetails` (`/tv/{id}/season/{s}`) e `SeriesRepository.getEpisodeDetails` (`/tv/{id}/season/{s}/episode/{e}`) con **1 GET** nella sola lingua attiva (`normalizedLang`), restituendo modelli [Movie](file:///C:/GitHub_Repositories/Cameos/src/models/Movie.js), [Series](file:///C:/GitHub_Repositories/Cameos/src/models/Series.js), [Season](file:///C:/GitHub_Repositories/Cameos/src/models/Season.js) ed [Episode](file:///C:/GitHub_Repositories/Cameos/src/models/Episode.js) con proprietà `mediaType` nativa. Per caching TTL per lingua, isolamento offline e costruzione delle chiamate TMDB vedi [repository-and-cache.md](file:///C:/GitHub_Repositories/Cameos/docs/repository-and-cache.md) e [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
+- Il profilo richiede `appendCredits: false` per film ed episodi e `appendAggregateCredits: false` per serie e stagioni. Con una copia fresca il repository evita la chiamata a TMDB. Se la copia in cache è scaduta, la risposta leggera la sostituisce con il nuovo record fresco; un dettaglio completo ancora fresco resta invece protetto. Vedi la [guida della cache](../repository-and-cache.md).
 
 ---
 

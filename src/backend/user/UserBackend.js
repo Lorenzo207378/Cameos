@@ -1,36 +1,17 @@
 import { defaultDb, defaultFirestoreAdapter } from '../firestoreAdapter.js';
 import { User } from '../../models/User.js';
+import { isSameMediaTarget, normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
 const USERS_COLLECTION = 'users';
-const MAX_AVATAR_BYTES = 512 * 1024;
-const AVATAR_FETCH_TIMEOUT_MS = 5000;
 
-/**
- * Convert a Blob to a base64 Data URL in browser environments.
- * @param {Blob} blob
- * @returns {Promise<string|null>}
- */
-function blobToDataUrl(blob) {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      resolve(typeof reader.result === 'string' && reader.result.startsWith('data:image/') ? reader.result : null);
-    };
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(blob);
-  });
-}
+const PREFERENCE_FIELDS = ['watchlist', 'favorites', 'watched'];
 
 const USER_ALLOWED_FIELDS = [
   'email',
   'username',
   'photoURL',
   'language',
-  'friends',
-  'watchlist',
-  'reviews',
-  'favorites',
-  'watched'
+  ...PREFERENCE_FIELDS
 ];
 
 /**
@@ -59,19 +40,6 @@ export class UserBackend {
   }
 
   /**
-   * Recupera un utente da Firestore tramite username
-   * @param {string} username
-   * @returns {Promise<User|null>}
-   */
-  async getUserByUsername(username) {
-    const trimmed = (username || '').trim();
-    if (!trimmed) return null;
-
-    const [first] = await this.adapter.queryByField(this.db, USERS_COLLECTION, 'username', trimmed);
-    return first ? new User({ ...first, uid: first.uid || first.id }) : null;
-  }
-
-  /**
    * Recupera gli utenti il cui username inizia con la stringa fornita
    * @param {string} query
    * @returns {Promise<Array<User>>}
@@ -81,9 +49,7 @@ export class UserBackend {
     if (!trimmed) return [];
 
     const lower = trimmed.toLowerCase();
-    const raws = typeof this.adapter.getCollection === 'function'
-      ? await this.adapter.getCollection(this.db, USERS_COLLECTION)
-      : [];
+    const raws = await this.adapter.getCollection(this.db, USERS_COLLECTION);
 
     return raws
       .filter((raw) => (raw.username || '').toLowerCase().startsWith(lower) || (raw.uid || raw.id) === trimmed)
@@ -105,7 +71,7 @@ export class UserBackend {
   }
 
   /**
-   * Inserisce o aggiorna un utente su Firestore in fase di login/registrazione
+   * Inserisce o aggiorna atomicamente un utente su Firestore in fase di login/registrazione
    * @param {Object} userInput
    * @param {string|null} [username=null]
    * @returns {Promise<User>}
@@ -114,48 +80,43 @@ export class UserBackend {
     const uid = userInput?.uid;
     if (!uid) throw new Error('user.uid is required');
 
-    const existing = await this.adapter.getDocument(this.db, USERS_COLLECTION, uid);
-    const nowIso = new Date().toISOString();
+    return this.adapter.runTransaction(this.db, async (tx) => {
+      const existing = await tx.getDocument(USERS_COLLECTION, uid);
+      const nowIso = new Date().toISOString();
+      const nowServer = this.adapter.timestamp();
 
-    if (!existing) {
-      const newUser = new User({
-        ...userInput,
-        uid,
-        username: username ?? userInput.username,
-        createdAt: nowIso,
-        updatedAt: nowIso
-      });
+      if (!existing) {
+        const newUser = new User({
+          ...userInput,
+          uid,
+          username: username ?? userInput.username,
+          createdAt: nowIso,
+          updatedAt: nowIso
+        });
 
-      await this.adapter.setDocument(this.db, USERS_COLLECTION, uid, {
-        uid: newUser.uid,
-        email: newUser.email,
-        username: newUser.username,
-        photoURL: newUser.photoURL,
-        language: newUser.language,
-        friends: newUser.friends,
-        watchlist: newUser.watchlist,
-        favorites: newUser.favorites,
-        watched: newUser.watched,
-        reviews: newUser.reviews,
-        createdAt: this.adapter.timestamp(),
-        updatedAt: this.adapter.timestamp()
-      });
+        tx.setDocument(USERS_COLLECTION, uid, {
+          ...newUser,
+          createdAt: nowServer,
+          updatedAt: nowServer
+        });
 
-      return newUser;
-    }
+        return newUser;
+      }
 
-    const updates = { updatedAt: this.adapter.timestamp() };
-    if (username) updates.username = username;
-    if (userInput.photoURL) updates.photoURL = userInput.photoURL;
-    if (userInput.email && !existing.email) updates.email = userInput.email;
-    if (userInput.language) updates.language = userInput.language;
+      const updates = { updatedAt: nowServer };
+      const trimmedUsername = typeof username === 'string' ? username.trim() : '';
+      if (trimmedUsername) updates.username = trimmedUsername;
+      if (userInput.photoURL) updates.photoURL = userInput.photoURL;
+      if (userInput.email && !existing.email) updates.email = userInput.email;
+      if (userInput.language && !existing.language) updates.language = userInput.language;
 
-    await this.adapter.setDocument(this.db, USERS_COLLECTION, uid, updates, { merge: true });
-    return new User({ ...existing, ...updates, uid, updatedAt: nowIso });
+      tx.setDocument(USERS_COLLECTION, uid, updates, { merge: true });
+      return new User({ ...existing, ...updates, uid, updatedAt: nowIso });
+    });
   }
 
   /**
-   * Aggiorna gli attributi dell'utente su Firestore
+   * Aggiorna atomicamente gli attributi consentiti dell'utente su Firestore
    * @param {string} uid
    * @param {Object} [updates={}]
    * @returns {Promise<User>}
@@ -163,70 +124,77 @@ export class UserBackend {
   async updateUser(uid, updates = {}) {
     if (!uid) throw new Error('uid is required');
 
-    const existing = await this.adapter.getDocument(this.db, USERS_COLLECTION, uid);
-    const nowIso = new Date().toISOString();
+    return this.adapter.runTransaction(this.db, async (tx) => {
+      const existing = await tx.getDocument(USERS_COLLECTION, uid);
+      const nowIso = new Date().toISOString();
+      const nowServer = this.adapter.timestamp();
 
-    const updatedUser = new User({
-      ...existing,
-      ...updates,
-      uid,
-      createdAt: existing?.createdAt || nowIso,
-      updatedAt: nowIso
-    });
+      const updatedUser = new User({
+        ...existing,
+        ...updates,
+        uid,
+        createdAt: existing?.createdAt || nowIso,
+        updatedAt: nowIso
+      });
 
-    const payload = { uid, updatedAt: this.adapter.timestamp() };
-    for (const field of USER_ALLOWED_FIELDS) {
-      if (updates[field] !== undefined) {
-        payload[field] = updatedUser[field];
+      /** @type {Record<string, any>} */
+      const payload = { uid, updatedAt: nowServer };
+      for (const field of USER_ALLOWED_FIELDS) {
+        if (updates[field] !== undefined) {
+          payload[field] = updatedUser[field];
+        }
       }
-    }
-    if (!existing) {
-      payload.createdAt = this.adapter.timestamp();
-    }
+      if (!existing) {
+        payload.createdAt = nowServer;
+      }
 
-    await this.adapter.setDocument(this.db, USERS_COLLECTION, uid, payload, { merge: true });
-    return updatedUser;
+      tx.setDocument(USERS_COLLECTION, uid, payload, { merge: true });
+      return updatedUser;
+    });
   }
 
   /**
-   * Scarica l'avatar remoto in ambiente browser e lo converte in Data URL per persistenza offline locale.
-   * Restituisce `null` in ambienti headless o in caso di errori di rete/CORS.
-   * @param {string|null|undefined} photoURL
-   * @returns {Promise<string|null>}
+   * Aggiunge o rimuove atomicamente un riferimento media da una lista di preferenze utente.
+   * @param {string} uid
+   * @param {'watchlist'|'favorites'|'watched'} listName
+   * @param {*} item
+   * @param {boolean} isAdded
+   * @returns {Promise<User>}
    */
-  async fetchAvatarDataUrl(photoURL) {
-    if (
-      typeof window === 'undefined'
-      || typeof fetch !== 'function'
-      || typeof FileReader === 'undefined'
-      || typeof photoURL !== 'string'
-      || !/^https?:\/\//i.test(photoURL)
-    ) {
-      return null;
+  async updatePreference(uid, listName, item, isAdded) {
+    if (!uid) throw new Error('uid is required');
+    if (!PREFERENCE_FIELDS.includes(listName)) {
+      throw new Error(`Unknown preference list "${listName}"`);
     }
 
-    const controller = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), AVATAR_FETCH_TIMEOUT_MS) : null;
+    const target = normalizeMediaReference(item);
 
-    try {
-      const response = await fetch(photoURL, {
-        mode: 'cors',
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        signal: controller?.signal
+    return this.adapter.runTransaction(this.db, async (tx) => {
+      const existing = await tx.getDocument(USERS_COLLECTION, uid);
+      const nowIso = new Date().toISOString();
+      const nowServer = this.adapter.timestamp();
+
+      const currentList = Array.isArray(existing?.[listName]) ? existing[listName] : [];
+      const filtered = currentList.filter((entry) => !isSameMediaTarget(entry, target));
+      const nextList = isAdded ? [...filtered, target] : filtered;
+
+      const updatedUser = new User({
+        ...existing,
+        uid,
+        [listName]: nextList,
+        createdAt: existing?.createdAt || nowIso,
+        updatedAt: nowIso
       });
-      if (!response.ok) return null;
 
-      const blob = await response.blob();
-      if (!blob.type.startsWith('image/') || blob.size === 0 || blob.size > MAX_AVATAR_BYTES) {
-        return null;
+      /** @type {Record<string, any>} */
+      const payload = { uid, [listName]: nextList, updatedAt: nowServer };
+      if (!existing) {
+        payload.createdAt = nowServer;
       }
-      return await blobToDataUrl(blob);
-    } catch {
-      return null;
-    } finally {
-      if (timer !== null) clearTimeout(timer);
-    }
+
+      tx.setDocument(USERS_COLLECTION, uid, payload, { merge: true });
+      return updatedUser;
+    });
   }
 
   /**

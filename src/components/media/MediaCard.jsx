@@ -135,6 +135,8 @@ function resolveMediaCardData(item, type, { t, formatTranslation }) {
  * @param {'movie'|'tv'} [props.type='movie']
  * @param {boolean} [props.upcoming=false] Nasconde il rating per i media in uscita.
  * @param {boolean} [props.showType=false] Mostra un pill con il tipo di media.
+ * @param {boolean} [props.showRating=true] Mostra il badge di valutazione.
+ * @param {boolean} [props.showCameos=true] Mostra il badge cameo.
  * @param {'default'|'filmography'} [props.variant='default'] Variante di visualizzazione.
  * @param {string|null} [props.role] Ruolo/personaggio interpretato dall'attore (per variante filmography).
  * @returns {import('react').ReactElement|null}
@@ -144,6 +146,8 @@ export default function MediaCard({
   type = 'movie',
   upcoming = false,
   showType = false,
+  showRating = true,
+  showCameos = true,
   variant = 'default',
   role = null
 }) {
@@ -176,7 +180,7 @@ export default function MediaCard({
             }}
           />
 
-          {!isUpcoming && (
+          {showRating && !isUpcoming && (
             <div className="position-absolute top-0 end-0 media-card-badge-slot">
               <span className="badge bg-dark bg-opacity-75 text-warning fw-bold d-flex align-items-center gap-1 shadow-sm media-card-badge">
                 <i className="bi bi-star-fill text-warning"></i>
@@ -196,7 +200,7 @@ export default function MediaCard({
             </span>
           )}
 
-          {hasCameos && (
+          {showCameos && hasCameos && (
             <div className="position-absolute bottom-0 start-0 media-card-badge-slot">
               <span className="badge rounded-pill bg-success text-white shadow-sm d-flex align-items-center gap-1 media-card-badge">
                 <i className="bi bi-eye-fill"></i> {t('cards.cameoBadge')}
@@ -275,6 +279,8 @@ MediaCard.propTypes = {
   type: PropTypes.oneOf(['movie', 'tv']),
   upcoming: PropTypes.bool,
   showType: PropTypes.bool,
+  showRating: PropTypes.bool,
+  showCameos: PropTypes.bool,
   variant: PropTypes.oneOf(['default', 'filmography']),
   role: PropTypes.string
 };

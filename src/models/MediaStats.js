@@ -74,7 +74,6 @@ export class MediaStats {
       watchedBy: [...this.watchedBy],
       ratingCount: this.ratingCount,
       ratingSum: this.ratingSum,
-      averageRating: this.averageRating,
       updatedAt: this.updatedAt
     };
   }

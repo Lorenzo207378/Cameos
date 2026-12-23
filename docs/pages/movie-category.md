@@ -46,7 +46,7 @@ La pagina gestisce **un solo flusso paginato per categoria**, con quattro compor
 
 ### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `MediaCatalogRepository`, `MovieRepository`)
 
-Entrambi i flussi (`getMoviesByCategory` [L114-L128](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L114-L128) e `getUpcomingMovies` [L87-L102](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L87-L102)) delegano a [MediaCatalogRepository._executeMediaCatalogPage](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js#L26-L42) e [BaseRepository.executeCatalogQuery](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js#L259-L322) su `cameos_pwa_db` v3 ([IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js)):
+Entrambi i flussi (`getMoviesByCategory` [L114-L128](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L114-L128) e `getUpcomingMovies` [L87-L102](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js#L87-L102)) delegano a [MediaCatalogRepository._executeMediaCatalogPage](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js#L26-L42) e [BaseRepository.executeCatalogQuery](file:///C:/GitHub_Repositories/Cameos/src/repository/BaseRepository.js) su `cameos_pwa_db` ([IndexedDBService.js](file:///C:/GitHub_Repositories/Cameos/src/storage/IndexedDBService.js)):
 
 | Flusso | Store principale | Formato `cacheKey` | Effetti secondari |
 | :--- | :--- | :--- | :--- |
