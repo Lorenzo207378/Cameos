@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
+import {
+  extractCameosFromMovieCast,
+  extractCameosFromSeriesCast,
+  extractAllActorCareerCameos
+} from '../src/utils/media/cameoClassification.js';
 import { STORES } from '../src/storage/IndexedDBService.js';
 import { Cameo } from '../src/models/Cameo.js';
 import { Movie } from '../src/models/Movie.js';
 import { Series } from '../src/models/Series.js';
 import { Person } from '../src/models/Person.js';
 
-test('CameoViewModel derives movie, series and actor cameos synchronously without storage or STORES.CAMEOS (Option 1A)', () => {
+test('cameoClassification derives movie, series and actor cameos synchronously without storage or STORES.CAMEOS', () => {
   assert.equal('CAMEOS' in STORES, false);
 
-  const vm = new CameoViewModel({ language: 'en-US' });
   const movie = new Movie({
     id: 7,
     title: 'Localized film',
@@ -24,8 +27,8 @@ test('CameoViewModel derives movie, series and actor cameos synchronously withou
     }
   });
 
-  const movieCameos = vm.extractMovieCameos(movie, { language: 'en-US', excludeMainCast: false });
-  const seriesCameos = vm.extractSeriesCameos(series, { language: 'en-US' });
+  const movieCameos = extractCameosFromMovieCast(movie, { excludeMainCast: false });
+  const seriesCameos = extractCameosFromSeriesCast(series);
   assert.equal(movieCameos.length, 1);
   assert.ok(movieCameos[0] instanceof Cameo);
   assert.equal(movieCameos[0].mediaTitle, 'Localized film');
@@ -34,9 +37,7 @@ test('CameoViewModel derives movie, series and actor cameos synchronously withou
   assert.equal(seriesCameos[0].mediaTitle, 'Localized series');
 });
 
-test('extractActorCameos filters excluded media and works identically on hydrated Person models offline', () => {
-  const vm = new CameoViewModel({ language: 'it-IT' });
-
+test('extractAllActorCareerCameos filters excluded media and works identically on hydrated Person models offline', () => {
   const person = new Person({
     id: 42,
     name: 'Guest',
@@ -54,7 +55,7 @@ test('extractActorCameos filters excluded media and works identically on hydrate
     }
   });
 
-  const cameos = vm.extractActorCameos(person);
+  const cameos = extractAllActorCareerCameos(person);
   assert.equal(cameos.length, 1);
   assert.ok(cameos[0] instanceof Cameo);
   assert.equal(cameos[0].mediaId, 7);

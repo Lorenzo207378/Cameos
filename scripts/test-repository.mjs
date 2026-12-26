@@ -18,8 +18,8 @@ import { ReviewRepository } from '../src/repository/reviews/ReviewRepository.js'
 import { UserBackend } from '../src/backend/user/UserBackend.js';
 import { SocialBackend } from '../src/backend/social/SocialBackend.js';
 import { ReviewBackend } from '../src/backend/reviews/ReviewBackend.js';
-import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
+import { buildPersonFilmography } from '../src/utils/media/personFilmography.js';
+import { extractAllActorCareerCameos } from '../src/utils/media/cameoClassification.js';
 import { User } from '../src/models/User.js';
 import { Series } from '../src/models/Series.js';
 import { Season } from '../src/models/Season.js';
@@ -199,7 +199,6 @@ async function main() {
 
   const seriesRepo = new SeriesRepository(undefined, storage);
   const movieRepo = new MovieRepository(undefined, storage);
-  const cameoVm = new CameoViewModel({ language: 'it-IT' });
   const personRepo = new PersonRepository(undefined, storage);
 
   // 1. ONLINE FETCH & INDEXEDDB PERSISTENCE
@@ -242,9 +241,9 @@ async function main() {
   assert.ok(personProfile instanceof Person, 'personRepo.getPersonProfile must return Person');
   console.log(`Online Person salvato in IndexedDB: "${personProfile.name}"`);
 
-  const actorCareerCameos = cameoVm.extractActorCameos(personProfile);
-  assert.ok(Array.isArray(actorCareerCameos) && actorCareerCameos.length > 0, 'cameoVm.extractActorCameos must return non-empty array');
-  assert.ok(actorCareerCameos[0] instanceof Cameo, 'cameoVm.extractActorCameos[0] must be Cameo');
+  const actorCareerCameos = extractAllActorCareerCameos(personProfile);
+  assert.ok(Array.isArray(actorCareerCameos) && actorCareerCameos.length > 0, 'extractAllActorCareerCameos must return non-empty array');
+  assert.ok(actorCareerCameos[0] instanceof Cameo, 'extractAllActorCareerCameos[0] must be Cameo');
   console.log(`Online Actor Career Cameos (Opzione 1A): ${actorCareerCameos.length} camei (es. ${actorCareerCameos[0].mediaTitle})`);
 
   // 2. FRESH OVERWRITE TEST (ONLINE)
@@ -312,11 +311,11 @@ async function main() {
   console.log(`Offline Person recuperato: "${offlinePerson.name}" (${offlinePerson.getProfileUrl()})`);
 
   const offlineFilmography = buildPersonFilmography(offlinePerson);
-  assert.ok(offlineFilmography.profile instanceof Person && offlineFilmography.cast.length > 0, 'Offline filmography must be derived from cached Person in STORES.PERSONS');
+  assert.ok(offlineFilmography.cameos.length > 0 && offlineFilmography.credits.length > 0, 'Offline filmography must be derived from cached Person in STORES.PERSONS');
 
-  const offlineCameos = cameoVm.extractActorCameos(offlinePerson);
-  assert.ok(Array.isArray(offlineCameos) && offlineCameos.length > 0, 'Offline extractActorCameos must derive cameos from cached Person');
-  assert.ok(offlineCameos[0] instanceof Cameo, 'Offline extractActorCameos[0] must be Cameo');
+  const offlineCameos = extractAllActorCareerCameos(offlinePerson);
+  assert.ok(Array.isArray(offlineCameos) && offlineCameos.length > 0, 'Offline extractAllActorCareerCameos must derive cameos from cached Person');
+  assert.ok(offlineCameos[0] instanceof Cameo, 'Offline extractAllActorCareerCameos[0] must be Cameo');
   console.log(`Offline Cameos derivati (Opzione 1A): ${offlineCameos[0].mediaTitle} (${offlineCameos[0].cameoBadge})`);
 
   // 4. API ERROR FALLBACK TEST (ONLINE BUT NETWORK FAILS)

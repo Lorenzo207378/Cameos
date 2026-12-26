@@ -3,8 +3,9 @@ import test from 'node:test';
 import { Movie } from '../src/models/Movie.js';
 import { isVideoMedia, isExcludedMedia } from '../src/utils/media/mediaLabels.js';
 import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
+import { Person } from '../src/models/Person.js';
 import { PersonBackend } from '../src/backend/person/PersonBackend.js';
-import { buildPersonFilmography, selectPersonCredits } from '../src/viewmodel/person/personFilmography.js';
+import { buildPersonFilmography } from '../src/utils/media/personFilmography.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { SearchViewModel } from '../src/viewmodel/search/SearchViewModel.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
@@ -68,12 +69,13 @@ test('filmography applies the same rule to cast, crew and cached creative credit
   const backend = new PersonBackend({ getPersonDetails: async () => ({ id: 42,
     movie_credits: { cast: records, crew: records.map((item) => ({ ...item, job: 'Director' })) } }) });
   const profile = await backend.getPersonProfile({ personId: 42 });
-  const result = buildPersonFilmography(profile);
-  assert.deepEqual(result.cast.map((item) => item.id), [2, 3]);
-  assert.deepEqual(result.crew.map((item) => item.id), [2, 3]);
-  const cached = { cast: records, crew: records.map((item) => ({ ...item, job: 'Writer' })) };
-  assert.deepEqual(selectPersonCredits(cached, [], 'cast').map((item) => item.id), [2, 3]);
-  assert.deepEqual(selectPersonCredits(cached, [], 'crew').map((item) => item.id), [2, 3]);
+  const filmography = buildPersonFilmography(profile);
+  assert.deepEqual(filmography.credits.map((item) => item.id), [2, 3]);
+  assert.deepEqual(filmography.creativeCredits.map((item) => item.id), [2, 3]);
+  const cachedProfile = new Person(structuredClone(profile));
+  const cached = buildPersonFilmography(cachedProfile);
+  assert.deepEqual(cached.credits.map((item) => item.id), [2, 3]);
+  assert.deepEqual(cached.creativeCredits.map((item) => item.id), [2, 3]);
 });
 
 function pagedSearch(pages) {

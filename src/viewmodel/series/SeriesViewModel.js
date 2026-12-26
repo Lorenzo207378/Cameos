@@ -1,7 +1,14 @@
-import { MediaCatalogViewModel, isValidNumericParam } from '../base/MediaCatalogViewModel.js';
+import { isValidNumericParam } from '../base/BaseViewModel.js';
+import { MediaCatalogViewModel } from '../base/MediaCatalogViewModel.js';
 import { seriesRepository as defaultSeriesRepository } from '../../repository/series/SeriesRepository.js';
 import { Series } from '../../models/Series.js';
 import { SERIES_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
+import {
+  DEFAULT_CAMEO_MIN_POPULARITY,
+  excludeCameosFromCast,
+  extractCameosFromGuestStars,
+  extractCameosFromSeriesCast
+} from '../../utils/media/cameoClassification.js';
 
 const seriesCategoryKeys = Object.keys(SERIES_CATEGORY_CONFIG).filter((key) => key !== 'upcoming');
 
@@ -41,12 +48,8 @@ function isValidEpisodeRoute(seriesId, seasonNumber, episodeNumber) {
  * @property {string|null} seriesError
  * @property {{seriesId: number|string, seasonNumber: number|string, error?: string|null}|null} requestedSeason
  * @property {{seriesId: number|string, seasonNumber: number|string, episodeNumber: number|string, error?: string|null}|null} requestedEpisode
- * @property {number} page
- * @property {number} totalPages
- * @property {number} totalResults
  * @property {boolean} loading
  * @property {string|null} error
- * @property {boolean} isOffline
  * @property {string} language
  */
 
@@ -79,10 +82,7 @@ export class SeriesViewModel extends MediaCatalogViewModel {
         requestedSeriesId: null,
         seriesError: null,
         requestedSeason: null,
-        requestedEpisode: null,
-        page: 1,
-        totalPages: 0,
-        totalResults: 0
+        requestedEpisode: null
       },
       options
     );
@@ -105,12 +105,12 @@ export class SeriesViewModel extends MediaCatalogViewModel {
    * @param {Object} [params={}]
    * @returns {Promise<Object|null>}
    */
-  loadTrendingSeries = async (params = {}) => {
+  loadTrendingSeries = (params = {}) => {
     const language = params.language || this.language;
     return this.runAsync(
       'loadTrendingSeries',
       () => this.repository.getTrendingSeries({ ...params, language }),
-      (res) => this.mapPaginatedResult('trendingSeries', res)
+      (res) => ({ trendingSeries: res.results || [] })
     );
   };
 
@@ -124,7 +124,7 @@ export class SeriesViewModel extends MediaCatalogViewModel {
    * @param {boolean} [params.force=false]
    * @returns {Promise<Array<import('../../models/Series.js').Series>>}
    */
-  loadUpcomingSeries = async (params = {}) => {
+  loadUpcomingSeries = (params = {}) => {
     const language = params.language || this.language;
     return this.loadPagination({
       categoryKey: 'upcoming',
@@ -141,17 +141,18 @@ export class SeriesViewModel extends MediaCatalogViewModel {
    * @param {string} [options.language]
    * @param {boolean} [options.force=false]
    * @param {Array<string>} [options.categories]
-   * @returns {Promise<Object|null>}
+   * @returns {Promise<Array<any>|null>}
    */
-  loadSeriesFeed = async ({
+  loadSeriesFeed = ({
     language = this.language,
     force = false,
     categories = seriesCategoryKeys
   } = {}) => {
+    const options = { language, force };
     return this._loadMediaFeed('loadSeriesFeed', [
-      this.loadTrendingSeries({ language, force }),
-      this.loadUpcomingSeries({ language, force }),
-      this.loadSeriesFromCategoryList(categories, { language, force })
+      this.loadTrendingSeries(options),
+      this.loadUpcomingSeries(options),
+      ...(categories ?? []).map((key) => this.loadSeriesFromCategory(key, options))
     ]);
   };
 
@@ -183,23 +184,6 @@ export class SeriesViewModel extends MediaCatalogViewModel {
       fetchPage: (page) => this.repository.getSeriesByCategory(categoryKey, { ...options, page, language }),
       params: options
     });
-  };
-
-  /**
-   * Load series for a list of categories in parallel
-   * @param {Array<string>} [categories]
-   * @param {Object} [options={}]
-   * @returns {Promise<Record<string, Array<import('../../models/Series.js').Series>>>}
-   */
-  loadSeriesFromCategoryList = async (
-    categories = seriesCategoryKeys,
-    options = {}
-  ) => {
-    return this._loadCategoryList(
-      categories,
-      (catKey) => this.loadSeriesFromCategory(catKey, options),
-      'SeriesViewModel'
-    );
   };
 
   /**
@@ -433,4 +417,31 @@ export class SeriesViewModel extends MediaCatalogViewModel {
    * @returns {Array<Series>}
    */
   getRelatedSeries = (series) => this._extractRelatedMedia(series, Series);
+
+  /**
+   * Derive disjoint cast and cameo lists synchronously from an already-loaded Series model.
+   * @param {Series|Object|null} series
+   * @param {Object} [options={}]
+   * @param {number} [options.maxEpisodes]
+   * @param {number} [options.minPopularity]
+   * @returns {{ cast: Array<Object>, cameos: Array<import('../../models/Cameo.js').Cameo> }}
+   */
+  getSeriesCastAndCameos = (series, options = {}) => {
+    if (!series) return { cast: [], cameos: [] };
+    const cameos = extractCameosFromSeriesCast(series, options);
+    return { cast: excludeCameosFromCast(series.cast, cameos), cameos };
+  };
+
+  /**
+   * Derive disjoint cast and cameo lists synchronously from an already-loaded Episode model.
+   * @param {import('../../models/Episode.js').Episode|Object|null} episode
+   * @param {Object} [options={}]
+   * @param {number} [options.minPopularity=DEFAULT_CAMEO_MIN_POPULARITY]
+   * @returns {{ cast: Array<Object>, cameos: Array<import('../../models/Cameo.js').Cameo> }}
+   */
+  getEpisodeCastAndCameos = (episode, { minPopularity = DEFAULT_CAMEO_MIN_POPULARITY } = {}) => {
+    if (!episode) return { cast: [], cameos: [] };
+    const cameos = extractCameosFromGuestStars(episode.guestStars, minPopularity).filter((star) => star.isCameoHighlight);
+    return { cast: excludeCameosFromCast(episode.cast, cameos), cameos };
+  };
 }

@@ -15,7 +15,6 @@ import { extractFriendUid } from '../../models/utils/modelUtils.js';
  * @property {string} searchQuery
  * @property {boolean} loading
  * @property {string|null} error
- * @property {boolean} isOffline
  * @property {string} language
  */
 
@@ -208,7 +207,6 @@ export class SocialViewModel extends BaseViewModel {
 
   /**
    * Azzera gli errori globali e di ricerca utenti
-   * @override
    */
   clearError = () => {
     if (this.state.error !== null || this.state.searchError !== null) {

@@ -17,7 +17,7 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { getDetailBackdropSize } from '../utils/dom/imageUtils.js';
-import { useSeriesViewModel, useCameoViewModel } from '../viewmodel/useViewModel.js';
+import { useSeriesViewModel } from '../viewmodel/useViewModel.js';
 import '../css/common/text.css';
 import '../css/common/carouselControls.css';
 import '../css/common/mediaDetailPage.css';
@@ -49,9 +49,9 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
     requestedEpisode,
     isEpisodeLoading,
     loadEpisodeDetails,
-    getEpisodeForRoute
+    getEpisodeForRoute,
+    getEpisodeCastAndCameos
   } = useSeriesViewModel({ language: normalizedLang });
-  const { getEpisodeCastAndCameos } = useCameoViewModel({ language: normalizedLang });
   const loading = isEpisodeLoading(id, seasonNumber, episodeNumber);
 
   const routeKey = `${id ?? ''}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`;

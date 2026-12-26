@@ -108,22 +108,20 @@ test('retrySearch re-invokes all repositories in the preserved language without 
   assert.ok(retryCalls.every((call) => call.force === undefined && call.language === 'en-US'));
 });
 
-test('search syncs connectivity before checking _lastSearchKey', async () => {
+test('search reads live connectivity from networkStatus before checking _lastSearchKey', async () => {
   const { vm, calls } = createFixture();
   try {
     setOnlineOverride(true);
     await vm.search({ query: 'nolan', filter: 'title', language: 'it-IT' });
     const countOnline = calls.length;
-    assert.equal(vm.state.isOffline, false);
 
     // Same query while connectivity stays online is idempotent
     await vm.search({ query: 'nolan', filter: 'title', language: 'it-IT' });
     assert.equal(calls.length, countOnline);
 
-    // Flip global connectivity without calling vm.updateConnectivity() first (simulates unmounted return)
+    // Flipping global connectivity invalidates _lastSearchKey and triggers a fresh local/remote search
     setOnlineOverride(false);
     await vm.search({ query: 'nolan', filter: 'title', language: 'it-IT' });
-    assert.equal(vm.state.isOffline, true);
     assert.ok(calls.length > countOnline);
   } finally {
     setOnlineOverride(null);

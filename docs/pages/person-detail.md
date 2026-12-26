@@ -14,8 +14,8 @@ La pagina applica rigorosamente l'architettura **MVVM unidirezionale** (`View ->
 
 ```mermaid
 flowchart LR
-    View["PersonDetail.jsx (View)"] --> PVM["PersonViewModel\n(sharedPersonVM + personFilmography.js)"]
-    View --> CVM["CameoViewModel\n(extractActorCameos sincrono)"]
+    View["PersonDetail.jsx (View)"] --> PVM["PersonViewModel\n(sharedPersonVM)"]
+    PVM --> PF["personFilmography.js\n+ cameoClassification.js"]
 
     PVM --> PRepo["PersonRepository\n(STORES.PERSONS)"]
 
@@ -27,32 +27,29 @@ flowchart LR
     API --> TMDB[("TMDB API v3\nGET /person/{id}")]
 ```
 
-Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo flusso di rete** e **due derivazioni sincrone in memoria**:
+Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo flusso di rete** tramite `PersonViewModel`:
 
-1. **Profilo e filmografia (`personProfile`, `filmography`)**: `PersonViewModel.loadPersonFilmography({ personId: id, language: normalizedLang })` chiama `PersonRepository.getPersonProfile` (**1 sola GET** verso `/person/{id}?append_to_response=tv_credits,movie_credits&language=<lang>` nella lingua attiva, salvato nel solo store `STORES.PERSONS`) e deriva in memoria `{ profile: Person, cast, crew }` tramite `buildPersonFilmography` ([personFilmography.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/personFilmography.js)).
-2. **Camei di carriera (`cameos`)**: invece di lanciare chiamate di rete duplicate per camei film/TV, la pagina deriva i camei in memoria dal modello [Person](file:///C:/GitHub_Repositories/Cameos/src/models/Person.js) già caricato (che conserva `movieCredits` e `tvCredits`) tramite `CameoViewModel.extractActorCameos(activeProfile)` → `extractAllActorCareerCameos` ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js)). Questo garantisce **0 GET extra** (`-67%` richieste rispetto alle 3 GET storiche), **0 store IndexedDB duplicati** e piena disponibilità offline non appena la persona nella lingua attiva è in cache.
+1. **Profilo, filmografia e camei (`personProfile`, `cameos`, `credits`, `creativeCredits`)**: `PersonViewModel.loadPersonFilmography({ personId: id, language: normalizedLang })` chiama `PersonRepository.getPersonProfile` (**1 sola GET** verso `/person/{id}?append_to_response=tv_credits,movie_credits&language=<lang>` nella lingua attiva, salvata nel solo store `STORES.PERSONS`) e deriva una sola volta in memoria `{ cameos, credits, creativeCredits }` tramite `buildPersonFilmography(profile)` ([personFilmography.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/personFilmography.js)), che richiama internamente `extractAllActorCareerCameos` ([cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/cameoClassification.js)). Questo garantisce **0 GET extra** (`-67%` richieste rispetto alle 3 GET storiche), **0 store IndexedDB duplicati**, nessun ricalcolo durante i render e piena disponibilità offline non appena la persona nella lingua attiva è in cache.
 
 ---
 
-### 1.2 Layer ViewModel (`PersonViewModel`, `CameoViewModel`, `BaseViewModel`)
+### 1.2 Layer ViewModel (`PersonViewModel`, `BaseViewModel`)
 
 - **Istanziazione e sottoscrizione**:
-  - `usePersonViewModel({ language: normalizedLang })` sottoscrive il singleton di sessione `sharedPersonVM` ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L106-L137)) tramite `useSyncExternalStore`, eliminando flash di `<LoadingScreen />` al ritorno indietro da un film o una serie dell'attore.
+  - `usePersonViewModel({ language: normalizedLang })` sottoscrive il singleton di sessione `sharedPersonVM` ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L120-L126)) tramite `useSyncExternalStore`, eliminando flash di `<LoadingScreen />` al ritorno indietro da un film o una serie dell'attore.
   - `PersonViewModel.static stateSelectors = ['getPersonPageData', 'isPersonLoading']` assicura che React Compiler ricalcoli i selettori sincronizzati allo snapshot `state`, mantenendo stabile l'identità di `loadPersonFilmography`.
-  - `useCameoViewModel({ language: normalizedLang })` fornisce l'azione pura `extractActorCameos(person)` senza stato né I/O di rete.
-- **Pipeline difensiva a 5 stadi (`PersonViewModel.loadPersonFilmography`)** ([PersonViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/PersonViewModel.js#L77-L135)):
+- **Pipeline difensiva a 5 stadi (`PersonViewModel.loadPersonFilmography`)** ([PersonViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/PersonViewModel.js#L71-L127)):
 
 | Passo | Responsabilità | Implementazione in `PersonViewModel` | Problema prevenuto |
 | :--- | :--- | :--- | :--- |
-| **1. Normalizzazione argomenti** | Adattatore dual-signature | Supporta sia `{ personId, id, mediaType, sortBy, language, force }` sia `(personId, { mediaType, sortBy, language, force })`. | Uniformità con `MovieViewModel` / `SeriesViewModel` e supporto completo a `force: true` su retry. |
-| **2. Validazione route (early exit)** | Guard numerico prima di ogni I/O | Verifica `isValidNumericParam(personId)` ([BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/BaseViewModel.js#L10-L17), intero positivo `> 0`); su `/person/abc` o `/actor/0` restituisce subito `null`. | **0 chiamate TMDB** per route malformate, nessuna chiave cache `personId=NaN`, nessun `<LoadingScreen />` infinito. |
+| **1. Normalizzazione argomenti** | Adattatore dual-signature | Supporta sia `{ personId, id, language, force }` sia `(personId, { language, force })`. | Uniformità con `MovieViewModel` / `SeriesViewModel` e supporto completo a `force: true` su retry. |
+| **2. Validazione route (early exit)** | Guard numerico prima di ogni I/O | Verifica `personId === null \|\| personId === undefined \|\| !isValidNumericParam(personId)` ([BaseViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/BaseViewModel.js#L9-L16), intero positivo `> 0`); su `/person/abc` o `/actor/0` restituisce subito `null`. | **0 chiamate TMDB** per route malformate, nessuna chiave cache `personId=NaN`, nessun `<LoadingScreen />` infinito. |
 | **3. Tracking richiesta & loading isolato** | Identità richiesta su singleton condiviso | Crea `requestToken = {}`, aggiorna `this._latestPersonRequest`, imposta `{ requestedPersonId, personError: null }`. `isPersonLoading(id)` delega a `BaseViewModel._isEntityDetailLoading`. | Elimina il flash di 404 prima del mount effect e isola lo stato della route corrente. |
-| **4. Esecuzione protetta (`runAsync`)** | Concorrenza, immutabilità e non-throwing | Esegue `this.runAsync('loadPersonFilmography', ..., (filmography) => ({ personProfile: filmography.profile, filmography, personError: null }))`. | Risposte out-of-order scartate da `_requestCounters`; stato immutabile (`Object.freeze`). |
+| **4. Esecuzione protetta (`runAsync`)** | Concorrenza, immutabilità e non-throwing | Esegue `this.runAsync('loadPersonFilmography', ..., (data) => ({ personProfile: data?.profile \|\| null, cameos: data?.cameos \|\| [], credits: data?.credits \|\| [], creativeCredits: data?.creativeCredits \|\| [], personError: null }))`. | Risposte out-of-order scartate da `_requestCounters`; stato immutabile (`Object.freeze`); derivazione eseguita una sola volta per caricamento. |
 | **5. Isolamento errore & guard anti-stale** | Commit condizionale di `personError` | Salva `personError: requestError` solo se `result === null && this._latestPersonRequest === requestToken && requestError !== null`. | Un fallimento lento sullo stesso `personId` non sovrascrive mai un retry riuscito e un vero not-found (`null`) resta distinto da un errore rete. |
 
-- **Derivazione dati pagina (`PersonViewModel.getPersonPageData`)** ([PersonViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/PersonViewModel.js#L58-L71)):
-  - Verifica corrispondenza `String(personProfile?.id) === String(personId)`; in caso di mismatch restituisce `person: null` e array vuoti (impedendo flash di crediti/camei di una persona precedente).
-  - Separa i crediti di recitazione (`credits`, da cui esclude i media presenti in `cameos`) dai crediti creativi (`creativeCredits`: regia, sceneggiatura e creazione, mantenuti visibili anche in presenza di cameo) tramite `selectPersonCredits` ([personFilmography.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/personFilmography.js)).
+- **Selezione dati pagina (`PersonViewModel.getPersonPageData`)** ([PersonViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/PersonViewModel.js#L57-L68)):
+  - Verifica esclusivamente la corrispondenza `String(personProfile?.id) === String(personId)` restituendo `{ person, cameos, credits, creativeCredits }` già calcolati allo stato `O(1)`; in caso di mismatch restituisce `person: null` e array vuoti (impedendo flash di crediti/camei di una persona precedente).
 
 ---
 
@@ -71,14 +68,14 @@ Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo 
 - **`PersonBackend.getPersonProfile`** ([PersonBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/person/PersonBackend.js)):
   - Chiama [ApiService.getPersonDetails](file:///C:/GitHub_Repositories/Cameos/src/service/ApiService.js#L392-L396) eseguendo **1 GET** `GET /person/{id}` con `append_to_response=tv_credits,movie_credits` nella lingua attiva e restituisce il modello `Person`.
   - `enrichWithImageUrls` ([ApiServiceHelpers.js](file:///C:/GitHub_Repositories/Cameos/src/service/ApiServiceHelpers.js)) converte ricorsivamente `profile_path` (`w185`), `poster_path` (`w500`) e `backdrop_path` (`w780`) in URL completi. Per i dettagli vedi [service-and-tmdb-source.md](file:///C:/GitHub_Repositories/Cameos/docs/service-and-tmdb-source.md).
-- **Derivazione filmografia in memoria (`buildPersonFilmography`)** ([personFilmography.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/person/personFilmography.js)):
-  - Modulo puro nel layer ViewModel (`src/viewmodel/person/`): filtra i media esclusi (`isExcludedMedia`: documentari, talk show, reality, news), proietta i crediti in un formato uniforme (`mediaType`, `releaseDate`, `firstAirDate`, `voteAverage`, `voteCount`, `popularity`, `upcoming`) e li ordina per `popularity` (default, serie prima dei film a parità) o `date`.
-- **Classificazione camei carriera (`extractAllActorCareerCameos`)** ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js)):
-  - Legge sia i campi camelCase del modello `Person` (`movieCredits`/`tvCredits`) sia quelli snake_case grezzi TMDB (`movie_credits`/`tv_credits`).
+- **Derivazione filmografia in memoria (`buildPersonFilmography`)** ([personFilmography.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/personFilmography.js)):
+  - Modulo puro in `src/utils/media/`: filtra i media esclusi una sola volta (`isExcludedMedia`: documentari, talk show, reality, news, video), proietta i crediti in formato uniforme (`mediaType`, `releaseDate`, `firstAirDate`, `voteAverage`, `voteCount`, `popularity`, `upcoming`), ordina per `popularity` decrescente (serie prima dei film a parità), richiama `extractAllActorCareerCameos(person)` e separa in un unico passaggio `{ cameos, credits, creativeCredits }` tramite helper privati (`selectActingCredits`, `selectCreativeCredits`).
+- **Classificazione camei carriera (`extractAllActorCareerCameos`)** ([cameoClassification.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/cameoClassification.js)):
+  - Legge `movieCredits`/`tvCredits` dal modello `Person` (conservando i campi TMDB sui singoli crediti come `episode_count`, `release_date`, `first_air_date`, `vote_average`, `genre_ids`).
   - Applica regole simmetriche rispetto alle schede Film/Serie: `MAIN_CAST_CUTOFF = 8` (film con `order >= 8`), `MAX_SERIES_CAMEO_EPISODES = 2` (serie con `1..2` episodi), `DEFAULT_CAMEO_MIN_POPULARITY = 2`, più bypass esplicito per ruoli `Self`/`Cameo`/`Uncredited`.
   - Combina film e serie TV, deduplica per `(mediaType, mediaId)` e ordina per popolarità decrescente.
 - **Modello dominio `Person`** ([Person.js](file:///C:/GitHub_Repositories/Cameos/src/models/Person.js)):
-  - Espone `getProfileUrl(lang, size)` (supportando varianti TMDB come `'w185'` e `'h632'` con fallback al placeholder SVG) e `isAlive` (`this.deathday === null`).
+  - Espone `getProfileUrl(size)` (supportando varianti TMDB come `'w185'` e `'h632'` con fallback al placeholder SVG) e `isAlive` (`this.deathday === null`).
 
 ---
 
@@ -87,11 +84,9 @@ Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo 
 | Parametro | Layer / Chiamata | Valore in `PersonDetail.jsx` | Motivazione tecnica |
 | :--- | :--- | :--- | :--- |
 | `personId` (`id`) | `useParams()` → `loadPersonFilmography` | `:id` da `/person/:id` o `/actor/:id` | Identifica univocamente la persona su TMDB, valida la route (`isValidNumericParam`), isola `isPersonLoading(id)` e compone le chiavi IndexedDB. |
-| `mediaType` | `loadPersonFilmography` → `buildPersonFilmography` | `'all'` (default) | Filtra in memoria film e serie TV già presenti nel modello `Person` restituito dalla singola GET. |
-| `sortBy` | `loadPersonFilmography` → `buildPersonFilmography` | `'popularity'` (default) | Ordina in memoria i caroselli per popolarità TMDB decrescente (o data), mettendo in evidenza le opere più note dell'artista. |
 | `language` / `normalizedLang` | Hook → VM → Repo → API | `'it-IT'` o `'en-US'` | Governa lingua di biografia e titoli filmografia/camei, partizionamento cache per lingua e ricaricamento live su cambio lingua. |
 | `force` | `handleRetryPerson` → `loadPersonFilmography` | `true` (solo su Retry) | Su errore rete/offline, bypassa il TTL di 5 minuti se online preservando il fallback IndexedDB se offline. |
-| `minPopularity` | `extractActorCameos` (default `DEFAULT_CAMEO_MIN_POPULARITY`) | `2` (omesso nella View) | Soglia unificata (`CameoViewModel.js`) condivisa tra film, serie, episodi e pagina persona. |
+| `minPopularity` | `extractAllActorCareerCameos` (default `DEFAULT_CAMEO_MIN_POPULARITY`) | `2` (default interno) | Soglia unificata (`cameoClassification.js`) condivisa tra film, serie, episodi e pagina persona. |
 | `size` | `person.getProfileUrl('h632')` / `'w185'` | `'h632'` (`src` + `421w`), `'w185'` (`185w`) | Garantisce ritratto nitido su schermi desktop/Retina (`.actor-header-portrait` fino a `192px` → `384px` a 2× DPR) tramite `src` e `srcSet` nativi. |
 | `langKey` | `PersonHeader`, `PersonBiography`, `MediaCard` | `'it'` o `'en'` | Traduzione live di date (`formatDate`), badge dipartimento, etichette UI e stato anagrafico; i campi testuali del modello arrivano già nella lingua attiva. |
 
@@ -128,12 +123,10 @@ flowchart TD
 | :--- | :--- | :--- |
 | `useParams` | `PersonDetail` | Legge il parametro `:id` della route `/person/:id` o `/actor/:id`. |
 | `useTranslation` | `PersonDetail`, `PersonHeader`, `PersonBiography`, `PersonCameos`, `PersonFilmography` | Fornisce `t`, `formatTranslation`, `langKey`, `language` e `normalizedLang` dal `LanguageContext` per traduzioni live e formattazione date. |
-| `usePersonViewModel` | `PersonProfile` | Sottoscrive `sharedPersonVM` via `useSyncExternalStore`, sincronizza lingua/connettività ed espone `personProfile`, `requestedPersonId`, `personError`, `isPersonLoading`, `loadPersonFilmography`, `getPersonPageData`. |
-| `useCameoViewModel` | `PersonProfile` | Espone `extractActorCameos` per derivare sincronicamente i camei dal `Person` caricato senza chiamate HTTP. |
+| `usePersonViewModel` | `PersonProfile` | Sottoscrive `sharedPersonVM` via `useSyncExternalStore`, sincronizza lingua ed espone `requestedPersonId`, `personError`, `isPersonLoading`, `loadPersonFilmography`, `getPersonPageData`. |
 | `useState` | `PersonBiography` | Stato UI strettamente locale `isBioExpanded` (espansione biografia). |
 | `useEffect` | `PersonProfile` | Avvia `loadPersonFilmography` al mount e al cambio di `id` o `normalizedLang` (deduplicato dal Repository in StrictMode). |
 | `useCallback` | `PersonProfile` | Stabilizza `handleRetryPerson` (invia `force: true` al clic su `Riprova` in `PageNotFound`). |
-| `useMemo` | `PersonProfile` | Memoizza `extractActorCameos(activeProfile)` ricalcolandolo solo quando cambia il profilo caricato. |
 | `useScrollToTop` | `PersonProfile` | Disabilita `scrollRestoration` del browser e riporta lo scroll a `(0, 0)` al cambio `id` non appena `person` è caricato. |
 | `useGoBack` | `PersonProfile` | Torna alla schermata precedente nella history dell'app oppure al fallback `APP_ROUTES.movies` su accesso diretto. |
 | `useId` | `PersonBiography` | Genera un `id` stabile per collegare `aria-controls` del pulsante `"Leggi tutto"` al paragrafo biografia. |

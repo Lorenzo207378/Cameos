@@ -3,6 +3,7 @@ import { userRepository as defaultUserRepository } from '../../repository/user/U
 import { movieRepository as defaultMovieRepository } from '../../repository/movies/MovieRepository.js';
 import { seriesRepository as defaultSeriesRepository } from '../../repository/series/SeriesRepository.js';
 import { isSameMediaTarget, normalizeMediaReference } from '../../models/utils/modelUtils.js';
+import { normalizeLanguage } from '../../utils/language/languages.js';
 
 export const PROFILE_COLLECTION_KEYS = Object.freeze(['watchlist', 'favorites', 'watched']);
 
@@ -66,7 +67,6 @@ const EMPTY_USER_STATE = Object.freeze({
  * @property {Array<import('../../models/User.js').User>} friendsProfiles
  * @property {boolean} loading
  * @property {string|null} error
- * @property {boolean} isOffline
  * @property {string} language
  */
 
@@ -122,7 +122,7 @@ export class UserViewModel extends BaseViewModel {
 
   /**
    * Mappa l'istanza User di dominio nei campi di stato del ViewModel.
-   * Preserva `this._language` (gestito da `LanguageContext`) salvo `syncLanguage: true`.
+   * Preserva `this.language` (gestito da `LanguageContext`) salvo `syncLanguage: true`.
    * @param {import('../../models/User.js').User|Object|null} user
    * @param {{ syncLanguage?: boolean }} [options={}]
    * @returns {Object}
@@ -130,15 +130,14 @@ export class UserViewModel extends BaseViewModel {
   mapUserToState(user, { syncLanguage = false } = {}) {
     if (!user) return { ...EMPTY_USER_STATE };
 
-    if (syncLanguage && user.language) {
-      this._language = this.normalizeLanguage(user.language);
-    }
-
+    const nextLanguage = syncLanguage && user.language
+      ? normalizeLanguage(user.language)
+      : this.language;
     const uidChanged = Boolean(this.state.currentUser?.uid && this.state.currentUser.uid !== user.uid);
 
     return {
       currentUser: user,
-      language: this._language,
+      language: nextLanguage,
       watchlist: user.watchlist || [],
       favorites: user.favorites || [],
       watched: user.watched || [],
@@ -267,7 +266,7 @@ export class UserViewModel extends BaseViewModel {
       return null;
     }
 
-    const targetLang = this.normalizeLanguage(language);
+    const targetLang = normalizeLanguage(language);
     if (!force && this.state.loadedUid === uid && this.state.loadedLanguage === targetLang) {
       return this.state.currentUser;
     }
@@ -329,7 +328,7 @@ export class UserViewModel extends BaseViewModel {
     if (!uid) throw new Error('Nessun utente attivo');
     const updates = { ...profileUpdates };
     if (updates.language !== undefined) {
-      updates.language = this.normalizeLanguage(updates.language);
+      updates.language = normalizeLanguage(updates.language);
     }
     return this.runAsync(
       'updateProfile',
@@ -348,7 +347,7 @@ export class UserViewModel extends BaseViewModel {
     if (!uid) throw new Error('Nessun utente attivo');
     return this.runAsync(
       'switchLanguage',
-      () => this.repository.updateUser(uid, { language: this.normalizeLanguage(language) }),
+      () => this.repository.updateUser(uid, { language: normalizeLanguage(language) }),
       (user) => this.mapUserToState(user, { syncLanguage: true })
     );
   };
@@ -446,7 +445,7 @@ export class UserViewModel extends BaseViewModel {
    */
   async _loadMediaDetails(target, language, force = false) {
     const { mediaType, mediaId, seasonNumber, episodeNumber } = target;
-    const lang = this.normalizeLanguage(language);
+    const lang = normalizeLanguage(language);
     const forceOpt = force ? { force: true } : {};
 
     if (mediaType === 'movie') {

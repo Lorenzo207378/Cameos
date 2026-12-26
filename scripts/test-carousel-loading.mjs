@@ -888,7 +888,7 @@ window.mountEpisodeDetailEdge = async (mode = 'error', initialEntry = '/series/8
         { id: 10, name: 'Director Ep', job: 'Director', department: 'Directing' },
         { id: 20, name: 'Writer Ep', job: 'Teleplay', department: 'Writing' }
       ],
-      cameos: [{ id: 7624, name: 'Stan Lee', character: 'Himself (uncredited)', isCameoHighlight: true }]
+      guest_stars: [{ id: 7624, name: 'Stan Lee', character: 'Himself (uncredited)', popularity: 15 }]
     });
   };
 
@@ -2729,14 +2729,10 @@ try {
   assert.equal(await evaluate('window.strictInstances.reduce((count, vm) => count + vm._listeners.size, 0)'), 1);
   await evaluate('document.querySelector("#trigger-set-state").click()');
   await until('document.querySelector("#user-loading")?.textContent === "true"', 'bound.setState updates original instance in StrictMode');
-  await evaluate('window.dispatchEvent(new Event("offline"))');
-  assert.equal(await evaluate('window.strictViewModel.state.isOffline'), true);
   await evaluate('window.unmountStrictFixture()');
   await until('!document.querySelector("#strict-lifecycle-fixture") && window.strictViewModel._listeners.size === 0',
     'Unmount must unsubscribe the hook');
-  await evaluate('window.dispatchEvent(new Event("online"))');
-  assert.equal(await evaluate('window.strictViewModel.state.isOffline'), true, 'Unmount must remove connectivity listeners');
-  console.log('PASS StrictMode: actual hook retains its instance, updates React and cleans up subscriptions/listeners');
+  console.log('PASS StrictMode: actual hook retains its instance, updates React and cleans up subscriptions');
 
   // Mount the real provider; only Firebase and repository I/O are controlled by the fixture.
   await evaluate('window.mountAuthLifecycleFixture()');

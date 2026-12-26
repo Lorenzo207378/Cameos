@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
@@ -10,7 +10,7 @@ import PersonFilmography from '../components/person/PersonFilmography.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import PageNotFound from './PageNotFound.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
-import { usePersonViewModel, useCameoViewModel } from '../viewmodel/useViewModel.js';
+import { usePersonViewModel } from '../viewmodel/useViewModel.js';
 import '../css/common/carouselControls.css';
 import '../css/actor/actorDetail.css';
 
@@ -29,14 +29,12 @@ export default function PersonDetail() {
 function PersonProfile({ id = undefined }) {
   const { t, normalizedLang } = useTranslation();
   const {
-    personProfile,
     requestedPersonId,
     personError,
     isPersonLoading,
     loadPersonFilmography,
     getPersonPageData
   } = usePersonViewModel({ language: normalizedLang });
-  const { extractActorCameos } = useCameoViewModel({ language: normalizedLang });
 
   const loading = isPersonLoading(id);
   const activePersonError = String(requestedPersonId) === String(id) ? personError : null;
@@ -59,9 +57,7 @@ function PersonProfile({ id = undefined }) {
     });
   }, [id, normalizedLang, loadPersonFilmography]);
 
-  const activeProfile = personProfile && String(personProfile.id) === String(id) ? personProfile : null;
-  const rawCameos = useMemo(() => extractActorCameos(activeProfile), [activeProfile, extractActorCameos]);
-  const { person, cameos: cameosList, credits, creativeCredits } = getPersonPageData(id, rawCameos);
+  const { person, cameos: cameosList, credits, creativeCredits } = getPersonPageData(id);
 
   useScrollToTop(id, Boolean(person));
 

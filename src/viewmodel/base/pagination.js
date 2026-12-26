@@ -1,3 +1,5 @@
+import { normalizeLanguage } from '../../utils/language/languages.js';
+
 /**
  * @typedef {Object} CategoryPaginationState
  * @property {number} page
@@ -84,7 +86,7 @@ export async function loadCategoryPagination(vm, {
   params = {}
 }) {
   const isAppend = Boolean(params.append);
-  const language = vm.normalizeLanguage(params.language || vm.language);
+  const language = normalizeLanguage(params.language || vm.language);
   const current = vm.state.categoryPagination?.[categoryKey];
   const currentItems = vm.state[listMapProp]?.[categoryKey] || [];
 

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { useNetwork } from '../contexts/NetworkContext.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useProfileLoader } from '../viewmodel/useProfileLoader.js';
 import { PROFILE_COLLECTION_KEYS, filterByMediaType } from '../viewmodel/user/UserViewModel.js';
@@ -27,6 +28,7 @@ const VALID_MEDIA_FILTERS = new Set(['all', 'movie', 'tv', 'season', 'episode'])
  */
 export default function ProfileMediaCategory() {
   const { user, userProfile, loading: authLoading } = useAuth();
+  const { isOffline } = useNetwork();
   const { t, normalizedLang } = useTranslation();
   const { uid: routeUid, collection } = useParams();
   const [searchParams] = useSearchParams();
@@ -50,7 +52,6 @@ export default function ProfileMediaCategory() {
     resolvedWatched,
     isInitialLoading,
     error: vmError,
-    isOffline,
     retry
   } = useProfileLoader({
     routeUid,

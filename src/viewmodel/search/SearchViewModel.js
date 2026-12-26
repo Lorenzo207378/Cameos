@@ -3,6 +3,7 @@ import { movieRepository as defaultMovieRepository } from '../../repository/movi
 import { seriesRepository as defaultSeriesRepository } from '../../repository/series/SeriesRepository.js';
 import { personRepository as defaultPersonRepository } from '../../repository/person/PersonRepository.js';
 import { normalizeSearchRequest } from '../../utils/media/search.js';
+import { isNetworkOnline } from '../../utils/network/networkStatus.js';
 
 const STATIC_SECTIONS = Object.freeze([
   { id: 'movie', kind: /** @type {'media'} */ ('media'), type: /** @type {'movie'} */ ('movie'), titleKey: 'nav.movies' },
@@ -142,9 +143,8 @@ export class SearchViewModel extends MediaCatalogViewModel {
   search = async ({ query: rawQuery = '', filter: rawFilter = 'all', language: requestedLanguage = this.language, force = false } = {}) => {
     const { query, filter } = normalizeSearchRequest(rawQuery, rawFilter);
     this.setLanguage(requestedLanguage);
-    this.updateConnectivity();
-    const { language, isOffline } = this.state;
-    const searchKey = `${query}|${filter}|${language}|${isOffline}`;
+    const { language } = this.state;
+    const searchKey = `${query}|${filter}|${language}|${!isNetworkOnline()}`;
 
     if (!force && this._lastSearchKey === searchKey) {
       return this.state.sections;

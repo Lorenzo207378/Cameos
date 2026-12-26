@@ -7,9 +7,13 @@ try {
 
 import { seriesBackend } from '../src/backend/series/SeriesBackend.js';
 import { movieBackend } from '../src/backend/movies/MovieBackend.js';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
+import {
+  extractCameosFromGuestStars,
+  extractCameosFromMovieCast,
+  extractAllActorCareerCameos
+} from '../src/utils/media/cameoClassification.js';
 import { personBackend } from '../src/backend/person/PersonBackend.js';
-import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
+import { buildPersonFilmography } from '../src/utils/media/personFilmography.js';
 
 function divider(title) {
   console.log('\n' + '='.repeat(70));
@@ -49,8 +53,7 @@ async function main() {
 
   // 3. Cameo Scope in Movies (derivazione sincrona dal modello gia' caricato)
   divider('3. SCOPE CAMEOS IN FILM: Rilevamento Camei nei Film');
-  const cameoVm = new CameoViewModel();
-  const movieCameos = cameoVm.extractMovieCameos(movieDetails, { minPopularity: 4, excludeMainCast: false });
+  const movieCameos = extractCameosFromMovieCast(movieDetails, { minPopularity: 4, excludeMainCast: false });
   console.log(`Camei rilevati in "${endgame.title}": ${movieCameos.length}. Esempi:`, movieCameos.slice(0, 4).map(c => ({
     nome: c.name,
     personaggio: c.character,
@@ -58,10 +61,10 @@ async function main() {
     order: c.order
   })));
 
-  // 4. Cameo Scope in TV (derivazione guest stars in CameoViewModel.extractEpisodeCameos)
+  // 4. Cameo Scope in TV (derivazione guest stars in cameoClassification)
   divider('4. SCOPE CAMEOS IN TV: Stan Lee in The Big Bang Theory');
   const episodeDetails = await seriesBackend.getEpisodeDetails({ seriesId: tbbt.id, seasonNumber: 3, episodeNumber: 16 });
-  const episodeCameos = cameoVm.extractEpisodeCameos(episodeDetails);
+  const episodeCameos = extractCameosFromGuestStars(episodeDetails.guestStars).filter((c) => c.isCameoHighlight);
   console.log(`Camei rilevati in S03E16:`, episodeCameos.map((c) => ({
     nome: c.name,
     personaggio: c.character,
@@ -72,9 +75,9 @@ async function main() {
   divider('5. SCOPE PERSON: Stan Lee (Filmografia Completa TV + Film)');
   const profile = await personBackend.getPersonProfile({ personId: 7624 });
   const filmography = buildPersonFilmography(profile);
-  console.log(`Filmografia totale Stan Lee: ${filmography.cast.length} crediti recitativi.`);
+  console.log(`Filmografia totale Stan Lee: ${filmography.credits.length} crediti recitativi.`);
 
-  const careerCameosStan = cameoVm.extractActorCameos(profile);
+  const careerCameosStan = extractAllActorCareerCameos(profile);
   console.log(`Camei di carriera di Stan Lee (Opzione 1A): ${careerCameosStan.length} titoli. Primi 4:`, careerCameosStan.slice(0, 4).map(m => ({
     titolo: m.title,
     ruolo: m.character,

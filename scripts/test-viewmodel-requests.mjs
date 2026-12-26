@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
+import { extractAllActorCareerCameos } from '../src/utils/media/cameoClassification.js';
 import { PersonViewModel } from '../src/viewmodel/person/PersonViewModel.js';
 import { Person } from '../src/models/Person.js';
 
@@ -37,7 +37,6 @@ for (const [kind, ViewModel, load, trending, upcoming] of [
 }
 
 test('combined actor cameos retain movie and TV cameos with the same numeric media ID', () => {
-  const vm = new CameoViewModel();
   const person = new Person({
     id: 42,
     name: 'Same ID Actor',
@@ -45,7 +44,7 @@ test('combined actor cameos retain movie and TV cameos with the same numeric med
     movie_credits: { cast: [{ id: 7, title: 'Film 7', character: 'Self', popularity: 10 }] },
     tv_credits: { cast: [{ id: 7, name: 'Series 7', character: 'Self', episode_count: 1, popularity: 5 }] }
   });
-  const cameos = vm.extractActorCameos(person);
+  const cameos = extractAllActorCareerCameos(person);
   assert.deepEqual(cameos.map((item) => item.mediaType), ['movie', 'tv']);
 });
 

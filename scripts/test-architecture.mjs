@@ -7,18 +7,20 @@ import { MediaCatalogViewModel } from '../src/viewmodel/base/MediaCatalogViewMod
 import { BaseRepository } from '../src/repository/base/BaseRepository.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import {
-  CameoViewModel,
   DEFAULT_CAMEO_MIN_POPULARITY,
   extractCameosFromMovieCast,
   extractCameosFromSeriesCast,
-  extractActorCareerCameos
-} from '../src/viewmodel/cameos/CameoViewModel.js';
+  extractActorCareerCameos,
+  extractAllActorCareerCameos
+} from '../src/utils/media/cameoClassification.js';
+import { Movie } from '../src/models/Movie.js';
+import { Series } from '../src/models/Series.js';
 import { Person } from '../src/models/Person.js';
 import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
 import { SeriesBackend } from '../src/backend/series/SeriesBackend.js';
 import { PersonBackend } from '../src/backend/person/PersonBackend.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
-import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
+import { buildPersonFilmography } from '../src/utils/media/personFilmography.js';
 import { UserBackend } from '../src/backend/user/UserBackend.js';
 import { SocialBackend } from '../src/backend/social/SocialBackend.js';
 import { ReviewBackend } from '../src/backend/reviews/ReviewBackend.js';
@@ -55,6 +57,12 @@ test('state snapshots stay immutable and unchanged patches do not notify subscri
   unsubscribe();
   vm.setState({ value: 3 });
   assert.equal(notifications, 1);
+  Object.create(vm).setState({ value: 4 });
+  assert.equal(vm.state.value, 4);
+  vm.setLanguage('en');
+  assert.equal(vm.language, 'en-US');
+  assert.equal(vm.state.language, 'en-US');
+  assert.equal('isOffline' in vm.state, false);
 });
 
 test('an older async response still resolves for its caller but cannot overwrite the latest state', async () => {
@@ -222,7 +230,6 @@ test('upcoming seasons retain returning-season detection and reject ongoing or f
 });
 
 test('career cameos preserve movie billing thresholds, TV episode limits, explicit roles and exclusions', () => {
-  const cameoVm = new CameoViewModel();
   const person = new Person({
     id: 42,
     name: 'Actor',
@@ -242,7 +249,7 @@ test('career cameos preserve movie billing thresholds, TV episode limits, explic
   });
   const movies = extractActorCareerCameos(person, { mediaType: 'movie' });
   const series = extractActorCareerCameos(person, { mediaType: 'tv' });
-  const combined = cameoVm.extractActorCameos(person);
+  const combined = extractAllActorCareerCameos(person);
   assert.deepEqual(movies.map((item) => item.id), [3, 2]);
   assert.deepEqual(series.map((item) => item.id), [7, 6]);
   assert.deepEqual(combined.map((item) => item.id), [7, 3, 2, 6]);
@@ -282,16 +289,16 @@ test('career cameos and media cameos enforce symmetric popularity threshold and 
   const lowMovies = extractActorCareerCameos(lowPopPerson, { mediaType: 'movie' });
   const lowSeries = extractActorCareerCameos(lowPopPerson, { mediaType: 'tv' });
 
-  const mediaMovie = extractCameosFromMovieCast({
+  const mediaMovie = extractCameosFromMovieCast(new Movie({
     id: 500,
     title: 'Guest Movie',
     cast: [
       { id: 11824, name: 'Tom Welling', character: 'Guest', order: 8, popularity: highPop },
       { id: 20001, name: 'Background Actor', character: 'Waiter', order: 8, popularity: lowPop }
     ]
-  }, { excludeMainCast: false }).cameos;
+  }), { excludeMainCast: false });
 
-  const mediaSeries = extractCameosFromSeriesCast({
+  const mediaSeries = extractCameosFromSeriesCast(new Series({
     id: 89247,
     name: 'Batwoman',
     aggregate_credits: {
@@ -300,9 +307,9 @@ test('career cameos and media cameos enforce symmetric popularity threshold and 
         { id: 20001, name: 'Background Actor', total_episode_count: 1, popularity: lowPop, roles: [{ character: 'Guard' }] }
       ]
     }
-  });
+  }));
 
-  const metaSeries = extractCameosFromSeriesCast({
+  const metaSeries = extractCameosFromSeriesCast(new Series({
     id: 89248,
     name: 'Meta Show',
     aggregate_credits: {
@@ -310,7 +317,7 @@ test('career cameos and media cameos enforce symmetric popularity threshold and 
         { id: 20001, name: 'Background Actor', total_episode_count: 5, popularity: lowPop, roles: [{ character: 'Himself' }] }
       ]
     }
-  });
+  }));
 
   // High-popularity actor matches symmetrically on both Person and Media sides
   assert.deepEqual(highMovies.map((item) => item.id), [500]);
@@ -326,7 +333,6 @@ test('career cameos and media cameos enforce symmetric popularity threshold and 
 });
 
 test('career cameos and series cameos deduplicate repeated TMDB credits per media or actor', () => {
-  const cameoVm = new CameoViewModel();
   const person = new Person({
     id: 57755,
     name: 'Woody Harrelson',
@@ -341,12 +347,12 @@ test('career cameos and series cameos deduplicate repeated TMDB credits per medi
     }
   });
 
-  const careerMovies = cameoVm.extractActorCameos(person);
+  const careerMovies = extractAllActorCareerCameos(person);
   assert.deepEqual(careerMovies.map((c) => c.id), [1300968]);
   assert.equal(careerMovies[0].character, 'Haymitch / Older Haymitch Abernathy');
   assert.equal(careerMovies[0].order, 8);
 
-  const seriesCameos = extractCameosFromSeriesCast({
+  const seriesCameos = extractCameosFromSeriesCast(new Series({
     id: 500,
     name: 'Test Series',
     credits: {
@@ -355,33 +361,31 @@ test('career cameos and series cameos deduplicate repeated TMDB credits per medi
         { id: 57755, name: 'Woody Harrelson', character: 'Older Haymitch Abernathy', total_episode_count: 1, popularity: 6.93 }
       ]
     }
-  });
+  }));
   assert.equal(seriesCameos.length, 1);
   assert.equal(seriesCameos[0].character, 'Haymitch / Older Haymitch Abernathy');
 });
 
-test('filmography retains TV-first ties, exclusions, field projection and sorting', async () => {
+test('filmography retains TV-first ties, exclusions, field projection, cameo split and popularity sorting', async () => {
   const backend = new PersonBackend({ getPersonDetails: async () => ({
     id: 42,
     tvCredits: { cast: [{ id: 1, name: 'Series', popularity: 3, first_air_date: '2020-01-01' }], crew: [] },
     movieCredits: { cast: [
       { id: 2, title: 'Movie', popularity: 3, release_date: '2022-01-01' },
       { id: 3, title: 'Documentary', genreIds: [99], popularity: 100 }
-    ], crew: [{ id: 4, title: 'Crew movie' }] }
+    ], crew: [{ id: 4, title: 'Crew movie', job: 'Director' }] }
   }) });
   const profile = await backend.getPersonProfile({ personId: 42 });
   const all = buildPersonFilmography(profile);
-  assert.deepEqual(all.cast.map((item) => item.id), [1, 2]);
-  assert.equal(all.cast[1].title, 'Movie');
-  assert.equal(all.cast[1].mediaType, 'movie');
-  assert.equal(all.cast[1].releaseDate, '2022-01-01');
-  assert.equal(all.cast[1].firstAirDate, '2022-01-01');
-  assert.equal(all.crew[0].mediaType, 'movie');
-  const movies = buildPersonFilmography(profile, { mediaType: 'movie' });
-  assert.deepEqual(movies.cast.map((item) => item.id), [2]);
-  const dated = buildPersonFilmography(profile, { sortBy: 'date' });
-  assert.deepEqual(dated.cast.map((item) => item.id), [2, 1]);
-  assert.deepEqual(buildPersonFilmography(null), { profile: null, cast: [], crew: [] });
+  assert.deepEqual(all.credits.map((item) => item.id), [1, 2]);
+  assert.equal(all.credits[1].title, 'Movie');
+  assert.equal(all.credits[1].mediaType, 'movie');
+  assert.equal(all.credits[1].releaseDate, '2022-01-01');
+  assert.equal(all.credits[1].firstAirDate, '2022-01-01');
+  assert.equal(all.creativeCredits[0].mediaType, 'movie');
+  assert.deepEqual(all.creativeCredits[0].creditRoleKeys, ['detail.directing']);
+  assert.deepEqual(all.cameos, []);
+  assert.deepEqual(buildPersonFilmography(null), { cameos: [], credits: [], creativeCredits: [] });
 });
 
 function socialFixture() {

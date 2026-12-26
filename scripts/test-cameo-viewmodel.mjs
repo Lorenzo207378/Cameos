@@ -1,25 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BaseViewModel } from '../src/viewmodel/base/BaseViewModel.js';
-import { MediaCatalogViewModel } from '../src/viewmodel/base/MediaCatalogViewModel.js';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
+import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
+import { extractAllActorCareerCameos } from '../src/utils/media/cameoClassification.js';
 import { Episode } from '../src/models/Episode.js';
 import { Person } from '../src/models/Person.js';
 import { Cameo } from '../src/models/Cameo.js';
 
-test('CameoViewModel extends BaseViewModel directly without repository, catalog pagination or legacy actorCameos state', () => {
-  const vm = new CameoViewModel();
-  assert.ok(vm instanceof BaseViewModel);
-  assert.equal(vm instanceof MediaCatalogViewModel, false);
-  assert.equal('repository' in vm, false);
-  assert.equal('actorCameos' in vm.state, false);
-  assert.equal('loadActorCameos' in vm, false);
-});
-
-test('extractActorCameos derives combined movie/TV career cameos synchronously from Person without network I/O', () => {
-  const vm = new CameoViewModel();
-
-  assert.deepEqual(vm.extractActorCameos(null), []);
+test('extractAllActorCareerCameos derives combined movie/TV career cameos synchronously from Person without network I/O', () => {
+  assert.deepEqual(extractAllActorCareerCameos(null), []);
 
   const person = new Person({
     id: 42,
@@ -38,14 +26,13 @@ test('extractActorCameos derives combined movie/TV career cameos synchronously f
     }
   });
 
-  const cameos = vm.extractActorCameos(person, { minPopularity: 2 });
+  const cameos = extractAllActorCareerCameos(person, { minPopularity: 2 });
   assert.deepEqual(cameos.map((c) => `${c.mediaType}:${c.mediaId}`), ['tv:30', 'movie:10']);
   assert.ok(cameos.every((c) => c instanceof Cameo));
 });
 
-test('extractEpisodeCameos and getEpisodeCastAndCameos derive disjoint guest star cameos synchronously', () => {
-  const vm = new CameoViewModel();
-  assert.deepEqual(vm.extractEpisodeCameos(null), []);
+test('SeriesViewModel.getEpisodeCastAndCameos derives disjoint guest star cameos synchronously', () => {
+  const vm = new SeriesViewModel();
   assert.deepEqual(vm.getEpisodeCastAndCameos(null), { cast: [], cameos: [] });
 
   const episode = new Episode({

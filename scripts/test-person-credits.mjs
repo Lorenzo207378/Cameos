@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getCrewRoleKeys, selectCrewByRole } from '../src/utils/formatters/personFormatters.js';
-import { selectPersonCredits } from '../src/viewmodel/person/personFilmography.js';
+import { buildPersonFilmography } from '../src/utils/media/personFilmography.js';
+import { Person } from '../src/models/Person.js';
 import { Series } from '../src/models/Series.js';
 import { PersonBackend } from '../src/backend/person/PersonBackend.js';
 import { PersonRepository } from '../src/repository/person/PersonRepository.js';
@@ -22,32 +23,48 @@ test('creative roles support regular and aggregated TV jobs without treating pro
 });
 
 test('creative filmography merges multiple jobs per media while preserving type, order and cameo overlaps', () => {
-  const movie = { id: 1, mediaType: 'movie', title: 'Movie', popularity: 20 };
-  const tv = { id: 1, mediaType: 'tv', name: 'Series', popularity: 10 };
-  const crew = [
+  const movie = { id: 1, title: 'Movie', popularity: 20 };
+  const tv = { id: 1, name: 'Series', popularity: 10 };
+  const movieCrew = [
     { ...movie, job: 'Director' }, { ...movie, job: 'Screenplay' }, { ...movie, job: 'Writer' },
-    { ...tv, job: 'Writer' }, { id: 2, mediaType: 'movie', job: 'Producer' }
+    { id: 2, job: 'Producer' }
   ];
-  const credits = selectPersonCredits({ crew }, [{ mediaId: 1, mediaType: 'movie' }], 'crew');
-  assert.equal(credits.length, 2);
-  assert.deepEqual(credits[0].creditRoleKeys, ['detail.directing', 'detail.writing']);
-  assert.deepEqual(credits[1].creditRoleKeys, ['detail.writing']);
-  assert.equal(credits[0].title, 'Movie');
-  assert.equal(credits[1].name, 'Series');
-  assert.equal('creditRoleKeys' in crew[0], false);
-  assert.equal(credits[0].creditRoleKeys.map((key) => translate(key, 'it')).join(' / '), 'Regia / Sceneggiatura');
-  assert.equal(credits[0].creditRoleKeys.map((key) => translate(key, 'en')).join(' / '), 'Director / Screenplay');
+  const person = new Person({
+    id: 42,
+    movie_credits: { cast: [{ id: 1, title: 'Movie', character: 'Himself', popularity: 20 }], crew: movieCrew },
+    tv_credits: { cast: [], crew: [{ ...tv, job: 'Writer' }] }
+  });
+  const { creativeCredits } = buildPersonFilmography(person);
+  assert.equal(creativeCredits.length, 2);
+  assert.deepEqual(creativeCredits[0].creditRoleKeys, ['detail.directing', 'detail.writing']);
+  assert.deepEqual(creativeCredits[1].creditRoleKeys, ['detail.writing']);
+  assert.equal(creativeCredits[0].title, 'Movie');
+  assert.equal(creativeCredits[1].name, 'Series');
+  assert.equal('creditRoleKeys' in movieCrew[0], false);
+  assert.equal(creativeCredits[0].creditRoleKeys.map((key) => translate(key, 'it')).join(' / '), 'Regia / Sceneggiatura');
+  assert.equal(creativeCredits[0].creditRoleKeys.map((key) => translate(key, 'en')).join(' / '), 'Director / Screenplay');
 });
 
 test('acting filmography excludes only cameos with the same media type and retains character roles', () => {
-  const cast = [
-    { id: 1, mediaType: 'movie', character: 'A cameo' },
-    { id: 1, mediaType: 'tv', character: 'A series character' },
-    { id: 2, mediaType: 'movie', character: 'A movie character' }
-  ];
-  const credits = selectPersonCredits({ cast }, [{ mediaId: '1', mediaType: 'movie' }], 'cast');
-  assert.deepEqual(credits, [cast[1], cast[2]]);
-  assert.deepEqual(selectPersonCredits({}, [], 'crew'), []);
+  const person = new Person({
+    id: 42,
+    movie_credits: {
+      cast: [
+        { id: 1, title: 'Cameo movie', character: 'Cameo', popularity: 30 },
+        { id: 2, title: 'Regular movie', character: 'A movie character', popularity: 10 }
+      ]
+    },
+    tv_credits: {
+      cast: [{ id: 1, name: 'Series same id', character: 'A series character', popularity: 20 }]
+    }
+  });
+  const { cameos, credits } = buildPersonFilmography(person);
+  assert.deepEqual(cameos.map((item) => [item.mediaType, item.mediaId]), [['movie', 1]]);
+  assert.deepEqual(credits.map((item) => [item.mediaType, item.id, item.character]), [
+    ['tv', 1, 'A series character'],
+    ['movie', 2, 'A movie character']
+  ]);
+  assert.deepEqual(buildPersonFilmography(null), { cameos: [], credits: [], creativeCredits: [] });
 });
 
 test('series exposes unique directors and writers from TMDb aggregated crew and cached model payloads', () => {
@@ -73,10 +90,10 @@ test('person backend, repository and ViewModel retain movie/TV creative jobs onl
   const vm = new PersonViewModel(repository);
   await vm.loadPersonFilmography(42);
   assert.equal(vm.state.personProfile.knownForDepartment, 'Directing');
-  assert.equal(selectPersonCredits(vm.state.filmography, [], 'crew').length, 2);
+  assert.equal(vm.state.creativeCredits.length, 2);
   repository.setOnlineOverride(false);
   await vm.loadPersonFilmography(42);
-  assert.deepEqual(selectPersonCredits(vm.state.filmography, [], 'crew')[0].creditRoleKeys, ['detail.directing', 'detail.writing']);
+  assert.deepEqual(vm.state.creativeCredits[0].creditRoleKeys, ['detail.directing', 'detail.writing']);
   assert.equal(vm.state.error, null);
 });
 
@@ -93,7 +110,7 @@ test('filmography normalizes TMDb ratings, votes and dates for cast and crew wit
   repository.setOnlineOverride(false);
   const offline = await vm.loadPersonFilmography({ personId: 42 });
   for (const result of [online, offline]) {
-    for (const list of [result.cast, result.crew]) {
+    for (const list of [result.credits, result.creativeCredits]) {
       const film = list.find((item) => item.mediaType === 'movie');
       const tv = list.find((item) => item.mediaType === 'tv');
       assert.equal(film.voteAverage, 8.3);
@@ -119,16 +136,14 @@ test('raw TMDb genres exclude documentaries, talk shows, reality and news from a
   const repository = new PersonRepository(backend, storage);
   const vm = new PersonViewModel(repository);
   const online = await vm.loadPersonFilmography({ personId: 42 });
-  assert.deepEqual(online.cast.map((item) => item.id), [5]);
-  assert.deepEqual(online.crew.map((item) => item.id), [5]);
+  assert.deepEqual(online.credits.map((item) => item.id), [5]);
+  assert.deepEqual(online.creativeCredits.map((item) => item.id), [5]);
   assert.equal((await storage.getAll(STORES.QUERIES)).length, 0);
 
   repository.setOnlineOverride(false);
   const cached = await vm.loadPersonFilmography({ personId: 42 });
-  assert.deepEqual(cached.cast.map((item) => item.id), [5]);
-  assert.deepEqual(cached.crew.map((item) => item.id), [5]);
-  assert.deepEqual(selectPersonCredits(cached, [], 'cast').map((item) => item.id), [5]);
-  assert.deepEqual(selectPersonCredits(cached, [], 'crew').map((item) => item.id), [5]);
+  assert.deepEqual(cached.credits.map((item) => item.id), [5]);
+  assert.deepEqual(cached.creativeCredits.map((item) => item.id), [5]);
   assert.equal(isExcludedMedia({ genreIds: [], genre_ids: ['99'] }), true);
   assert.equal(isExcludedMedia({ genres: [{ id: 10767 }] }), true);
   assert.equal(isExcludedMedia({ genre_ids: [35], character: 'Self' }), false);
@@ -136,13 +151,13 @@ test('raw TMDb genres exclude documentaries, talk shows, reality and news from a
 
 test('TV crew credit merging preserves single or equal episode counts and splits distinct per-role counts', () => {
   const crew = [
-    { id: 10, mediaType: 'tv', name: 'Smallville', job: 'Director', episode_count: 7 },
-    { id: 20, mediaType: 'tv', name: 'Equal Show', job: 'Director', episode_count: 2 },
-    { id: 20, mediaType: 'tv', name: 'Equal Show', job: 'Writer', episode_count: 2 },
-    { id: 30, mediaType: 'tv', name: 'Multi Show', job: 'Director', episode_count: 5 },
-    { id: 30, mediaType: 'tv', name: 'Multi Show', job: 'Writer', episode_count: 13 }
+    { id: 10, name: 'Smallville', job: 'Director', episode_count: 7 },
+    { id: 20, name: 'Equal Show', job: 'Director', episode_count: 2 },
+    { id: 20, name: 'Equal Show', job: 'Writer', episode_count: 2 },
+    { id: 30, name: 'Multi Show', job: 'Director', episode_count: 5 },
+    { id: 30, name: 'Multi Show', job: 'Writer', episode_count: 13 }
   ];
-  const merged = selectPersonCredits({ crew }, [], 'crew');
+  const { creativeCredits: merged } = buildPersonFilmography(new Person({ tv_credits: { crew } }));
   assert.equal(merged.length, 3);
   assert.equal(merged[0].episodeCount, 7);
   assert.deepEqual(merged[0].creditRoleCounts, { 'detail.directing': 7 });
@@ -154,12 +169,12 @@ test('TV crew credit merging preserves single or equal episode counts and splits
 
 test('acting filmography deduplicates multiple cast credits for the same media and merges character names', () => {
   const cast = [
-    { id: 1300968, mediaType: 'movie', title: 'Hunger Games', character: 'Haymitch', order: 0, popularity: 373 },
-    { id: 1300968, mediaType: 'movie', title: 'Hunger Games', character: 'Older Haymitch Abernathy', order: 42, popularity: 373 },
-    { id: 200, mediaType: 'movie', title: 'Austin Powers', character: 'Austin Powers', order: 0, popularity: 50 },
-    { id: 200, mediaType: 'movie', title: 'Austin Powers', character: 'Dr. Evil', order: 1, popularity: 50 }
+    { id: 1300968, title: 'Hunger Games', character: 'Haymitch', order: 0, popularity: 373 },
+    { id: 1300968, title: 'Hunger Games', character: 'Older Haymitch Abernathy', order: 42, popularity: 373 },
+    { id: 200, title: 'Austin Powers', character: 'Austin Powers', order: 0, popularity: 50 },
+    { id: 200, title: 'Austin Powers', character: 'Dr. Evil', order: 1, popularity: 50 }
   ];
-  const acting = selectPersonCredits({ cast }, [], 'cast');
+  const { credits: acting } = buildPersonFilmography(new Person({ movie_credits: { cast } }));
   assert.equal(acting.length, 2);
   assert.equal(acting[0].character, 'Haymitch / Older Haymitch Abernathy');
   assert.equal(acting[0].order, 0);
@@ -200,8 +215,8 @@ test('PersonViewModel.loadPersonFilmography uses STORES.PERSONS strictly in the 
   repo.setOnlineOverride(false);
   const offlineIt = await vm.loadPersonFilmography({ personId: 77, language: 'it-IT' });
   assert.equal(offlineIt.profile.id, 77);
-  assert.deepEqual(offlineIt.cast.map((c) => c.id), [10]);
-  assert.deepEqual(offlineIt.crew.map((c) => c.id), [11]);
+  assert.deepEqual(offlineIt.credits.map((c) => c.id), [10]);
+  assert.deepEqual(offlineIt.creativeCredits.map((c) => c.id), [11]);
   assert.equal((await storage.getAll(STORES.QUERIES)).length, 0);
 
   // Offline in en-US must NOT fall back cross-language to it-IT

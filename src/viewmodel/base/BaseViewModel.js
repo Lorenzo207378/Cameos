@@ -1,5 +1,4 @@
-import { isNetworkOnline } from '../../utils/network/networkStatus.js';
-import { normalizeLanguage as normalizeLangTag } from '../../utils/language/languages.js';
+import { normalizeLanguage } from '../../utils/language/languages.js';
 
 /**
  * Validate that a numeric route/entity identifier is a finite integer (> 0 by default, or >= 0 with allowZero).
@@ -20,14 +19,13 @@ export function isValidNumericParam(value, { allowZero = false } = {}) {
  * @typedef {Object} BaseViewModelState
  * @property {boolean} loading
  * @property {string|null} error
- * @property {boolean} isOffline
  * @property {string} language
  */
 
 /**
  * BaseViewModel
  * Core MVVM ViewModel base class bridging Repositories and React UI Views.
- * - Maintains immutable observable UI state (`loading`, `error`, `isOffline`, `language`).
+ * - Maintains immutable observable UI state (`loading`, `error`, `language`).
  * - Compatible with React 18/19 `useSyncExternalStore(vm.subscribe, vm.getSnapshot)`.
  * - Prevents race conditions on concurrent async operations via request sequence tracking.
  */
@@ -41,8 +39,6 @@ export class BaseViewModel {
     this._listeners = new Set();
     this._requestCounters = new Map();
     this._pendingOperations = new Set();
-    /** @protected */
-    this._language = this.normalizeLanguage(language);
 
     /**
      * @protected
@@ -51,22 +47,9 @@ export class BaseViewModel {
     this._state = Object.freeze({
       loading: false,
       error: null,
-      isOffline: !isNetworkOnline(),
-      language: this._language,
+      language: normalizeLanguage(language),
       ...initialState
     });
-
-    this.setState = this.setState.bind(this);
-    this.runAsync = this.runAsync.bind(this);
-  }
-
-  /**
-   * Normalize language code ('it' | 'it-IT' -> 'it-IT', 'en' | 'en-US' -> 'en-US')
-   * @param {string} [language='it-IT']
-   * @returns {string}
-   */
-  normalizeLanguage(language = 'it-IT') {
-    return normalizeLangTag(language);
   }
 
   /**
@@ -102,24 +85,21 @@ export class BaseViewModel {
    * @returns {string}
    */
   get language() {
-    return this._language;
+    return this._state.language;
   }
 
   /**
    * Update state immutably and notify all subscribed Views
    * @param {Record<string, any>|((state: Readonly<BaseViewModelState & Record<string, any>>) => Record<string, any>)} updater
    */
-  setState(updater) {
+  setState = (updater) => {
     const partial = typeof updater === 'function' ? updater(this._state) : updater;
     if (!partial || typeof partial !== 'object') return;
 
-    // Unisce il patch allo stato corrente e aggiorna il flag offline se non esplicitato dal chiamante.
-    const isOfflineVal = partial.isOffline !== undefined ? partial.isOffline : !isNetworkOnline();
     /** @type {BaseViewModelState & Record<string, any>} */
     const nextState = {
       ...this._state,
-      ...partial,
-      isOffline: isOfflineVal
+      ...partial
     };
 
     // Confronto shallow: evita nuovi snapshot e re-render superflui se nessun campo e' cambiato.
@@ -135,35 +115,14 @@ export class BaseViewModel {
     for (const listener of this._listeners) {
       listener();
     }
-  }
+  };
 
   /**
    * Set active language for subsequent repository requests
    * @param {string} language
    */
   setLanguage = (language) => {
-    const normalized = this.normalizeLanguage(language);
-    if (normalized !== this._language) {
-      this._language = normalized;
-      this.setState({ language: normalized });
-    }
-  };
-
-  /**
-   * Clear current error state
-   */
-  clearError = () => {
-    if (this._state.error !== null) {
-      this.setState({ error: null });
-    }
-  };
-
-  /**
-   * Refresh connectivity status in state
-   * @param {boolean} [isOnline]
-   */
-  updateConnectivity = (isOnline = isNetworkOnline()) => {
-    this.setState({ isOffline: !isOnline });
+    this.setState({ language: normalizeLanguage(language) });
   };
 
   /**
@@ -188,7 +147,7 @@ export class BaseViewModel {
    * @param {Function} [mapResultToState] - Optional state reducer on success
    * @returns {Promise<T|null>}
    */
-  async runAsync(operationKey, task, mapResultToState) {
+  runAsync = async (operationKey, task, mapResultToState) => {
     // Registra un token sequenziale per questa operazione e la marca come pendente.
     const currentSeq = (this._requestCounters.get(operationKey) || 0) + 1;
     this._requestCounters.set(operationKey, currentSeq);
@@ -196,8 +155,7 @@ export class BaseViewModel {
 
     this.setState({
       loading: true,
-      error: null,
-      isOffline: !isNetworkOnline()
+      error: null
     });
 
     try {
@@ -213,8 +171,7 @@ export class BaseViewModel {
       this.setState({
         ...nextPartial,
         loading: this._pendingOperations.size > 0,
-        error: null,
-        isOffline: !isNetworkOnline()
+        error: null
       });
 
       return result;
@@ -223,11 +180,10 @@ export class BaseViewModel {
         this._pendingOperations.delete(operationKey);
         this.setState({
           loading: this._pendingOperations.size > 0,
-          error: err?.message || String(err),
-          isOffline: !isNetworkOnline()
+          error: err?.message || String(err)
         });
       }
       return null;
     }
-  }
+  };
 }

@@ -52,7 +52,6 @@ export function useProfileLoader({
     resolvedReviews,
     loading,
     error,
-    isOffline,
     loadProfile
   } = userVm;
 
@@ -117,7 +116,6 @@ export function useProfileLoader({
     loading,
     isInitialLoading,
     error,
-    isOffline,
     retry,
     userVm
   };

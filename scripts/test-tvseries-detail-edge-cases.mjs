@@ -3,7 +3,7 @@ import test from 'node:test';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
-import { CameoViewModel, excludeCameosFromCast, extractCameosFromSeriesCast } from '../src/viewmodel/cameos/CameoViewModel.js';
+import { excludeCameosFromCast, extractCameosFromSeriesCast } from '../src/utils/media/cameoClassification.js';
 import { Series } from '../src/models/Series.js';
 import { Season } from '../src/models/Season.js';
 import { Episode } from '../src/models/Episode.js';
@@ -124,8 +124,8 @@ test('SeriesViewModel.loadSeriesDetails & loadSeasonDetails support options+forc
   assert.equal(raceVm.state.seriesError, null, 'Stale rejection on same seriesId must never overwrite newer retry success');
 });
 
-test('Option 1A TV parity: CameoViewModel.extractSeriesCameos derives series cameos synchronously without network calls', async () => {
-  const vm = new CameoViewModel({ language: 'it-IT' });
+test('Option 1A TV parity: extractCameosFromSeriesCast derives series cameos synchronously without network calls', async () => {
+  const vm = new SeriesViewModel();
 
   const series = new Series({
     id: 1418,
@@ -141,7 +141,7 @@ test('Option 1A TV parity: CameoViewModel.extractSeriesCameos derives series cam
     }
   });
 
-  const derived = vm.extractSeriesCameos(series, { maxEpisodes: 2, minPopularity: 10, language: 'en-US' });
+  const derived = extractCameosFromSeriesCast(series, { maxEpisodes: 2, minPopularity: 10 });
   assert.equal(derived.length, 2);
   assert.ok(derived.every((item) => item instanceof Cameo));
   assert.deepEqual(derived.map((item) => item.id), [2, 3]);
@@ -150,10 +150,10 @@ test('Option 1A TV parity: CameoViewModel.extractSeriesCameos derives series cam
   assert.equal(derived[0].mediaId, 1418);
   assert.equal(derived[0].mediaType, 'tv');
   assert.equal(derived[0].mediaTitle, 'Test Series EN');
-  assert.deepEqual(vm.extractSeriesCameos(null), []);
+  assert.deepEqual(extractCameosFromSeriesCast(null), []);
 
   // Unified default threshold (DEFAULT_CAMEO_MIN_POPULARITY = 2) includes popularity >= 2 and excludes < 2
-  const defaultDerived = vm.extractSeriesCameos(series, { language: 'en-US' });
+  const defaultDerived = extractCameosFromSeriesCast(series);
   assert.deepEqual(defaultDerived.map((item) => item.id), [2, 3, 4]);
 
   // Pure helper handles null cleanly
@@ -187,10 +187,10 @@ test('Option 1A TV parity: CameoViewModel.extractSeriesCameos derives series cam
       ]
     }
   });
-  const recurringCameos = vm.extractSeriesCameos(recurringSeries, { language: 'it-IT' });
+  const recurringCameos = extractCameosFromSeriesCast(recurringSeries);
   assert.deepEqual(recurringCameos.map((c) => c.id), [20]);
   assert.deepEqual(excludeCameosFromCast(recurringSeries.cast, recurringCameos).map((c) => c.id), [10]);
-  const recurringCredits = vm.getSeriesCastAndCameos(recurringSeries, { language: 'it-IT' });
+  const recurringCredits = vm.getSeriesCastAndCameos(recurringSeries);
   assert.deepEqual(recurringCredits.cameos.map((c) => c.id), [20]);
   assert.deepEqual(recurringCredits.cast.map((c) => c.id), [10]);
   assert.deepEqual(vm.getSeriesCastAndCameos(null), { cast: [], cameos: [] });
@@ -206,7 +206,7 @@ test('Option 1A TV parity: CameoViewModel.extractSeriesCameos derives series cam
       ]
     }
   });
-  const miniCameos = vm.extractSeriesCameos(twoEpMiniseries, { language: 'it-IT' });
+  const miniCameos = extractCameosFromSeriesCast(twoEpMiniseries);
   assert.deepEqual(miniCameos.map((c) => c.id), [2]);
   assert.deepEqual(excludeCameosFromCast(twoEpMiniseries.cast, miniCameos).map((c) => c.id), [1]);
 });

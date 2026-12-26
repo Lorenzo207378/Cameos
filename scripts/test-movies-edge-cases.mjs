@@ -4,11 +4,10 @@ import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { BaseRepository } from '../src/repository/base/BaseRepository.js';
 import { MediaCatalogRepository } from '../src/repository/base/MediaCatalogRepository.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
-import { BaseViewModel } from '../src/viewmodel/base/BaseViewModel.js';
-import { MediaCatalogViewModel, isValidNumericParam } from '../src/viewmodel/base/MediaCatalogViewModel.js';
+import { BaseViewModel, isValidNumericParam } from '../src/viewmodel/base/BaseViewModel.js';
+import { MediaCatalogViewModel } from '../src/viewmodel/base/MediaCatalogViewModel.js';
 import { useProfileLoader } from '../src/viewmodel/useProfileLoader.js';
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
 import { Movie } from '../src/models/Movie.js';
 import { Cameo } from '../src/models/Cameo.js';
 import { MOVIE_CATEGORY_CONFIG } from '../src/utils/media/mediaCategoryConfig.js';
@@ -106,12 +105,7 @@ test('MediaCatalogViewModel.loadPagination: single-page load, same-language revi
   assert.ok(forceStates.includes(true), 'Forced refresh must set loading:true');
 });
 
-test('CameoViewModel: minimal BaseViewModel state and flat Cameo.mediaTitle fallbacks', () => {
-  const vm = new CameoViewModel({ language: 'it-IT' });
-  assert.ok(vm instanceof BaseViewModel);
-  assert.equal(vm instanceof MediaCatalogViewModel, false);
-  assert.equal('actorCameos' in vm.state, false);
-
+test('Cameo model preserves flat mediaTitle fallbacks', () => {
   const cameo = new Cameo({
     id: 77,
     mediaId: 123,
@@ -132,7 +126,9 @@ test('Architecture SRP: MediaCatalog hierarchy, non-overwriting list cache and u
   assert.equal('mapPaginatedResult' in BaseViewModel.prototype, false);
   assert.equal('_isEntityDetailLoading' in BaseViewModel.prototype, true);
   assert.equal('checkOnlineStatus' in BaseViewModel.prototype, false);
-  assert.equal('mapPaginatedResult' in MediaCatalogViewModel.prototype, true);
+  assert.equal('mapPaginatedResult' in MediaCatalogViewModel.prototype, false);
+  assert.equal('_loadCategoryList' in MediaCatalogViewModel.prototype, false);
+  assert.equal(typeof new MediaCatalogViewModel().loadPagination, 'function');
   assert.equal('_isEntityDetailLoading' in MediaCatalogViewModel.prototype, true);
   assert.equal(isValidNumericParam('42'), true);
   assert.equal(isValidNumericParam('0', { allowZero: true }), true);

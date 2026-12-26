@@ -18,7 +18,7 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { getDetailBackdropSize } from '../utils/dom/imageUtils.js';
-import { useMovieViewModel, useCameoViewModel } from '../viewmodel/useViewModel.js';
+import { useMovieViewModel } from '../viewmodel/useViewModel.js';
 import '../css/common/text.css';
 import '../css/common/carouselControls.css';
 import '../css/common/mediaDetailPage.css';
@@ -28,13 +28,11 @@ export default function MovieDetail() {
   const { t, normalizedLang } = useTranslation();
   const { isMobile } = useDevice();
   const movieViewModel = useMovieViewModel({ language: normalizedLang });
-  const cameoViewModel = useCameoViewModel({ language: normalizedLang });
 
   const {
     selectedMovie, requestedMovieId, movieError, isMovieLoading,
-    loadMovieDetails, getRelatedMovies
+    loadMovieDetails, getRelatedMovies, getMovieCastAndCameos
   } = movieViewModel;
-  const { getMovieCastAndCameos } = cameoViewModel;
   const loading = isMovieLoading(id);
   const activeMovieError = String(requestedMovieId) === String(id) ? movieError : null;
 
@@ -51,8 +49,8 @@ export default function MovieDetail() {
   const movie = selectedMovie && String(selectedMovie.id) === String(id) ? selectedMovie : null;
 
   const { cast, cameos } = useMemo(
-    () => getMovieCastAndCameos(movie, { language: normalizedLang }),
-    [movie, normalizedLang, getMovieCastAndCameos]
+    () => getMovieCastAndCameos(movie),
+    [movie, getMovieCastAndCameos]
   );
 
   const relatedMovies = useMemo(

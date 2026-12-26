@@ -9,7 +9,6 @@ const AUTH_BOOTSTRAP_TIMEOUT_MS = 1500;
  * @property {import('../../models/User.js').User|null} userProfile
  * @property {boolean} loading
  * @property {string|null} error
- * @property {boolean} isOffline
  * @property {string} language
  */
 

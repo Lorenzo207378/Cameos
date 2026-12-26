@@ -1,7 +1,13 @@
-import { MediaCatalogViewModel, isValidNumericParam } from '../base/MediaCatalogViewModel.js';
+import { isValidNumericParam } from '../base/BaseViewModel.js';
+import { MediaCatalogViewModel } from '../base/MediaCatalogViewModel.js';
 import { movieRepository as defaultMovieRepository } from '../../repository/movies/MovieRepository.js';
 import { Movie } from '../../models/Movie.js';
 import { MOVIE_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
+import {
+    DEFAULT_CAMEO_MIN_POPULARITY,
+    excludeCameosFromCast,
+    extractCameosFromMovieCast
+} from '../../utils/media/cameoClassification.js';
 
 const movieCategoryKeys = Object.keys(MOVIE_CATEGORY_CONFIG).filter((key) => key !== 'upcoming');
 
@@ -14,12 +20,8 @@ const movieCategoryKeys = Object.keys(MOVIE_CATEGORY_CONFIG).filter((key) => key
  * @property {import('../../models/Movie.js').Movie|null} selectedMovie
  * @property {number|string|null} requestedMovieId
  * @property {string|null} movieError
- * @property {number} page
- * @property {number} totalPages
- * @property {number} totalResults
  * @property {boolean} loading
  * @property {string|null} error
- * @property {boolean} isOffline
  * @property {string} language
  */
 
@@ -48,10 +50,7 @@ export class MovieViewModel extends MediaCatalogViewModel {
                 trendingMovies: [],
                 selectedMovie: null,
                 requestedMovieId: null,
-                movieError: null,
-                page: 1,
-                totalPages: 0,
-                totalResults: 0
+                movieError: null
             },
             options
         );
@@ -74,12 +73,12 @@ export class MovieViewModel extends MediaCatalogViewModel {
      * @param {Object} [params={}]
      * @returns {Promise<Object|null>}
      */
-    loadTrendingMovies = async (params = {}) => {
+    loadTrendingMovies = (params = {}) => {
         const language = params.language || this.language;
-        return await this.runAsync(
+        return this.runAsync(
             'loadTrendingMovies',
             () => this.repository.getTrendingMovies({...params, language}),
-            (res) => this.mapPaginatedResult('trendingMovies', res)
+            (res) => ({trendingMovies: res.results || []})
         );
     };
 
@@ -93,7 +92,7 @@ export class MovieViewModel extends MediaCatalogViewModel {
      * @param {boolean} [params.force=false]
      * @returns {Promise<Array<import('../../models/Movie.js').Movie>>}
      */
-    loadUpcomingMovies = async (params = {}) => {
+    loadUpcomingMovies = (params = {}) => {
         const language = params.language || this.language;
         return this.loadPagination({
             categoryKey: 'upcoming',
@@ -110,17 +109,18 @@ export class MovieViewModel extends MediaCatalogViewModel {
      * @param {string} [options.language]
      * @param {boolean} [options.force=false]
      * @param {Array<string>} [options.categories]
-     * @returns {Promise<Object|null>}
+     * @returns {Promise<Array<any>|null>}
      */
-    loadFilmsFeed = async ({
-                               language = this.language,
-                               force = false,
-                               categories = movieCategoryKeys
-                           } = {}) => {
+    loadFilmsFeed = ({
+                         language = this.language,
+                         force = false,
+                         categories = movieCategoryKeys
+                     } = {}) => {
+        const options = {language, force};
         return this._loadMediaFeed('loadFilmsFeed', [
-            this.loadTrendingMovies({language, force}),
-            this.loadUpcomingMovies({language, force}),
-            this.loadMoviesFromCategoryList(categories, {language, force})
+            this.loadTrendingMovies(options),
+            this.loadUpcomingMovies(options),
+            ...(categories ?? []).map((key) => this.loadMoviesFromCategory(key, options))
         ]);
     };
 
@@ -153,23 +153,6 @@ export class MovieViewModel extends MediaCatalogViewModel {
             fetchPage: (page) => this.repository.getMoviesByCategory(categoryKey, {...params, page, language}),
             params
         });
-    };
-
-    /**
-     * Load movies for a list of categories in parallel
-     * @param {Array<string>} [categories]
-     * @param {Object} [options={}]
-     * @returns {Promise<Record<string, Array<import('../../models/Movie.js').Movie>>>}
-     */
-    loadMoviesFromCategoryList = async (
-        categories = movieCategoryKeys,
-        options = {}
-    ) => {
-        return this._loadCategoryList(
-            categories,
-            (catKey) => this.loadMoviesFromCategory(catKey, options),
-            'MovieViewModel'
-        );
     };
 
 
@@ -230,4 +213,18 @@ export class MovieViewModel extends MediaCatalogViewModel {
      * @returns {Array<Movie>}
      */
     getRelatedMovies = (movie) => this._extractRelatedMedia(movie, Movie);
+
+    /**
+     * Derive disjoint cast and cameo lists synchronously from an already-loaded Movie model.
+     * @param {Movie|Object|null} movie
+     * @param {Object} [options={}]
+     * @param {number} [options.minPopularity=DEFAULT_CAMEO_MIN_POPULARITY]
+     * @param {boolean} [options.excludeMainCast=true]
+     * @returns {{ cast: Array<Object>, cameos: Array<import('../../models/Cameo.js').Cameo> }}
+     */
+    getMovieCastAndCameos = (movie, { minPopularity = DEFAULT_CAMEO_MIN_POPULARITY, excludeMainCast = true } = {}) => {
+        if (!movie) return {cast: [], cameos: []};
+        const cameos = extractCameosFromMovieCast(movie, {minPopularity, excludeMainCast});
+        return {cast: excludeCameosFromCast(movie.cast, cameos), cameos};
+    };
 }

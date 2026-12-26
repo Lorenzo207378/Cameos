@@ -3,7 +3,7 @@ import test from 'node:test';
 import { ApiService } from '../src/service/ApiService.js';
 import { enrichWithImageUrls } from '../src/service/ApiServiceHelpers.js';
 import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
+import { extractCameosFromMovieCast, extractCameosFromSeriesCast } from '../src/utils/media/cameoClassification.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { CATALOG_CACHE_TTL_MS } from '../src/repository/base/catalogCache.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
@@ -231,17 +231,16 @@ test('incomplete list records and query TTLs stay isolated per language without 
   assert.equal(itSearch.results[0].title, 'Dettaglio IT');
 });
 
-test('CameoViewModel keeps media titles while actor names remain intact', () => {
+test('cameoClassification keeps media titles while actor names remain intact', () => {
   const actor = { id: 2, name: 'Actor', character: 'Self', popularity: 20, total_episode_count: 1, roles: [{ character: 'Self' }] };
-  const cameoVm = new CameoViewModel();
-  const movieCameos = cameoVm.extractMovieCameos(
-    { id: 1, title: 'EN title', credits: { cast: [actor] } },
+  const movieCameos = extractCameosFromMovieCast(
+    new Movie({ id: 1, title: 'EN title', credits: { cast: [actor] } }),
     { excludeMainCast: false }
   );
   assert.equal(movieCameos[0].mediaTitle, 'EN title');
   assert.equal(movieCameos[0].name, 'Actor');
-  const seriesCameos = cameoVm.extractSeriesCameos(
-    { id: 1, name: 'Titolo IT', aggregate_credits: { cast: [actor] } }
+  const seriesCameos = extractCameosFromSeriesCast(
+    new Series({ id: 1, name: 'Titolo IT', aggregate_credits: { cast: [actor] } })
   );
   assert.equal(seriesCameos[0].mediaTitle, 'Titolo IT');
   assert.equal(seriesCameos[0].name, 'Actor');

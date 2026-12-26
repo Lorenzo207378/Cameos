@@ -19,7 +19,7 @@ import { SocialBackend } from '../src/backend/social/SocialBackend.js';
 import { ReviewBackend } from '../src/backend/reviews/ReviewBackend.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
+import { extractAllActorCareerCameos } from '../src/utils/media/cameoClassification.js';
 import { PersonViewModel } from '../src/viewmodel/person/PersonViewModel.js';
 import { UserViewModel } from '../src/viewmodel/user/UserViewModel.js';
 import { SocialViewModel } from '../src/viewmodel/social/SocialViewModel.js';
@@ -149,20 +149,19 @@ async function main() {
   assert.equal(upcomingList, movieVm.state.categoryMovies.upcoming, 'Returned array must match vm.state.categoryMovies.upcoming');
   console.log(`MovieViewModel.loadUpcomingMovies: ${upcomingList.length} film caricati nell'ordine recuperato.`);
 
-  // 3. CameoViewModel & PersonViewModel
-  divider('3. CAMEO & PERSON VIEWMODELS: Camei Film (1A) e Profilo Attore');
-  const cameoVm = new CameoViewModel({ language: 'it-IT' });
-  const { cameos: endgameCameos } = cameoVm.getMovieCastAndCameos(movieVm.state.selectedMovie, { language: 'it-IT', excludeMainCast: false });
+  // 3. MovieViewModel cameos & PersonViewModel
+  divider('3. CAMEOS & PERSON VIEWMODEL: Camei Film (1A) e Profilo Attore');
+  const { cameos: endgameCameos } = movieVm.getMovieCastAndCameos(movieVm.state.selectedMovie, { excludeMainCast: false });
   assert.ok(endgameCameos.length > 0 && endgameCameos[0] instanceof Cameo, 'getMovieCastAndCameos must return Cameo instances');
-  console.log(`CameoViewModel.getMovieCastAndCameos: ${endgameCameos.length} camei derivati per Avengers: Endgame`);
+  console.log(`MovieViewModel.getMovieCastAndCameos: ${endgameCameos.length} camei derivati per Avengers: Endgame`);
 
   const personVm = new PersonViewModel(personRepo, { language: 'it-IT' });
   await personVm.loadPersonFilmography(7624);
   assert.ok(personVm.state.personProfile instanceof Person, 'personProfile must be Person instance');
-  console.log(`PersonViewModel.personProfile: "${personVm.state.personProfile.name}" (${personVm.state.filmography.cast.length} crediti)`);
-  const actorAllCameos = cameoVm.extractActorCameos(personVm.state.personProfile);
-  assert.ok(Array.isArray(actorAllCameos) && actorAllCameos.length > 0, 'extractActorCameos must derive a non-empty array from loaded Person');
-  console.log(`CameoViewModel.extractActorCameos: ${actorAllCameos.length} camei derivati in memoria`);
+  console.log(`PersonViewModel.personProfile: "${personVm.state.personProfile.name}" (${personVm.state.credits.length} crediti)`);
+  const actorAllCameos = extractAllActorCareerCameos(personVm.state.personProfile);
+  assert.ok(Array.isArray(actorAllCameos) && actorAllCameos.length > 0, 'extractAllActorCareerCameos must derive a non-empty array from loaded Person');
+  console.log(`extractAllActorCareerCameos: ${actorAllCameos.length} camei derivati in memoria`);
 
   // 4. UserViewModel (Profilo, Preferenze Leggere, Risoluzione Media, Amicizie, Recensioni)
   divider('4. USER VIEWMODEL: Gestione Profilo, Rete Sociale e Recensioni');
@@ -243,7 +242,6 @@ async function main() {
   const offlineSeriesVm = new SeriesViewModel(seriesRepo, { language: 'it-IT' });
   await Promise.all([offlineMovieVm.loadFilmsFeed(), offlineSeriesVm.loadSeriesFeed()]);
   for (const vm of [offlineMovieVm, offlineSeriesVm]) {
-    assert.equal(vm.state.isOffline, true, 'isOffline flag must be true when offline');
     assert.equal(vm.state.feedLoaded, true);
     assert.ok(Object.values(vm.state.categoryPagination).every(page => !page.loading && !page.error));
   }

@@ -20,7 +20,7 @@ import TVSeasonsSection from '../components/tv/TVSeasonsSection.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { getDetailBackdropSize } from '../utils/dom/imageUtils.js';
-import { useSeriesViewModel, useCameoViewModel } from '../viewmodel/useViewModel.js';
+import { useSeriesViewModel } from '../viewmodel/useViewModel.js';
 import '../css/common/text.css';
 import '../css/common/carouselControls.css';
 import '../css/common/mediaDetailPage.css';
@@ -49,7 +49,6 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
   const { isMobile } = useDevice();
 
   const seriesViewModel = useSeriesViewModel({ language: normalizedLang });
-  const cameoViewModel = useCameoViewModel({ language: normalizedLang });
 
   const {
     selectedSeries,
@@ -61,9 +60,9 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
     isSeasonLoading,
     loadSeriesDetails,
     loadSeasonDetails,
-    getRelatedSeries
+    getRelatedSeries,
+    getSeriesCastAndCameos
   } = seriesViewModel;
-  const { getSeriesCastAndCameos } = cameoViewModel;
   const loading = isSeriesLoading(id);
   const activeSeriesError = String(requestedSeriesId) === String(id) ? seriesError : null;
 
@@ -99,8 +98,8 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
   }, [canFetchSeason, refreshSeries, refreshSeason]);
 
   const { cast, cameos } = useMemo(
-    () => getSeriesCastAndCameos(series, { language: normalizedLang }),
-    [series, normalizedLang, getSeriesCastAndCameos]
+    () => getSeriesCastAndCameos(series),
+    [series, getSeriesCastAndCameos]
   );
 
   const relatedSeries = useMemo(

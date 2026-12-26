@@ -1,24 +1,24 @@
 import { BaseViewModel, isValidNumericParam } from '../base/BaseViewModel.js';
 import { personRepository as defaultPersonRepository } from '../../repository/person/PersonRepository.js';
-import { isExcludedMedia } from '../../utils/media/mediaLabels.js';
-import { buildPersonFilmography, selectPersonCredits } from './personFilmography.js';
+import { buildPersonFilmography } from '../../utils/media/personFilmography.js';
 
 /**
  * @typedef {Object} PersonViewModelState
  * @property {import('../../models/Person.js').Person|null} personProfile
- * @property {{ profile: import('../../models/Person.js').Person|null, cast: Array<any>, crew: Array<any> }} filmography
+ * @property {Array<import('../../models/Cameo.js').Cameo>} cameos
+ * @property {Array<Record<string, any>>} credits
+ * @property {Array<Record<string, any>>} creativeCredits
  * @property {number|string|null} requestedPersonId
  * @property {string|null} personError
  * @property {boolean} loading
  * @property {string|null} error
- * @property {boolean} isOffline
  * @property {string} language
  */
 
 /**
  * PersonViewModel
  * MVVM ViewModel mediating between PersonRepository and Person Detail UI components.
- * Holds observable state for person profile details, isolated route errors, and sorted filmography.
+ * Holds observable state for person profile details, isolated route errors, and derived filmography.
  */
 export class PersonViewModel extends BaseViewModel {
   static stateSelectors = ['getPersonPageData', 'isPersonLoading'];
@@ -35,7 +35,9 @@ export class PersonViewModel extends BaseViewModel {
     super(
       {
         personProfile: null,
-        filmography: { profile: null, cast: [], crew: [] },
+        cameos: [],
+        credits: [],
+        creativeCredits: [],
         requestedPersonId: null,
         personError: null
       },
@@ -56,39 +58,30 @@ export class PersonViewModel extends BaseViewModel {
   }
 
   /**
-   * Prepare the profile's acting credits, creative credits and filtered cameos without retrieving data from the view.
+   * Return pre-derived profile, cameos, acting credits and creative credits when they match the active route ID.
    * @param {number|string|null|undefined} personId
-   * @param {Array<Object>} [actorCameos=[]]
-   * @returns {{ person: import('../../models/Person.js').Person|null, cameos: Array<Object>, credits: Array<Object>, creativeCredits: Array<Object> }}
+   * @returns {{ person: import('../../models/Person.js').Person|null, cameos: Array<import('../../models/Cameo.js').Cameo>, credits: Array<Record<string, any>>, creativeCredits: Array<Record<string, any>> }}
    */
-  getPersonPageData = (personId, actorCameos = []) => {
-    const { personProfile, filmography } = this.state;
-    const person = personId !== null && personId !== undefined && String(personProfile?.id) === String(personId)
-      ? personProfile
-      : null;
-    // Exclude movies/series that appear in cameos from the acting filmography carousel.
-    // Creative credits remain visible even when the person also has a cameo in that media.
-    const cameos = person ? (actorCameos || []).filter((cameo) => cameo && !isExcludedMedia(cameo)) : [];
-    const hasFilmography = Boolean(person && String(filmography.profile?.id) === String(personId));
-    const credits = hasFilmography ? selectPersonCredits(filmography, cameos, 'cast') : [];
-    const creativeCredits = hasFilmography ? selectPersonCredits(filmography, cameos, 'crew') : [];
-    return { person, cameos, credits, creativeCredits };
+  getPersonPageData = (personId) => {
+    const { personProfile, cameos, credits, creativeCredits } = this.state;
+    const isMatch = personId !== null && personId !== undefined && String(personProfile?.id) === String(personId);
+    return isMatch
+      ? { person: personProfile, cameos, credits, creativeCredits }
+      : { person: null, cameos: [], credits: [], creativeCredits: [] };
   };
 
   /**
-   * Load person profile from Repository and derive sorted filmography in memory.
-   * Supports both options-object (`{ personId, id, mediaType, sortBy, language, force }`) and positional `(personId, options)` calls.
-   * @param {number|string|null|undefined|{ personId?: number|string, id?: number|string, mediaType?: 'all'|'movie'|'tv', sortBy?: 'popularity'|'date', language?: string, force?: boolean }} personIdOrParams
+   * Load person profile from Repository and derive cameos, acting credits and creative credits once.
+   * Supports both options-object (`{ personId, id, language, force }`) and positional `(personId, options)` calls.
+   * @param {number|string|null|undefined|{ personId?: number|string, id?: number|string, language?: string, force?: boolean }} personIdOrParams
    * @param {Object} [options={}]
-   * @param {'all'|'movie'|'tv'} [options.mediaType='all']
-   * @param {'popularity'|'date'} [options.sortBy='popularity']
    * @param {string} [options.language]
    * @param {boolean} [options.force=false]
-   * @returns {Promise<{ profile: import('../../models/Person.js').Person|null, cast: Array<Object>, crew: Array<Object> }|null>}
+   * @returns {Promise<{ profile: import('../../models/Person.js').Person, cameos: Array<import('../../models/Cameo.js').Cameo>, credits: Array<Record<string, any>>, creativeCredits: Array<Record<string, any>> }|null>}
    */
   loadPersonFilmography = async (
     personIdOrParams,
-    { mediaType = 'all', sortBy = 'popularity', language = this.language, force = false } = {}
+    { language = this.language, force = false } = {}
   ) => {
     const isOptionsObject = typeof personIdOrParams === 'object' && personIdOrParams !== null;
     const personId = isOptionsObject
@@ -98,12 +91,9 @@ export class PersonViewModel extends BaseViewModel {
     if (personId === null || personId === undefined || !isValidNumericParam(personId)) return null;
 
     const resolvedForce = isOptionsObject ? Boolean(personIdOrParams.force) : Boolean(force);
-    const resolvedMediaType = isOptionsObject ? (personIdOrParams.mediaType || 'all') : mediaType;
-    const resolvedSortBy = isOptionsObject ? (personIdOrParams.sortBy || 'popularity') : sortBy;
     const resolvedLanguage = isOptionsObject ? (personIdOrParams.language || this.language) : language;
     const repoParams = {
       personId,
-      appendCredits: true,
       language: resolvedLanguage,
       ...(resolvedForce ? { force: true } : {})
     };
@@ -118,17 +108,17 @@ export class PersonViewModel extends BaseViewModel {
         this.setState({ requestedPersonId: personId, personError: null });
         try {
           const profile = await this.repository.getPersonProfile(repoParams);
-          return profile
-            ? buildPersonFilmography(profile, { mediaType: resolvedMediaType, sortBy: resolvedSortBy })
-            : null;
+          return profile ? { profile, ...buildPersonFilmography(profile) } : null;
         } catch (err) {
           requestError = err instanceof Error ? err.message : String(err);
           throw err;
         }
       },
-      (filmography) => ({
-        personProfile: filmography?.profile || null,
-        filmography: filmography || { profile: null, cast: [], crew: [] },
+      (data) => ({
+        personProfile: data?.profile || null,
+        cameos: data?.cameos || [],
+        credits: data?.credits || [],
+        creativeCredits: data?.creativeCredits || [],
         personError: null
       })
     );

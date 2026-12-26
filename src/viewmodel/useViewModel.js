@@ -1,8 +1,6 @@
 import { useState, useEffect, useSyncExternalStore, useMemo } from 'react';
-import { subscribeNetworkStatus } from '../utils/network/networkStatus.js';
 import { SeriesViewModel } from './series/SeriesViewModel.js';
 import { MovieViewModel } from './movies/MovieViewModel.js';
-import { CameoViewModel } from './cameos/CameoViewModel.js';
 import { PersonViewModel } from './person/PersonViewModel.js';
 import { SearchViewModel } from './search/SearchViewModel.js';
 import { UserViewModel } from './user/UserViewModel.js';
@@ -13,7 +11,7 @@ import { ReviewViewModel } from './reviews/ReviewViewModel.js';
 /**
  * useViewModel
  * Hook custom generico per React 18/19 che collega un'istanza BaseViewModel al ciclo di rendering
- * di React tramite `useSyncExternalStore` con listener automatici di connettività online/offline.
+ * di React tramite `useSyncExternalStore`.
  * Ri-associa i selettori elencati in `vm.constructor.stateSelectors` ad ogni snapshot `state` per
  * compatibilità con React Compiler, mantenendo stabile l'identità referenziale delle azioni.
  *
@@ -29,16 +27,12 @@ export function useViewModel(createViewModel, { language = undefined } = {}) {
 
   const state = useSyncExternalStore(vm.subscribe, vm.getSnapshot, vm.getSnapshot);
 
-  // Sincronizza lingua attiva e stato di rete con l'istanza ViewModel.
+  // Sincronizza la lingua attiva con l'istanza ViewModel.
   useEffect(() => {
     if (language) {
       vm.setLanguage(language);
     }
   }, [vm, language]);
-
-  useEffect(() => subscribeNetworkStatus((online) => {
-    vm.updateConnectivity(online);
-  }), [vm]);
 
   // Costruisce il proxy esposto alla View: copia lo snapshot `state` e ri-associa i soli selettori reattivi.
   return useMemo(() => {
@@ -121,10 +115,6 @@ export function useMovieViewModel({ language = 'it-IT', repository = undefined }
     () => (repository ? new MovieViewModel(repository, { language }) : getSharedMovieViewModel({ language })),
     { language }
   );
-}
-
-export function useCameoViewModel({ language = 'it-IT' } = {}) {
-  return useViewModel(() => new CameoViewModel({ language }), { language });
 }
 
 export function usePersonViewModel({ language = 'it-IT', repository = undefined } = {}) {

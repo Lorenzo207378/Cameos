@@ -11,7 +11,6 @@ import { Review } from '../../models/Review.js';
  * @property {string|null} userReviewsError
  * @property {boolean} loading
  * @property {string|null} error
- * @property {boolean} isOffline
  * @property {string} language
  */
 

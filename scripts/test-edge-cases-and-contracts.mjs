@@ -17,11 +17,14 @@ import { ReviewRepository } from '../src/repository/reviews/ReviewRepository.js'
 import { UserBackend } from '../src/backend/user/UserBackend.js';
 import { SocialBackend } from '../src/backend/social/SocialBackend.js';
 import { ReviewBackend } from '../src/backend/reviews/ReviewBackend.js';
-import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
+import { buildPersonFilmography } from '../src/utils/media/personFilmography.js';
 
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
-import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
+import {
+  extractCameosFromGuestStars,
+  extractCameosFromMovieCast
+} from '../src/utils/media/cameoClassification.js';
 
 import { Movie } from '../src/models/Movie.js';
 import { User } from '../src/models/User.js';
@@ -43,7 +46,6 @@ async function main() {
   const storage = new IndexedDBService({ dbName: 'cameos_edge_test_db' });
   const seriesRepo = new SeriesRepository(undefined, storage);
   const movieRepo = new MovieRepository(undefined, storage);
-  const cameoVm = new CameoViewModel({ language: 'it-IT' });
   const personRepo = new PersonRepository(undefined, storage);
 
   // In-memory Firestore Adapter per test isolati e deterministici
@@ -322,8 +324,8 @@ async function main() {
 
   // 2.3 Contratto Camei (Episodio e Film)
   const cameoEpisodeDetails = await seriesRepo.getEpisodeDetails({ seriesId: 1418, seasonNumber: 3, episodeNumber: 16, language: 'it-IT' });
-  const episodeCameos = cameoVm.extractEpisodeCameos(cameoEpisodeDetails);
-  const movieCameos = cameoVm.extractMovieCameos(movieDetails, { language: 'it-IT', excludeMainCast: false });
+  const episodeCameos = extractCameosFromGuestStars(cameoEpisodeDetails.guestStars).filter((star) => star.isCameoHighlight);
+  const movieCameos = extractCameosFromMovieCast(movieDetails, { excludeMainCast: false });
 
   printContract('Cameo (Singolo Cameo in Episodio TV)', {
     id: episodeCameos[0]?.id,
@@ -359,12 +361,12 @@ async function main() {
   });
 
   printContract('Filmography (Campione Filmografia Attore)', {
-    totalRoles: filmography.cast.length,
+    totalRoles: filmography.credits.length,
     sampleRole: {
-      name: filmography.cast[0]?.name || filmography.cast[0]?.title,
-      character: filmography.cast[0]?.character,
-      mediaType: filmography.cast[0]?.mediaType,
-      firstAirDate: filmography.cast[0]?.firstAirDate
+      name: filmography.credits[0]?.name || filmography.credits[0]?.title,
+      character: filmography.credits[0]?.character,
+      mediaType: filmography.credits[0]?.mediaType,
+      firstAirDate: filmography.credits[0]?.firstAirDate
     }
   });
 
@@ -379,7 +381,6 @@ async function main() {
     trendingSeriesCount: homeSeriesVm.state.trendingSeries.length,
     movieFeedLoaded: homeMovieVm.state.feedLoaded,
     seriesFeedLoaded: homeSeriesVm.state.feedLoaded,
-    isOffline: homeMovieVm.state.isOffline,
     loading: homeMovieVm.state.loading || homeSeriesVm.state.loading
   });
 

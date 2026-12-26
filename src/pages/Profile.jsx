@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
+import { useNetwork } from '../contexts/NetworkContext.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useProfileLoader } from '../viewmodel/useProfileLoader.js';
 import { filterByMediaType } from '../viewmodel/user/UserViewModel.js';
@@ -27,6 +28,7 @@ const EMPTY_LIST = [];
 export default function Profile() {
   const { user, userProfile, loading: authLoading, logout } = useAuth();
   const { isMobile } = useDevice();
+  const { isOffline } = useNetwork();
   const { t, normalizedLang, setLanguage } = useTranslation();
   const prefersReducedMotion = useReducedMotion();
   const { uid: routeUid } = useParams();
@@ -50,7 +52,6 @@ export default function Profile() {
     reviewsError,
     isInitialLoading,
     error: vmError,
-    isOffline,
     retry
   } = useProfileLoader({
     routeUid,
