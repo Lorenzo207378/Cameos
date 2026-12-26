@@ -1,4 +1,5 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
+import { reviewBackend as defaultReviewBackend } from '../reviews/ReviewBackend.js';
 import { isMediaUpcoming } from '../../models/utils/modelUtils.js';
 import { getExcludedGenresParam, isExcludedMedia } from '../../utils/media/mediaLabels.js';
 
@@ -13,12 +14,26 @@ export class MediaCatalogBackend {
    * @param {import('../../service/ApiService.js').ApiService} [apiService]
    * @param {'movie'|'tv'} [mediaType='movie']
    * @param {function(new:T, Object)} [ModelClass]
+   * @param {import('../reviews/ReviewBackend.js').ReviewBackend} [reviewBackend]
    */
-  constructor(apiService = defaultApiService, mediaType = 'movie', ModelClass = undefined) {
+  constructor(apiService = defaultApiService, mediaType = 'movie', ModelClass = undefined, reviewBackend = defaultReviewBackend) {
     this.apiService = apiService;
+    this.reviewBackend = reviewBackend;
     this.mediaType = mediaType;
     /** @type {function(new:T, Object)} */
     this.ModelClass = /** @type {any} */ (ModelClass);
+  }
+
+  /**
+   * Solo per i dettagli completi. Una lettura fallita lascia disponibile l'altra.
+   * @param {string} targetKey
+   */
+  async _getCommunityData(targetKey) {
+    const [stats, reviews] = await Promise.all([
+      this.reviewBackend.getMediaStats(targetKey).catch(() => null),
+      this.reviewBackend.getMediaReviews(targetKey).catch(() => null)
+    ]);
+    return { stats, reviews };
   }
 
   /**
@@ -133,11 +148,9 @@ export class MediaCatalogBackend {
       ? await this.apiService.searchMovie({ query: trimmedQuery, page: normalizedPage, language })
       : await this.apiService.searchTv({ query: trimmedQuery, page: normalizedPage, language });
 
-    // Scarta i contenuti esclusi sul payload grezzo e poi sul modello istanziato.
     const results = (data.results || [])
       .filter((item) => !isExcludedMedia(item))
-      .map((item) => new this.ModelClass(item))
-      .filter((model) => !isExcludedMedia(model));
+      .map((item) => new this.ModelClass(item));
 
     return this._mapPaginatedResults({ ...data, results });
   }

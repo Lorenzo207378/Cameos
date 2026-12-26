@@ -376,8 +376,8 @@ export class UserViewModel extends BaseViewModel {
   }
 
   /**
-   * Toggle ottimistico di un media in una lista preferenze (`watchlist`, `favorites`, `watched`)
-   * con `operationKey` isolata per target e rollback chirurgico del singolo elemento in caso di errore.
+   * Aggiunge o rimuove un media da una lista preferenze (`watchlist`, `favorites`, `watched`)
+   * con `operationKey` isolata per target, aggiornando lo stato solo dopo conferma remota.
    * @param {'watchlist'|'favorites'|'watched'} listKey
    * @param {*} item
    * @returns {Promise<{ user: import('../../models/User.js').User|null, error: string|null }>}
@@ -398,15 +398,7 @@ export class UserViewModel extends BaseViewModel {
     }
 
     const currentList = this.state[listKey] || [];
-    const wasPresent = currentList.some((entry) => isSameMediaTarget(entry, target));
-    const applyPatch = (list, shouldInclude) => (
-      shouldInclude
-        ? (list.some((entry) => isSameMediaTarget(entry, target)) ? list : [...list, target])
-        : list.filter((entry) => !isSameMediaTarget(entry, target))
-    );
-
-    this.setState({ [listKey]: applyPatch(currentList, !wasPresent) });
-
+    const isAdded = !currentList.some((entry) => isSameMediaTarget(entry, target));
     const opKey = `pref:${listKey}:${target.targetKey}`;
     const expectedSeq = (this._requestCounters.get(opKey) || 0) + 1;
     let opError = null;
@@ -415,7 +407,7 @@ export class UserViewModel extends BaseViewModel {
       opKey,
       async () => {
         try {
-          return await this.repository.changePreference(uid, listKey, target, !wasPresent);
+          return await this.repository.changePreference(uid, listKey, target, isAdded);
         } catch (err) {
           opError = err instanceof Error ? err.message : String(err);
           throw err;
@@ -428,15 +420,8 @@ export class UserViewModel extends BaseViewModel {
       })
     );
 
-    if (!updated) {
-      if (this._requestCounters.get(opKey) === expectedSeq) {
-        this.setState({ [listKey]: applyPatch(this.state[listKey] || [], wasPresent) });
-        return { user: null, error: opError ?? '' };
-      }
-      return { user: null, error: null };
-    }
-
-    return { user: updated, error: null };
+    if (updated) return { user: updated, error: null };
+    return { user: null, error: this._requestCounters.get(opKey) === expectedSeq ? (opError ?? '') : null };
   };
 
   addToWatchlist = (item) => this._runPreferenceOp('watchlist', item, true);

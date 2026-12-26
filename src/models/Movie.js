@@ -40,6 +40,8 @@ export class Movie {
   /**
    * @param {Object} [data={}]
    * @param {number|string|null} [data.id]
+   * @param {import('./MediaStats.js').MediaStats|null} [data.stats]
+   * @param {import('./Review.js').Review[]|null} [data.reviews]
    * @param {boolean} [data.video=false]
    * @param {string|null} [data.title]
    * @param {string|null} [data.name]
@@ -82,6 +84,8 @@ export class Movie {
   constructor(data = {}) {
     this.id = data.id ?? null;
     this.mediaType = 'movie';
+    if (data.stats !== undefined) this.stats = data.stats;
+    if (data.reviews !== undefined) this.reviews = data.reviews;
     this.video = data.video === true;
 
     this.title = String(data.title || data.name || '');

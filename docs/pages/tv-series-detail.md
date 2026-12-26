@@ -2,7 +2,7 @@
 
 Documentazione tecnica della pagina [TVSeriesDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/TVSeriesDetail.jsx), responsabile della scheda di dettaglio di una serie TV e della guida interattiva alle sue stagioni ed episodi (`/series/:id`, `/series/:id/season/:seasonNumber` e `/series/:id?season=N`).
 
-> **Nota di perimetro:** la barra preferenze utente ([MediaPreferencesBar.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaPreferencesBar.jsx)) e la sezione Recensioni ([ReviewSection.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/ReviewSection.jsx), `getReviewsForTarget` da `catalogData.js`, `ReviewViewModel` / `UserViewModel`) sono sviluppate su un branch separato e sono trattate qui solo come segnaposto strutturale.
+I modelli `series` e `selectedSeason` ricevono già [statistiche e recensioni Cameos](../repository-and-cache.md#dettaglio-del-media-e-dati-cameos) sulle proprietà `stats` e `reviews` (`tv:<id>` e `season:<id>:<seasonNumber>`), condivise tra lingue in IndexedDB.
 
 ---
 
@@ -67,7 +67,7 @@ I tre loader in [SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/v
 ### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `SeriesRepository`)
 
 #### Dettagli gerarchici Serie → Stagione → Episodio ([SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js#L222-L316))
-[SeriesRepository](../../src/repository/series/SeriesRepository.js) usa [BaseRepository._executeEntityDetails](../../src/repository/BaseRepository.js) per tutte e tre le risorse.
+[SeriesRepository](../../src/repository/series/SeriesRepository.js) usa [BaseRepository._executeEntityDetails](../../src/repository/base/BaseRepository.js) per tutte e tre le risorse.
 
 | Metodo | Store | Chiave unica | Contenuto |
 | :--- | :--- | :--- | :--- |
@@ -130,10 +130,11 @@ flowchart TD
     Grid --> Right["col-lg-4: MediaDetail (scheda tecnica + poster)"]
     Content --> MobileModal["MediaProvidersSection (isModal, solo mobile)"]
     Content --> Seasons["TVSeasonsSection (selezione stagioni + trailer + episodi + box/icone preferenze stagione)"]
+    Content --> SeasonReviews["ReviewSection (stagione attiva)"]
     Content --> Cast["CastCarousel (cast filtrato senza camei)"]
     Content --> Crew["CrewCredits (directors, writers, creators)"]
     Content --> Cameos["CameoCarousel (cameos derivati)"]
-    Content --> Reviews["ReviewSection (fuori scope)"]
+    Content --> Reviews["ReviewSection (serie)"]
 ```
 
 #### Stati di visualizzazione
@@ -154,10 +155,10 @@ flowchart TD
 | `useDevice()` | `{ isMobile }` | Commuta `MediaProvidersSection` inline/modale e selettore stagioni desktop (`TVSeasonSelection`) vs mobile (`SeasonSelectionDropDown`). |
 | `useSeriesViewModel({ language })` | Destrutturati `selectedSeries`, `selectedSeason`, `requestedSeriesId`, `requestedSeason`, `seriesError`, `isSeriesLoading`, `isSeasonLoading`, `loadSeriesDetails`, `loadSeasonDetails` | Sottoscrive `sharedSeriesVM` in modo tearing-safe, filtrando `seriesError` su `requestedSeriesId === id` e destrutturando solo gli slice effettivamente usati. |
 | `useCameoViewModel({ language })` | Destrutturato `getSeriesCastAndCameos` | Espone `{ cast, cameos }` disgiunti dal ViewModel senza generare fetch extra né filtrare il cast nella View. |
-| `useState` | `isReviewModalOpen`, `isProvidersModalOpen`, `selectedSeasonNumber` | Gestisce modali locali e stagione attiva (inizializzata lazy via `parseSeasonParam`). |
-| `useEffect` (serie & stagione) | Deps: `[id, normalizedLang, loadSeriesDetails]` e `[canFetchSeason, id, activeSeasonNumber, normalizedLang, loadSeasonDetails]` | Avviano i fetch al mount, al cambio serie/stagione valida e al cambio lingua (delegando a `SeriesRepository` il lookup TTL per lingua). |
-| `useCallback` (`handleRetrySeries`, `handleRetrySeason`) | Deps esplicite con `force: true` | Callback stabili per il recupero da errore serie (con stagione attiva) e da errore singola stagione. |
-| `useMemo` (`cast/cameos`, `currentSeason`, `reviews`) | Deps minime per dominio | Derivano cast disgiunto e camei della serie, stagione corrente sincronizzata con `id`/`activeSeasonNumber` e recensioni senza ricalcoli superflui. |
+| `useState` | `isProvidersModalOpen`, `selectedSeasonNumber` | Gestisce la modale dei provider e la stagione attiva. |
+| `useCallback` (`refreshSeries`, `refreshSeason`, `handleRetrySeries`) | Deps esplicite su `id`, `activeSeasonNumber`, `normalizedLang` | Ricaricano serie e stagione (`force = false` dopo modifica recensione, `force = true` su retry). |
+| `useEffect` (serie & stagione) | Deps: `[id, refreshSeries]` e `[canFetchSeason, refreshSeason]` | Avviano i fetch al mount, al cambio serie/stagione valida e al cambio lingua (delegando a `SeriesRepository` il lookup TTL per lingua). |
+| `useMemo` | `cast/cameos`, `currentSeason`, `relatedSeries` | Deriva cast, camei, stagione corrente e serie correlate dai dati TMDB. |
 | `useScrollToTop(id, Boolean(series))` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/domUtils.js) | Imposta `scrollRestoration = 'manual'` e scorre a `(0, 0)` non appena i dati della serie sono pronti. |
 | `useGoBack(APP_ROUTES.series)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L55-L60) | Torna indietro nella history interna o ripiega su `/series` su accesso diretto. |
 

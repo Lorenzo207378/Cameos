@@ -528,32 +528,30 @@ window.mountFriendsLayoutFixture = async () => {
           h(DeviceProvider, null, h(Routes, null, h(Route, { path: '/friends', element: h(Friends) })))))))));
 };
 window.mountReviewStarFixture = async () => {
-  const [{ default: ReviewSection }, { Review }, { NetworkProvider }, viewModels, { reviewRepository }] = await Promise.all([
+  const [{ default: ReviewSection }, { Review }, { NetworkProvider }, viewModels] = await Promise.all([
     import('/src/components/ReviewSection.jsx'),
     import('/src/models/Review.js'),
     import('/src/contexts/NetworkContext.jsx'),
-    import('/src/viewmodel/useViewModel.js'),
-    import('/src/repository/reviews/ReviewRepository.js')
+    import('/src/viewmodel/useViewModel.js')
   ]);
-  window.__origGetMediaReviews = reviewRepository.getMediaReviews;
-  reviewRepository.getMediaReviews = async () => [
-    new Review({ id: 'r_star_1', uid: 'other', username: 'Alex', targetKey: 'movie:555', rating: 4.5, text: 'Test card text' }),
-    new Review({ id: 'r_own_1', uid: 'u_star_test', username: 'Tester', targetKey: 'movie:555', rating: 4, text: 'Mia recensione' })
-  ];
+  const media = new Movie({
+    id: 555,
+    title: 'Star Fixture Movie',
+    reviews: [
+      new Review({ id: 'r_star_1', uid: 'other', username: 'Alex', targetKey: 'movie:555', rating: 4.5, text: 'Test card text' }),
+      new Review({ id: 'r_own_1', uid: 'u_star_test', username: 'Tester', targetKey: 'movie:555', rating: 4, text: 'Mia recensione' })
+    ]
+  });
   viewModels.resetSharedViewModels();
   const mockUser = { uid: 'u_star_test', displayName: 'Tester', username: 'Tester' };
   window.restoreReviewStarFixture = () => {
-    if (window.__origGetMediaReviews) {
-      reviewRepository.getMediaReviews = window.__origGetMediaReviews;
-      delete window.__origGetMediaReviews;
-    }
     viewModels.resetSharedViewModels();
   };
   root.render(h(StrictMode, { key: ++generation }, h(MemoryRouter, { initialEntries: ['/'] },
     h(NetworkProvider, null,
       h(LanguageProvider, { userProfile: { language: 'it' } },
         h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, loading: false } },
-          h(DeviceProvider, null, h(ReviewSection, { targetKey: 'movie:555', title: 'Test Recensioni' }))))))));
+          h(DeviceProvider, null, h(ReviewSection, { media, onRefresh: async () => {}, title: 'Test Recensioni' }))))))));
 };
 window.mountMovieDetailEdge = async (mode = 'error', initialEntry = '/movie/777') => {
   const [
@@ -636,7 +634,9 @@ window.mountMovieDetailEdge = async (mode = 'error', initialEntry = '/movie/777'
           genre_ids: [28],
           posterUrl: svgBg('#1f2937')
         }))
-      }
+      },
+      stats: new MediaStats({ mediaType: 'movie', mediaId: 777, ratingCount: 2, ratingSum: 8 }),
+      reviews: []
     });
   };
 
@@ -763,7 +763,9 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
           genre_ids: [18],
           posterUrl: svgBg('#1f2937')
         }))
-      }
+      },
+      stats: new MediaStats({ mediaType: 'tv', mediaId: 888 }),
+      reviews: []
     });
   };
 

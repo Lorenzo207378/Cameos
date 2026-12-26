@@ -87,7 +87,10 @@ export default function TVEpisodeCard({
     }
     const targetLang = normalizedLang;
     fetchingLangRef.current = targetLang;
-    onLoadEpisodeDetails({ seriesId: sId, seasonNumber: sNum, episodeNumber: epNum, language: targetLang })
+    onLoadEpisodeDetails({
+      seriesId: sId, seasonNumber: sNum, episodeNumber: epNum,
+      language: targetLang, appendCredits: false, force: true
+    })
       .then((fetched) => {
         if (mountedRef.current && fetched) {
           setDetailsState({ lang: targetLang, data: fetched });

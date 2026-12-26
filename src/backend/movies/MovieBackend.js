@@ -13,9 +13,10 @@ import { MediaCatalogBackend } from '../base/MediaCatalogBackend.js';
 export class MovieBackend extends MediaCatalogBackend {
   /**
    * @param {import('../../service/ApiService.js').ApiService} [apiService]
+   * @param {import('../reviews/ReviewBackend.js').ReviewBackend} [reviewBackend]
    */
-  constructor(apiService = defaultApiService) {
-    super(apiService, 'movie', Movie);
+  constructor(apiService = defaultApiService, reviewBackend = undefined) {
+    super(apiService, 'movie', Movie, reviewBackend);
   }
 
   /**
@@ -25,7 +26,7 @@ export class MovieBackend extends MediaCatalogBackend {
    * @param {string} [params.language]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
-  async getUpcomingMovies(params = {}) {
+  getUpcomingMovies(params = {}) {
     return this._getUpcomingMedia(params);
   }
 
@@ -38,7 +39,7 @@ export class MovieBackend extends MediaCatalogBackend {
    * @param {string} [params.sortBy='popularity.desc']
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
-  async getMoviesByCategory(categoryKey, params = {}) {
+  getMoviesByCategory(categoryKey, params = {}) {
     if (categoryKey === 'upcoming') {
       return this.getUpcomingMovies(params);
     }
@@ -53,7 +54,7 @@ export class MovieBackend extends MediaCatalogBackend {
    * @param {number} [params.limit=10]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
-  async getTrendingMovies(params = {}) {
+  getTrendingMovies(params = {}) {
     return this._getTrendingMedia(params);
   }
 
@@ -62,7 +63,7 @@ export class MovieBackend extends MediaCatalogBackend {
    * @param {{ query?: string, page?: number, language?: string }} [params={}]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
-  async searchMovies(params = {}) {
+  searchMovies(params = {}) {
     return this._searchMedia(params);
   }
 
@@ -77,12 +78,15 @@ export class MovieBackend extends MediaCatalogBackend {
   async getMovieDetails({ movieId, appendCredits = true, language } = {}) {
     if (!movieId) throw new Error('movieId is required');
 
-    const data = await this.apiService.getMovieDetails(movieId, {
-      append_to_response: appendCredits ? 'credits,watch/providers,videos,recommendations,similar' : '',
-      language
-    });
+    const [data, community] = await Promise.all([
+      this.apiService.getMovieDetails(movieId, {
+        append_to_response: appendCredits ? 'credits,watch/providers,videos,recommendations,similar' : '',
+        language
+      }),
+      appendCredits ? this._getCommunityData(`movie:${movieId}`) : null
+    ]);
 
-    return new Movie(data);
+    return new Movie({ ...data, ...community });
   }
 }
 

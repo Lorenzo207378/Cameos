@@ -6,6 +6,10 @@ import { extractFriendUid, uniqueStrings } from '../../models/utils/modelUtils.j
 const FRIEND_REQUESTS_COLLECTION = 'friend_requests';
 const USERS_COLLECTION = 'users';
 
+function buildFriendRequestId(fromUid, toUid) {
+  return `${String(fromUid).trim()}_${String(toUid).trim()}`;
+}
+
 /**
  * @typedef {Object} AcceptedFriendRequest
  * @property {string} recipientUid
@@ -66,17 +70,16 @@ export class SocialBackend {
    * Rifiuta richieste duplicate, incrociate o tra utenti già amici o inesistenti.
    * @param {string} fromUid
    * @param {string} toUid
-   * @param {Object} [metadata={}]
    * @returns {Promise<FriendRequest>}
    */
-  async sendFriendRequest(fromUid, toUid, metadata = {}) {
+  async sendFriendRequest(fromUid, toUid) {
     const from = extractFriendUid(fromUid);
     const to = extractFriendUid(toUid);
     if (!from || !to) throw new Error('fromUid and toUid are required');
     if (from === to) throw new Error('Cannot send a friend request to yourself');
 
-    const requestId = FriendRequest.buildId(from, to);
-    const reverseRequestId = FriendRequest.buildId(to, from);
+    const requestId = buildFriendRequestId(from, to);
+    const reverseRequestId = buildFriendRequestId(to, from);
 
     return this.adapter.runTransaction(this.db, async (tx) => {
       const [senderDoc, recipientDoc, directRequest, reverseRequest] = await Promise.all([
@@ -106,14 +109,14 @@ export class SocialBackend {
       const request = new FriendRequest({
         id: requestId,
         fromUid: from,
-        fromUsername: metadata.fromUsername || senderDoc.username,
-        fromPhotoURL: metadata.fromPhotoURL || senderDoc.photoURL,
+        fromUsername: senderDoc.username || null,
+        fromPhotoURL: senderDoc.photoURL || null,
         toUid: to,
-        toUsername: metadata.toUsername || recipientDoc.username,
-        toPhotoURL: metadata.toPhotoURL || recipientDoc.photoURL || null
+        toUsername: recipientDoc.username || null,
+        toPhotoURL: recipientDoc.photoURL || null
       });
 
-      tx.setDocument(FRIEND_REQUESTS_COLLECTION, request.id, request.toPlainObject());
+      tx.setDocument(FRIEND_REQUESTS_COLLECTION, request.id, { ...request });
       return request;
     });
   }

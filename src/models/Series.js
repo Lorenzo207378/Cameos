@@ -40,6 +40,8 @@ export class Series {
   /**
    * @param {Object} [data={}]
    * @param {number|string|null} [data.id]
+   * @param {import('./MediaStats.js').MediaStats|null} [data.stats]
+   * @param {import('./Review.js').Review[]|null} [data.reviews]
    * @param {string|null} [data.name]
    * @param {string|null} [data.title]
    * @param {string|null} [data.originalName]
@@ -91,6 +93,8 @@ export class Series {
   constructor(data = {}) {
     this.id = data.id ?? null;
     this.mediaType = 'tv';
+    if (data.stats !== undefined) this.stats = data.stats;
+    if (data.reviews !== undefined) this.reviews = data.reviews;
 
     this.name = String(data.name || data.title || '');
     this.originalName = data.originalName || data.original_name || '';

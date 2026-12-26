@@ -19,6 +19,10 @@ function toggleListMember(list, value, shouldBePresent) {
     : (list || []).filter((item) => item !== value);
 }
 
+function buildReviewId(uid, targetKey) {
+  return `rev_${uid}_${String(targetKey).replace(/:/g, '_')}`;
+}
+
 /**
  * ReviewBackend
  * Ambito: Gestione remota di recensioni, valutazioni, like e statistiche aggregate dei media su Cloud Firestore.
@@ -61,7 +65,7 @@ export class ReviewBackend {
       ...updateFn(stats),
       updatedAt: new Date().toISOString()
     });
-    tx.setDocument(MEDIA_STATS_COLLECTION, updated.targetKey, updated.toPlainObject());
+    tx.setDocument(MEDIA_STATS_COLLECTION, updated.targetKey, { ...updated });
     return updated;
   }
 
@@ -80,18 +84,20 @@ export class ReviewBackend {
   }
 
   /**
-   * Aggiorna i riferimenti `reviews` dell'utente dentro la transazione corrente.
+   * Aggiorna i riferimenti `reviews` dell'utente dentro la transazione corrente solo se il profilo esiste.
    * @param {Object} tx
    * @param {string} uid
    * @param {Object|null} userDoc
    * @param {Array<Object>} userReviews
    */
   _writeUserReviews(tx, uid, userDoc, userReviews) {
-    const nowServer = this.adapter.timestamp();
-    /** @type {Record<string, any>} */
-    const payload = { uid, reviews: userReviews, updatedAt: nowServer };
-    if (!userDoc) payload.createdAt = nowServer;
-    tx.setDocument(USERS_COLLECTION, uid, payload, { merge: true });
+    if (!userDoc) return;
+    tx.setDocument(
+      USERS_COLLECTION,
+      uid,
+      { reviews: userReviews, updatedAt: this.adapter.timestamp() },
+      { merge: true }
+    );
   }
 
   /**
@@ -134,8 +140,10 @@ export class ReviewBackend {
     if (!reviewInput?.uid) throw new Error('review.uid is required');
     Review.assertValid(reviewInput);
 
+    const { targetKey } = normalizeMediaReference(reviewInput);
     const draft = new Review({
       ...reviewInput,
+      id: buildReviewId(reviewInput.uid, targetKey),
       text: typeof reviewInput.text === 'string' ? reviewInput.text.trim() : ''
     });
 
@@ -155,9 +163,10 @@ export class ReviewBackend {
 
       const prevRating = Review.isValidRating(existing?.rating) ? Number(existing.rating) : 0;
       const nextRating = Number(review.rating);
-      const userReviews = [...(userDoc?.reviews || []).filter((r) => r.id !== review.id), review.toUserReference()];
+      const reviewData = { ...review };
+      const userReviews = [...(userDoc?.reviews || []).filter((r) => r.id !== review.id), reviewData];
 
-      tx.setDocument(REVIEWS_COLLECTION, review.id, review.toPlainObject());
+      tx.setDocument(REVIEWS_COLLECTION, review.id, reviewData);
       const stats = this._applyStatsUpdate(tx, review, rawStats, (current) => {
         if (current.ratingCount === 0) return { ratingCount: 1, ratingSum: nextRating };
         return {

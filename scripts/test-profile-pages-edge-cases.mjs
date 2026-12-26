@@ -264,7 +264,7 @@ test('UserRepository.getVisitorProfile reads directly from UserBackend and UserV
   );
 });
 
-test('UserViewModel.togglePreference: optimistic update, per-target isolation, surgical rollback, rapid double-click and syncFromUser recency guard', async () => {
+test('UserViewModel.togglePreference: server-confirmed updates, per-target error isolation, superseded error suppression and syncFromUser recency guard', async () => {
   const deferred = () => {
     let resolve;
     let reject;
@@ -293,7 +293,7 @@ test('UserViewModel.togglePreference: optimistic update, per-target isolation, s
   vm.syncFromUser(new User({ uid: 'u1', username: 'Tester', watchlist: [], updatedAt: '2026-12-01T14:00:00.000Z' }));
   vm.setState({ loadedUid: 'u1' });
 
-  // 1. Concurrent toggles on two different episodes: ep1 fails, ep2 succeeds -> surgical rollback preserves ep2
+  // 1. Concurrent toggles on two different episodes: state stays unchanged until remote confirms
   const ep1 = { mediaType: 'episode', seriesId: 10, seasonNumber: 1, episodeNumber: 1 };
   const ep2 = { mediaType: 'episode', seriesId: 10, seasonNumber: 1, episodeNumber: 2 };
   const g1 = deferred();
@@ -303,7 +303,7 @@ test('UserViewModel.togglePreference: optimistic update, per-target isolation, s
 
   const p1 = vm.togglePreference('watchlist', ep1);
   const p2 = vm.togglePreference('watchlist', ep2);
-  assert.equal(vm.state.watchlist.length, 2, 'Both toggles must appear optimistically before remote resolves');
+  assert.equal(vm.state.watchlist.length, 0, 'State must wait for remote confirmation (no optimistic mutation)');
 
   g2.resolve();
   const r2 = await p2;
@@ -318,30 +318,30 @@ test('UserViewModel.togglePreference: optimistic update, per-target isolation, s
   assert.deepEqual(
     vm.state.watchlist.map((entry) => entry.targetKey),
     ['episode:10:1:2'],
-    'Surgical rollback must remove only ep1 and keep ep2 intact'
+    'Failed ep1 must leave confirmed ep2 intact'
   );
 
-  // 2. Rapid double-click on the same target: failing superseded first op must not rollback second op
-  const gRemove = deferred();
-  const gReAdd = deferred();
-  gates.set('remove:episode:10:1:2', gRemove);
-  gates.set('add:episode:10:1:2', gReAdd);
+  // 2. Concurrent requests on the same target: failing superseded first op must suppress its stale error
+  const gFirst = deferred();
+  const gSecond = deferred();
+  let removeCalls = 0;
+  gates.set('remove:episode:10:1:2', { get promise() { return (++removeCalls === 1 ? gFirst : gSecond).promise; } });
 
-  const firstClick = vm.togglePreference('watchlist', ep2); // optimistically removes ep2
-  const secondClick = vm.togglePreference('watchlist', ep2); // optimistically re-adds ep2
+  const firstClick = vm.togglePreference('watchlist', ep2);
+  const secondClick = vm.togglePreference('watchlist', ep2);
   assert.deepEqual(vm.state.watchlist.map((entry) => entry.targetKey), ['episode:10:1:2']);
 
-  gRemove.reject(new Error('Superseded error'));
+  gFirst.reject(new Error('Superseded error'));
   const supersededResult = await firstClick;
   assert.deepEqual(supersededResult, { user: null, error: null });
-  assert.deepEqual(vm.state.watchlist.map((entry) => entry.targetKey), ['episode:10:1:2']);
 
-  gReAdd.resolve();
+  gSecond.resolve();
   const finalResult = await secondClick;
   assert.equal(finalResult.error, null);
   assert.ok(finalResult.user instanceof User);
+  assert.deepEqual(vm.state.watchlist, []);
 
   // 3. syncFromUser must ignore an older stale userProfile snapshot for the same uid
-  vm.syncFromUser(new User({ uid: 'u1', username: 'Tester', watchlist: [], updatedAt: '2026-12-01T14:00:00.000Z' }));
-  assert.equal(vm.state.watchlist.length, 1, 'Stale older AuthContext snapshot must not clobber fresher sharedUserVM state');
+  vm.syncFromUser(new User({ uid: 'u1', username: 'Tester', watchlist: [{ mediaType: 'movie', mediaId: 99 }], updatedAt: '2026-12-01T14:00:00.000Z' }));
+  assert.equal(vm.state.watchlist.length, 0, 'Stale older AuthContext snapshot must not clobber fresher sharedUserVM state');
 });

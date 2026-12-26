@@ -5,7 +5,7 @@ import { enrichWithImageUrls } from '../src/service/ApiServiceHelpers.js';
 import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
 import { CameoViewModel } from '../src/viewmodel/cameos/CameoViewModel.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
-import { CATALOG_CACHE_TTL_MS } from '../src/repository/catalogCache.js';
+import { CATALOG_CACHE_TTL_MS } from '../src/repository/base/catalogCache.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { Movie } from '../src/models/Movie.js';
 import { Series } from '../src/models/Series.js';

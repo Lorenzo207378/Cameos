@@ -1,12 +1,11 @@
-import { indexedDBService as defaultStorage, STORES } from '../storage/IndexedDBService.js';
-import { normalizeLanguage as normalizeLangTag } from '../utils/language/languages.js';
+import { indexedDBService as defaultStorage, STORES } from '../../storage/IndexedDBService.js';
+import { normalizeLanguage as normalizeLangTag } from '../../utils/language/languages.js';
 import {
   isNetworkOnline,
   // ** FUNZIONI DI TEST **
-  getOnlineOverride,
   setOnlineOverride
-} from '../utils/network/networkStatus.js';
-import { isCatalogCacheFresh, CATALOG_CACHE_TTL_MS } from './catalogCache.js';
+} from '../../utils/network/networkStatus.js';
+import { isCatalogCacheFresh } from './catalogCache.js';
 
 /**
  * BaseRepository
@@ -16,7 +15,7 @@ import { isCatalogCacheFresh, CATALOG_CACHE_TTL_MS } from './catalogCache.js';
  */
 export class BaseRepository {
   /**
-   * @param {import('../storage/IndexedDBService.js').IndexedDBService} [storage]
+   * @param {import('../../storage/IndexedDBService.js').IndexedDBService} [storage]
    */
   constructor(storage = defaultStorage) {
     this.storage = storage;
@@ -55,14 +54,6 @@ export class BaseRepository {
   }
 
   /**
-   * Get current global connectivity override
-   * @returns {boolean|null}
-   */
-  static getGlobalOnlineOverride() {
-    return getOnlineOverride();
-  }
-
-  /**
    * Set instance connectivity override (pass null to restore global/browser state)
    * @param {boolean|null} isOnline
    */
@@ -73,6 +64,32 @@ export class BaseRepository {
 
 
 
+
+  /**
+   * Verifica la presenza di connettività prima di eseguire operazioni online-only.
+   * @protected
+   * @param {string} action
+   */
+  _requireOnline(action) {
+    if (!this.isOnline()) {
+      throw new Error(`Connettività assente: impossibile ${action} offline`);
+    }
+  }
+
+  /**
+   * Aggiorna la cache locale in modalità best-effort dopo un commit remoto riuscito.
+   * @protected
+   * @param {string} label
+   * @param {() => Promise<unknown>} task
+   * @returns {Promise<void>}
+   */
+  async _cacheBestEffort(label, task) {
+    try {
+      await task();
+    } catch (err) {
+      console.warn(`[${this.constructor.name}] Impossibile aggiornare la cache locale (${label}):`, err);
+    }
+  }
 
   /**
    * Normalize language tag ('it'|'it-IT' -> 'it-IT', 'en'|'en-US' -> 'en-US')
@@ -106,10 +123,9 @@ export class BaseRepository {
    * @param {Function} config.fetchRemote - Remote API call returning domain model(s)
    * @param {Function} config.saveLocal - Persists/overwrites fresh data into IndexedDB
    * @param {Function} config.getLocal - Reads and rehydrates domain model(s) from IndexedDB
-   * @param {string} [config._cacheReason=''] - Optional cache miss/expiry reason for testing logs
    * @returns {Promise<T>}
    */
-  async executeWithFallback({ context, fetchRemote, saveLocal, getLocal, _cacheReason = '' }) {
+  async executeWithFallback({ context, fetchRemote, saveLocal, getLocal }) {
     if (this.isOnline()) {
       try {
         const freshData = await fetchRemote();
@@ -118,15 +134,10 @@ export class BaseRepository {
         } catch (storageError) {
           console.warn(`[Repository] Impossible to save into IndexedDB (${context}):`, storageError);
         }
-        const ttlDetails = _cacheReason
-          ? ` [${_cacheReason}] | TTL reset: ${CATALOG_CACHE_TTL_MS / 1000}s`
-          : '';
-        console.info(`[Repository] ONLINE -> ${context}${ttlDetails}`);
         return freshData;
       } catch (networkError) {
         const cachedData = await getLocal();
         if (cachedData !== null && cachedData !== undefined) {
-          console.info(`[Repository] LOCAL FALLBACK (network error) -> ${context}`);
           return cachedData;
         }
         throw networkError;
@@ -135,7 +146,6 @@ export class BaseRepository {
 
     const cachedData = await getLocal();
     if (cachedData !== null && cachedData !== undefined) {
-      console.info(`[Repository] LOCAL FALLBACK (offline) -> ${context}`);
       return cachedData;
     }
 
@@ -183,11 +193,10 @@ export class BaseRepository {
    * @param {function(new:T, Object)} ModelClass
    * @param {Object} [options={}]
    * @param {Function} [options.onSaveItems] - Receives the fresh results to cache them as individual entities
-   * @param {boolean} [options.cache=true] - Reuse catalog results until their fixed TTL expires
    * @param {boolean} [options.force=false] - Refresh even when the catalog cache is still fresh
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<*> }>}
    */
-  async _executePaginatedQuery(queryKey, fetchRemote, ModelClass, { onSaveItems = undefined, cache = true, force = false } = {}) {
+  _executePaginatedQuery(queryKey, fetchRemote, ModelClass, { onSaveItems = undefined, force = false } = {}) {
     const saveLocal = async (freshResponse) => {
       await this.storage.put(STORES.QUERIES, {
         cacheKey: queryKey,
@@ -209,16 +218,14 @@ export class BaseRepository {
       };
     };
 
-    return cache
-      ? this.executeCatalogQuery({
-        storeName: STORES.QUERIES,
-        context: queryKey,
-        fetchRemote,
-        saveLocal,
-        getLocal,
-        force
-      })
-      : this.executeWithFallback({ context: queryKey, fetchRemote, saveLocal, getLocal });
+    return this._executeCatalogQuery({
+      storeName: STORES.QUERIES,
+      context: queryKey,
+      fetchRemote,
+      saveLocal,
+      getLocal,
+      force
+    });
   }
 
   /**
@@ -231,7 +238,6 @@ export class BaseRepository {
    */
   async _dedupeRequest(key, task) {
     if (this._catalogRequests.has(key)) {
-      console.info(`[Repository] IN-FLIGHT DEDUP -> ${key}`);
       return this._catalogRequests.get(key);
     }
 
@@ -246,6 +252,7 @@ export class BaseRepository {
 
   /**
    * Reuse fresh catalog records and share simultaneous requests for the same query.
+   * @protected
    * @template T
    * @param {Object} options
    * @param {string} options.storeName
@@ -258,7 +265,7 @@ export class BaseRepository {
    * @param {Function} [options.isRecordValid]
    * @returns {Promise<T>}
    */
-  async executeCatalogQuery({
+  _executeCatalogQuery({
     storeName,
     context,
     requestKey = context,
@@ -272,30 +279,17 @@ export class BaseRepository {
     return this._dedupeRequest(key, async () => {
       let prefetchedRecord;
       let hasPrefetched = false;
-      const getLocalWithPrefetch = async () => (hasPrefetched ? getLocal(prefetchedRecord) : getLocal());
+      const getLocalWithPrefetch = () => (hasPrefetched ? getLocal(prefetchedRecord) : getLocal());
 
-      let cacheReason = force ? 'force refresh' : 'cache miss';
       if (!force) {
         try {
           prefetchedRecord = await this.storage.get(storeName, context);
           hasPrefetched = true;
           const timestamp = prefetchedRecord?.cachedAt ?? prefetchedRecord?.updatedAt;
-          const ageMs = Number.isFinite(timestamp) ? Date.now() - timestamp : null;
           if (isRecordValid(prefetchedRecord) && isCatalogCacheFresh(timestamp)) {
             const data = await getLocal(prefetchedRecord);
             if (data !== null && data !== undefined) {
-              const ageSec = Math.round((ageMs ?? 0) / 1000);
-              const remainingSec = Math.max(0, Math.round((CATALOG_CACHE_TTL_MS - (ageMs ?? 0)) / 1000));
-              console.info(
-                `[Repository] LOCAL CACHE (TTL HIT) -> ${key} | age: ${ageSec}s, remaining: ${remainingSec}s/${CATALOG_CACHE_TTL_MS / 1000}s`
-              );
               return data;
-            }
-          } else if (prefetchedRecord) {
-            if (!isRecordValid(prefetchedRecord)) {
-              cacheReason = 'incomplete/invalid record';
-            } else if (ageMs !== null) {
-              cacheReason = `TTL expired (${Math.round(ageMs / 1000)}s >= ${CATALOG_CACHE_TTL_MS / 1000}s)`;
             }
           }
         } catch {
@@ -306,8 +300,7 @@ export class BaseRepository {
         context,
         fetchRemote,
         saveLocal,
-        getLocal: getLocalWithPrefetch,
-        _cacheReason: cacheReason
+        getLocal: getLocalWithPrefetch
       });
     });
   }
@@ -326,7 +319,9 @@ export class BaseRepository {
    * @param {string} [options.language]
    * @param {boolean} options.isComplete
    * @param {boolean} [options.force=false]
+   * @param {Function} [options.serialize]
    * @param {Function} [options.onSave]
+   * @param {Function} [options.onLoad]
    * @param {Function} options.fetchRemote
    * @returns {Promise<T>}
    */
@@ -338,11 +333,13 @@ export class BaseRepository {
     language = undefined,
     isComplete,
     force = false,
+    serialize = undefined,
     onSave = undefined,
+    onLoad = undefined,
     fetchRemote
   }) {
     const lang = this.normalizeLanguage(language);
-    return this.executeCatalogQuery({
+    return this._executeCatalogQuery({
       storeName,
       force,
       context: entityKey,
@@ -357,7 +354,7 @@ export class BaseRepository {
           language: lang,
           isComplete,
           cachedAt: Date.now(),
-          data: freshEntity
+          data: serialize ? serialize(freshEntity) : freshEntity
         };
         if (isComplete) {
           await this.storage.put(storeName, record);
@@ -374,7 +371,9 @@ export class BaseRepository {
         const record = prefetchedRecord !== undefined
           ? prefetchedRecord
           : await this.storage.get(storeName, entityKey);
-        return record?.data && record.language === lang ? new ModelClass(record.data) : null;
+        if (!record?.data || record.language !== lang) return null;
+        const extra = onLoad ? await onLoad(record.data) : null;
+        return new ModelClass(extra ? { ...record.data, ...extra } : record.data);
       }
     });
   }

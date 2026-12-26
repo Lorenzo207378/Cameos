@@ -1,9 +1,7 @@
-import { BaseRepository, STORES } from '../BaseRepository.js';
+import { BaseRepository, STORES } from '../base/BaseRepository.js';
 import { socialBackend as defaultSocialBackend } from '../../backend/social/SocialBackend.js';
 import { userBackend as defaultUserBackend } from '../../backend/user/UserBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
-import { extractFriendUid } from '../../models/utils/modelUtils.js';
-import { FriendRequest } from '../../models/FriendRequest.js';
 
 const SESSION_USER_KEY = 'session:current_user';
 const userKey = (uid) => `user:${uid}`;
@@ -26,16 +24,6 @@ export class SocialRepository extends BaseRepository {
   }
 
   /**
-   * Verifica la presenza di connettività prima di eseguire operazioni social online-only
-   * @param {string} action
-   */
-  _requireOnline(action) {
-    if (!this.isOnline()) {
-      throw new Error(`Connettività assente: impossibile ${action} offline`);
-    }
-  }
-
-  /**
    * Esegue un'operazione social esclusivamente su Firestore propagando gli errori remoti
    * @template T
    * @param {string} operation
@@ -54,7 +42,7 @@ export class SocialRepository extends BaseRepository {
   }
 
   /**
-   * Mantiene allineata la lista amici sul record locale dell'utente corrente se già presente,
+   * Mantiene allineata la lista amici sul record locale dell'utente corrente (best-effort),
    * senza salvare altri utenti o richieste di amicizia in IndexedDB.
    * @param {string|null|undefined} uid
    * @param {Array<string>} friends
@@ -63,77 +51,27 @@ export class SocialRepository extends BaseRepository {
   async _syncLocalSelfFriends(uid, friends) {
     if (!uid || !this.storage) return;
 
-    const [localUser, session] = await Promise.all([
-      this.storage.get(STORES.USERS, userKey(uid)),
-      this.storage.get(STORES.USERS, SESSION_USER_KEY)
-    ]);
-
-    if (localUser?.data) {
-      await this.storage.put(STORES.USERS, {
-        ...localUser,
-        data: { ...localUser.data, friends }
-      });
-    }
-    if (session?.uid === uid && session?.data) {
-      await this.storage.put(STORES.USERS, {
-        ...session,
-        data: { ...session.data, friends }
-      });
-    }
+    await this._cacheBestEffort(`friends:${uid}`, () => Promise.all(
+      [userKey(uid), SESSION_USER_KEY].map(async (key) => {
+        const record = await this.storage.get(STORES.USERS, key);
+        if (!record?.data || (key === SESSION_USER_KEY && record.uid !== uid)) return;
+        await this.storage.put(STORES.USERS, { ...record, data: { ...record.data, friends } });
+      })
+    ));
   }
 
   /**
    * Invia una richiesta di amicizia (richiede connettività)
    * @param {string} fromUid
    * @param {string} toUid
-   * @param {Object} [metadata={}]
-   * @returns {Promise<import('../../models/FriendRequest.js').FriendRequest|import('../../backend/social/SocialBackend.js').AutoAcceptedFriendRequest>}
+   * @returns {Promise<import('../../models/FriendRequest.js').FriendRequest>}
    */
-  async sendFriendRequest(fromUid, toUid, metadata = {}) {
+  sendFriendRequest(fromUid, toUid) {
     return this._runOnline(
       `friend_requests:send:${fromUid}->${toUid}`,
       'inviare richieste di amicizia',
-      async () => {
-        const result = await this.backend.sendFriendRequest(fromUid, toUid, metadata);
-        if (result && 'accepted' in result && result.accepted) {
-          await this._syncLocalSelfFriends(fromUid, result.recipientFriends);
-        }
-        return result;
-      }
+      () => this.backend.sendFriendRequest(fromUid, toUid)
     );
-  }
-
-  /**
-   * Completa i campi photoURL mancanti sulle richieste legacy leggendo i profili utenti mancanti.
-   * @param {Array<FriendRequest>} requests
-   * @param {'fromUid'|'toUid'} uidField
-   * @param {'fromPhotoURL'|'toPhotoURL'} photoField
-   * @returns {Promise<Array<FriendRequest>>}
-   */
-  async _enrichRequestPhotos(requests, uidField, photoField) {
-    if (!Array.isArray(requests) || requests.length === 0 || typeof this.userBackend?.getUserById !== 'function') {
-      return requests;
-    }
-
-    const missingUids = [...new Set(
-      requests.filter((req) => !req[photoField] && req[uidField]).map((req) => req[uidField])
-    )];
-    if (missingUids.length === 0) return requests;
-
-    const settled = await Promise.allSettled(missingUids.map((targetUid) => this.userBackend.getUserById(targetUid)));
-    const photosByUid = new Map();
-    settled.forEach((result, index) => {
-      if (result.status === 'fulfilled' && result.value?.photoURL) {
-        photosByUid.set(missingUids[index], result.value.photoURL);
-      }
-    });
-
-    if (photosByUid.size === 0) return requests;
-    return requests.map((req) => (
-      !req[photoField] && photosByUid.has(req[uidField])
-        ? new FriendRequest({ ...req, [photoField]: photosByUid.get(req[uidField]) })
-        : req
-    ));
   }
 
   /**
@@ -146,10 +84,7 @@ export class SocialRepository extends BaseRepository {
     return this._runOnline(
       `friend_requests:incoming:${uid}`,
       'caricare le richieste di amicizia ricevute',
-      async () => {
-        const requests = await this.backend.getIncomingFriendRequests(uid);
-        return this._enrichRequestPhotos(requests, 'fromUid', 'fromPhotoURL');
-      }
+      () => this.backend.getIncomingFriendRequests(uid)
     );
   }
 
@@ -163,10 +98,7 @@ export class SocialRepository extends BaseRepository {
     return this._runOnline(
       `friend_requests:outgoing:${uid}`,
       'caricare le richieste di amicizia inviate',
-      async () => {
-        const requests = await this.backend.getOutgoingFriendRequests(uid);
-        return this._enrichRequestPhotos(requests, 'toUid', 'toPhotoURL');
-      }
+      () => this.backend.getOutgoingFriendRequests(uid)
     );
   }
 
@@ -174,17 +106,15 @@ export class SocialRepository extends BaseRepository {
    * Accetta una richiesta di amicizia (richiede connettività)
    * @param {string} requestId
    * @param {string} actingUid
-   * @returns {Promise<{ recipientUid: string, senderUid: string, recipientFriends: Array<string>, senderFriends: Array<string>, senderProfile?: Object }>}
+   * @returns {Promise<import('../../backend/social/SocialBackend.js').AcceptedFriendRequest>}
    */
-  async acceptFriendRequest(requestId, actingUid) {
+  acceptFriendRequest(requestId, actingUid) {
     return this._runOnline(
       `friend_requests:accept:${requestId}`,
       'accettare richieste di amicizia',
       async () => {
         const result = await this.backend.acceptFriendRequest(requestId, actingUid);
-        const targetUid = actingUid || result.recipientUid;
-        const targetFriends = targetUid === result.senderUid ? result.senderFriends : result.recipientFriends;
-        await this._syncLocalSelfFriends(targetUid, targetFriends);
+        await this._syncLocalSelfFriends(result.recipientUid, result.recipientFriends);
         return result;
       }
     );
@@ -196,7 +126,7 @@ export class SocialRepository extends BaseRepository {
    * @param {string} actingUid
    * @returns {Promise<void>}
    */
-  async rejectFriendRequest(requestId, actingUid) {
+  rejectFriendRequest(requestId, actingUid) {
     return this._runOnline(
       `friend_requests:reject:${requestId}`,
       'rifiutare richieste di amicizia',
@@ -210,13 +140,12 @@ export class SocialRepository extends BaseRepository {
    * @param {string|Object} friendOrUid
    * @returns {Promise<Array<string>>}
    */
-  async removeFriend(uid, friendOrUid) {
+  removeFriend(uid, friendOrUid) {
     return this._runOnline(
       `friends:remove:${uid}`,
       'rimuovere amici',
       async () => {
-        const friendUid = extractFriendUid(friendOrUid);
-        const updatedFriends = await this.backend.removeFriendship(uid, friendUid);
+        const updatedFriends = await this.backend.removeFriendship(uid, friendOrUid);
         await this._syncLocalSelfFriends(uid, updatedFriends);
         return updatedFriends;
       }
@@ -249,20 +178,6 @@ export class SocialRepository extends BaseRepository {
         }
         return profiles;
       }
-    );
-  }
-
-  /**
-   * Recupera il profilo pubblico di un utente da Firestore (online-only, senza cache locale in STORES.USERS)
-   * @param {string} uid
-   * @returns {Promise<import('../../models/User.js').User|null>}
-   */
-  async getUserProfile(uid) {
-    if (!uid) throw new Error('uid is required');
-    return this._runOnline(
-      `user_profile:${uid}`,
-      'caricare il profilo utente',
-      () => this.userBackend.getUserById(uid)
     );
   }
 

@@ -1,12 +1,11 @@
-import { BaseRepository, STORES } from '../BaseRepository.js';
-import { userBackend as defaultUserBackend } from '../../backend/user/UserBackend.js';
+import { BaseRepository, STORES } from '../base/BaseRepository.js';
+import { PREFERENCE_FIELDS, userBackend as defaultUserBackend } from '../../backend/user/UserBackend.js';
 import { reviewRepository as defaultReviewRepository } from '../reviews/ReviewRepository.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
 import { User } from '../../models/User.js';
 import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
 const SESSION_USER_KEY = 'session:current_user';
-const PREFERENCE_FIELDS = ['watchlist', 'favorites', 'watched'];
 
 const userKey = (uid) => `user:${uid}`;
 const userRecord = (user) => ({ cacheKey: userKey(user.uid), uid: user.uid, username: user.username, data: { ...user } });
@@ -31,16 +30,6 @@ export class UserRepository extends BaseRepository {
     this.backend = backend;
     this.reviewRepository = reviewRepository;
     this._writeEpoch = 0;
-  }
-
-  /**
-   * Verifica la presenza di connettività prima di eseguire scritture utente online-only.
-   * @param {string} action
-   */
-  _requireOnline(action) {
-    if (!this.isOnline()) {
-      throw new Error(`Connettività assente: impossibile ${action} offline`);
-    }
   }
 
   /**
@@ -78,7 +67,7 @@ export class UserRepository extends BaseRepository {
    * @param {boolean} [options.isSessionUser=false]
    * @returns {Promise<User>}
    */
-  async saveUserLocal(user, { isSessionUser = false } = {}) {
+  async _saveUserLocal(user, { isSessionUser = false } = {}) {
     const instance = user instanceof User ? user : new User(user);
     if (!instance.uid) throw new Error('User.uid is required for local persistence');
 
@@ -101,12 +90,8 @@ export class UserRepository extends BaseRepository {
    */
   async _cacheUserBestEffort(user, options = {}) {
     const instance = user instanceof User ? user : new User(user);
-    try {
-      return await this.saveUserLocal(instance, options);
-    } catch (err) {
-      console.warn(`[UserRepository] Impossibile aggiornare la cache locale per ${instance.uid}:`, err);
-      return instance;
-    }
+    await this._cacheBestEffort(instance.uid || 'user', () => this._saveUserLocal(instance, options));
+    return instance;
   }
 
   /**
@@ -128,7 +113,7 @@ export class UserRepository extends BaseRepository {
             await this._clearLocalUser(uid);
             return;
           }
-          await this.saveUserLocal(freshUser);
+          await this._saveUserLocal(freshUser);
         },
         getLocal: async () => {
           const cached = await this.storage.get(STORES.USERS, userKey(uid));

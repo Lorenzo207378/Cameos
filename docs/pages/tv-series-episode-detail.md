@@ -56,7 +56,7 @@ Al mount su `/series/:id/season/:seasonNumber/episode/:episodeNumber`, `TVSeries
 
 - Il sommario di stagione aggiorna un episodio solo se assente o parziale; una richiesta leggera diretta del profilo sostituisce invece anche un episodio scaduto, preservando un dettaglio completo ancora fresco nella stessa transazione.
 - La pagina riusa il dettaglio completo per 5 minuti. Le richieste simultanee dello stesso livello condividono la `Promise`.
-- Offline o su errore, anche con `force: true`, [BaseRepository](../../src/repository/BaseRepository.js) ricostruisce `Episode` dalla copia disponibile nella lingua attiva. Se manca, la pagina mostra `Riprova`. Vedi la [guida della cache](../repository-and-cache.md).
+- Offline o su errore, anche con `force: true`, [BaseRepository](../../src/repository/base/BaseRepository.js) ricostruisce `Episode` dalla copia disponibile nella lingua attiva. Se manca, la pagina mostra `Riprova`. Vedi la [guida della cache](../repository-and-cache.md).
 
 ---
 
@@ -113,6 +113,7 @@ flowchart TD
     Content --> Cast["CastCarousel (episode.cast)"]
     Content --> Crew["CrewCredits (directors, writers)"]
     Content --> Cameos["CameoCarousel (episode.cameos)"]
+    Content --> Reviews["ReviewSection (episodio)"]
 ```
 
 #### Stati di visualizzazione
@@ -129,9 +130,9 @@ flowchart TD
 | `useParams()` | `{ id, seasonNumber, episodeNumber }` | Estrae la tripla identificativa dell'episodio dalla URL e costruisce la `key` di `TVSeriesEpisodeDetailContent`. |
 | `useTranslation()` | `{ t, langKey, normalizedLang }` | Fornisce dizionario, chiave corta (`'it'`/`'en'`) per i getter di `Episode` e tag esteso per `useSeriesViewModel` / `loadEpisodeDetails`. |
 | `useDevice()` | `{ isMobile }` | Adatta il margine inferiore del wrapper di `MediaOverview` (`mb-1` mobile vs `mb-3` desktop). |
-| `useSeriesViewModel({ language })` | Destrutturati `requestedEpisode`, `isEpisodeLoading`, `loadEpisodeDetails`, `getEpisodeForRoute` | Sottoscrive `sharedSeriesVM` in modo tearing-safe destrutturando solo slice e azioni usati dalla pagina. |
-| `useEffect` | Deps: `[id, seasonNumber, episodeNumber, normalizedLang, loadEpisodeDetails]` | Avvia il caricamento dell'episodio al mount, al cambio di uno dei tre parametri di route e al cambio lingua (delegando a `SeriesRepository` il lookup TTL per lingua). |
-| `useCallback` (`handleRetryEpisode`) | Deps: `[id, seasonNumber, episodeNumber, normalizedLang, loadEpisodeDetails]` | Callback stabile passata a `PageNotFound.onRetry` per forzare un nuovo tentativo con `force: true`. |
+| `useSeriesViewModel({ language })` | Destrutturati `requestedEpisode`, `isEpisodeLoading`, `loadEpisodeDetails`, `getEpisodeForRoute` | Sottoscrive `sharedSeriesVM` in modo tearing-safe destrutturando solo slice e azioni usati dalla pagina; `episode` include `stats` e `reviews` per `episode:<id>:<s>:<e>`. |
+| `useCallback` (`refreshEpisode`) | Deps: `[id, seasonNumber, episodeNumber, normalizedLang, loadEpisodeDetails]` | Ricarica l'episodio (`force = false` per refresh da cache dopo modifica recensione, `force = true` per retry). |
+| `useEffect` | Deps: `[id, seasonNumber, episodeNumber, refreshEpisode]` | Avvia il caricamento dell'episodio al mount, al cambio parametri di route e al cambio lingua. |
 | `useScrollToTop(routeKey, Boolean(episode))` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/domUtils.js) | Imposta `scrollRestoration = 'manual'` e riporta lo scroll a `(0, 0)` non appena i dati dell'episodio sono pronti. |
 | `useGoBack(id ? APP_ROUTES.seriesOf(id) : APP_ROUTES.series)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L55-L60) | Torna indietro nella history interna o ripiega sulla scheda della serie madre (o su `/series`) in caso di accesso diretto. |
 
@@ -146,7 +147,8 @@ flowchart TD
 | `DetailBackdrop` | [MediaDetailLayout.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx) | `src={backdropSrc}` (`episode.getStillUrl(langKey, getDetailBackdropSize(isMobile))`) | Usa il fotogramma still dell'episodio (`w780` mobile / `w1280` desktop) come sfondo hero con sfumatura scura. |
 | `PageNotFound` | [PageNotFound.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx) | `onRetry={episodeError ? handleRetryEpisode : undefined}` | Distingue errore di rete (`role="alert"` + pulsante `Riprova`) da episodio assente o route malformata (404 generica). |
 | `MediaTrailerCard` | [MediaTrailerCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaTrailerCard.jsx) | `media={episode}` | Mostra l'anteprima video dell'episodio se `episode.getTrailersByPlatform(langKey)` restituisce almeno un trailer; altrimenti non renderizza nulla. |
-| `MediaOverview` | [MediaOverview.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaOverview.jsx) | `media={episode}`, `type="episode"` | Mostra trama localizzata, pillola `Stagione X • Episodio Y` / `Season X • Episode Y` e le due pillole di valutazione (TMDb e Cameos via `MediaRatingPill`). |
+| `MediaOverview` | [MediaOverview.jsx](../../src/components/media/MediaOverview.jsx) | `media={episode}`, `type="episode"` | Mostra trama, stagione, episodio e voto TMDB. L'episodio conserva `stats` senza mostrare il relativo badge. |
+| `ReviewSection` | [ReviewSection.jsx](../../src/components/ReviewSection.jsx) | `media={episode}`, `onRefresh={refreshEpisode}` | Mostra `episode.reviews` e consente di modificarle online aggiornando il dettaglio via `refreshEpisode`. |
 | `MediaDetail` | [MediaDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetail.jsx) | `media={episode}`, `type="episode"` | Scheda tecnica con miniatura still (`getStillUrl`), numero stagione, numero episodio, data di messa in onda e durata localizzata. |
 | `CastCarousel` | [CastCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CastCarousel.jsx) | `cast={cast}`, `title={t('cast.titleSimple')}` | Carosello orizzontale del cast regolare e guest star non cameo; si nasconde se vuoto. |
 | `CrewCredits` | [CrewCredits.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CrewCredits.jsx) | `directors={directors}`, `writers={writers}`, `className="mb-4 mb-md-5"` | Renderizza i chip cliccabili di regia e sceneggiatura estratti da `episode.getDirectors()` / `episode.getWriters()`; si nasconde se entrambi vuoti. |

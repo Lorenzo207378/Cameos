@@ -1,4 +1,4 @@
-import { BaseRepository, STORES } from '../BaseRepository.js';
+import { BaseRepository, STORES } from '../base/BaseRepository.js';
 import { reviewBackend as defaultReviewBackend } from '../../backend/reviews/ReviewBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
 import { Review } from '../../models/Review.js';
@@ -7,13 +7,16 @@ import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
 const SESSION_USER_KEY = 'session:current_user';
 const reviewKey = (reviewId) => `review:${reviewId}`;
+const reviewRecord = (review) => ({
+  cacheKey: reviewKey(review.id), uid: review.uid, targetKey: review.targetKey, data: { ...review }
+});
 const statsKey = (targetKey) => `stats:${targetKey}`;
 const userKey = (uid) => `user:${uid}`;
 
 /**
  * ReviewRepository
- * Gestisce la persistenza e la sincronizzazione di recensioni, valutazioni, like e statistiche media.
- * Strategia: Network-First su Firestore con fallback locale su IndexedDB (`STORES.REVIEWS` e `STORES.MEDIA_STATS`).
+ * Gestisce le operazioni transazionali online di recensioni, valutazioni, like e statistiche
+ * su Firestore, aggiornando le cache locali IndexedDB in modalità best-effort.
  */
 export class ReviewRepository extends BaseRepository {
   /**
@@ -26,8 +29,8 @@ export class ReviewRepository extends BaseRepository {
   }
 
   /**
-   * Salva le statistiche di un'opera nella cache locale IndexedDB
-   * @param {MediaStats} stats
+   * Salva le statistiche di un'opera nella cache locale IndexedDB.
+   * @param {MediaStats|null|undefined} stats
    * @returns {Promise<void>}
    */
   async _cacheStats(stats) {
@@ -40,20 +43,6 @@ export class ReviewRepository extends BaseRepository {
   }
 
   /**
-   * Converte le recensioni in record per IndexedDB
-   * @param {Array<Review>} reviews
-   * @returns {Array<Object>}
-   */
-  _reviewRecords(reviews) {
-    return reviews.map((r) => ({
-      cacheKey: reviewKey(r.id),
-      uid: r.uid,
-      targetKey: r.targetKey,
-      data: { ...r }
-    }));
-  }
-
-  /**
    * Aggiorna i riferimenti `reviews` nella cache locale utente dopo il commit remoto.
    * @param {string} uid
    * @param {Array<Object>} userReviews
@@ -61,23 +50,11 @@ export class ReviewRepository extends BaseRepository {
    */
   async _syncLocalUserReviews(uid, userReviews) {
     if (!uid) return;
-    const [localUser, session] = await Promise.all([
-      this.storage.get(STORES.USERS, userKey(uid)),
-      this.storage.get(STORES.USERS, SESSION_USER_KEY)
-    ]);
-
-    if (localUser?.data) {
-      await this.storage.put(STORES.USERS, {
-        ...localUser,
-        data: { ...localUser.data, reviews: userReviews }
-      });
-    }
-    if (session?.uid === uid && session?.data) {
-      await this.storage.put(STORES.USERS, {
-        ...session,
-        data: { ...session.data, reviews: userReviews }
-      });
-    }
+    await Promise.all([userKey(uid), SESSION_USER_KEY].map(async (key) => {
+      const record = await this.storage.get(STORES.USERS, key);
+      if (!record?.data || (key === SESSION_USER_KEY && record.uid !== uid)) return;
+      await this.storage.put(STORES.USERS, { ...record, data: { ...record.data, reviews: userReviews } });
+    }));
   }
 
   /**
@@ -87,17 +64,15 @@ export class ReviewRepository extends BaseRepository {
    * @returns {Promise<{ review: Review, stats: MediaStats, userReviews: Array<Object> }>}
    */
   async saveReview(uid, reviewInput) {
-    if (!this.isOnline()) {
-      throw new Error('Connettività assente: impossibile salvare recensioni offline');
-    }
+    this._requireOnline('salvare recensioni');
 
     const { review, stats, userReviews } = await this.backend.saveReview({ ...reviewInput, uid });
 
-    await Promise.all([
-      this.storage.putMany(STORES.REVIEWS, this._reviewRecords([review])),
+    await this._cacheBestEffort(`saveReview:${review.id}`, () => Promise.all([
+      this.storage.put(STORES.REVIEWS, reviewRecord(review)),
       this._cacheStats(stats),
       this._syncLocalUserReviews(uid, userReviews)
-    ]);
+    ]));
 
     return { review, stats, userReviews };
   }
@@ -109,66 +84,46 @@ export class ReviewRepository extends BaseRepository {
    * @returns {Promise<{ stats: MediaStats|null, userReviews: Array<Object> }>}
    */
   async removeReview(uid, reviewId) {
-    if (!this.isOnline()) {
-      throw new Error('Connettività assente: impossibile eliminare recensioni offline');
-    }
+    this._requireOnline('eliminare recensioni');
 
     const result = await this.backend.deleteReview(reviewId, uid);
-    await this.storage.delete(STORES.REVIEWS, reviewKey(reviewId));
+    let userReviews = result?.userReviews ?? [];
 
-    if (!result) {
+    await this._cacheBestEffort(`removeReview:${reviewId}`, async () => {
+      await this.storage.delete(STORES.REVIEWS, reviewKey(reviewId));
+      if (result) {
+        await Promise.all([
+          this._cacheStats(result.stats),
+          this._syncLocalUserReviews(uid, result.userReviews)
+        ]);
+        return;
+      }
       const localUser = await this.storage.get(STORES.USERS, userKey(uid));
-      const remaining = (localUser?.data?.reviews || []).filter((r) => r.id !== reviewId);
-      if (localUser?.data) await this._syncLocalUserReviews(uid, remaining);
-      return { stats: null, userReviews: remaining };
-    }
-
-    await Promise.all([
-      this._cacheStats(result.stats),
-      this._syncLocalUserReviews(uid, result.userReviews)
-    ]);
-
-    return result;
-  }
-
-  /**
-   * Tutte le recensioni di un'opera multimediale (Network-First + IndexedDB Fallback)
-   * @param {Object|string|number} targetInput
-   * @returns {Promise<Array<Review>>}
-   */
-  async getMediaReviews(targetInput) {
-    const target = normalizeMediaReference(targetInput);
-
-    return this.executeWithFallback({
-      context: `media_reviews:${target.targetKey}`,
-      fetchRemote: () => this.backend.getMediaReviews(target),
-      saveLocal: async (reviews) => {
-        const stale = await this.storage.getByIndex(STORES.REVIEWS, 'targetKey', target.targetKey);
-        await Promise.all(stale.map((r) => this.storage.delete(STORES.REVIEWS, r.cacheKey)));
-        await this.storage.putMany(STORES.REVIEWS, this._reviewRecords(reviews));
-      },
-      getLocal: async () => {
-        const records = await this.storage.getByIndex(STORES.REVIEWS, 'targetKey', target.targetKey);
-        return records.map((r) => new Review(r.data)).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      if (localUser?.data) {
+        userReviews = (localUser.data.reviews || []).filter((r) => r.id !== reviewId);
+        await this._syncLocalUserReviews(uid, userReviews);
       }
     });
+
+    return { stats: result?.stats ?? null, userReviews };
   }
 
   /**
-   * Tutte le recensioni scritte da un utente (Network-First + IndexedDB Fallback)
+   * Tutte le recensioni scritte da un utente (Network-First + IndexedDB Fallback).
    * @param {string} uid
    * @returns {Promise<Array<Review>>}
    */
   async getUserReviews(uid) {
     if (!uid) throw new Error('uid is required');
-
     return this.executeWithFallback({
       context: `user_reviews:${uid}`,
       fetchRemote: () => this.backend.getUserReviews(uid),
       saveLocal: async (reviews) => {
-        const stale = await this.storage.getByIndex(STORES.REVIEWS, 'uid', uid);
-        await Promise.all(stale.map((r) => this.storage.delete(STORES.REVIEWS, r.cacheKey)));
-        await this.storage.putMany(STORES.REVIEWS, this._reviewRecords(reviews));
+        const previous = await this.storage.getByIndex(STORES.REVIEWS, 'uid', uid);
+        await Promise.all(previous.map((record) => this.storage.delete(STORES.REVIEWS, record.cacheKey)));
+        if (reviews.length > 0) {
+          await this.storage.putMany(STORES.REVIEWS, reviews.map(reviewRecord));
+        }
       },
       getLocal: async () => {
         const records = await this.storage.getByIndex(STORES.REVIEWS, 'uid', uid);
@@ -178,39 +133,35 @@ export class ReviewRepository extends BaseRepository {
   }
 
   /**
-   * Aggiunge o rimuove il like di un utente a una recensione (richiede connettività)
+   * Aggiunge o rimuove il like di un utente a una recensione (richiede connettività).
    * @param {string} reviewId
    * @param {string} likerUid
    * @returns {Promise<Review>}
    */
   async toggleReviewLike(reviewId, likerUid) {
-    if (!this.isOnline()) {
-      throw new Error('Connettività assente: impossibile modificare i like offline');
-    }
+    this._requireOnline('modificare i like');
 
     const review = await this.backend.toggleReviewLike(reviewId, likerUid);
-    await this.storage.putMany(STORES.REVIEWS, this._reviewRecords([review]));
+    await this._cacheBestEffort(`toggleReviewLike:${reviewId}`, () => this.storage.put(STORES.REVIEWS, reviewRecord(review)));
     return review;
   }
 
   /**
-   * Aggiunge o rimuove il like diretto di un utente a un'opera multimediale (richiede connettività)
+   * Aggiunge o rimuove il like diretto di un utente a un'opera multimediale (richiede connettività).
    * @param {string} uid
    * @param {Object|string|number} targetInput
    * @returns {Promise<MediaStats>}
    */
   async toggleMediaLike(uid, targetInput) {
-    if (!this.isOnline()) {
-      throw new Error('Connettività assente: impossibile modificare i like offline');
-    }
+    this._requireOnline('modificare i like');
 
     const stats = await this.backend.toggleMediaLike(uid, targetInput);
-    await this._cacheStats(stats);
+    await this._cacheBestEffort(`toggleMediaLike:${stats.targetKey}`, () => this._cacheStats(stats));
     return stats;
   }
 
   /**
-   * Recupera le statistiche della community di un'opera (Network-First + IndexedDB Fallback)
+   * Recupera le statistiche della community di un'opera (Network-First + IndexedDB Fallback).
    * @param {Object|string|number} targetInput
    * @returns {Promise<MediaStats>}
    */
@@ -223,13 +174,13 @@ export class ReviewRepository extends BaseRepository {
       saveLocal: (stats) => this._cacheStats(stats),
       getLocal: async () => {
         const cached = await this.storage.get(STORES.MEDIA_STATS, statsKey(target.targetKey));
-        return new MediaStats(cached?.data || target);
+        return cached?.data ? new MediaStats(cached.data) : null;
       }
     });
   }
 
   /**
-   * Sincronizza i contatori delle preferenze (watchlist, favorites, watched)
+   * Sincronizza i contatori delle preferenze (watchlist, favorites, watched).
    * @param {string} uid
    * @param {Object|string|number} targetInput
    * @param {string} listName
@@ -239,7 +190,7 @@ export class ReviewRepository extends BaseRepository {
   async syncMediaPreference(uid, targetInput, listName, isAdded) {
     if (!this.isOnline()) return null;
     const stats = await this.backend.syncMediaPreference(uid, targetInput, listName, isAdded);
-    await this._cacheStats(stats);
+    await this._cacheBestEffort(`syncMediaPreference:${stats.targetKey}`, () => this._cacheStats(stats));
     return stats;
   }
 }

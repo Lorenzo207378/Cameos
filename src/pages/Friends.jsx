@@ -21,7 +21,7 @@ import '../css/common/carouselControls.css';
 import '../css/pages/friends.css';
 
 export default function Friends() {
-  const { user, userProfile, loading: authLoading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { isMobile } = useDevice();
   const { isOffline } = useNetwork();
   const { t, normalizedLang, formatTranslation } = useTranslation();
@@ -116,10 +116,9 @@ export default function Friends() {
 
   /**
    * @param {string} targetUid
-   * @param {import('../models/User.js').User} [targetUser]
    * @returns {Promise<Object|null>}
    */
-  const handleAddFriend = async (targetUid, targetUser = undefined) => {
+  const handleAddFriend = async (targetUid) => {
     if (!user?.uid) {
       setFeedbackMsg(t('common.error'));
       setFeedbackType('danger');
@@ -129,17 +128,10 @@ export default function Friends() {
     setFeedbackMsg('');
     clearError();
 
-    const result = await sendFriendRequest(user.uid, targetUid, {
-      fromUsername: userProfile?.username || user.displayName || t('nav.user'),
-      fromPhotoURL: userProfile?.photoURL || user.photoURL || null,
-      toUsername: targetUser?.username || null,
-      toPhotoURL: targetUser?.photoURL || null
-    });
+    const result = await sendFriendRequest(user.uid, targetUid);
 
     if (result) {
-      setFeedbackMsg(result.accepted
-        ? t('social.requestAcceptedAndFriendsMsg')
-        : t('social.requestSentSuccess'));
+      setFeedbackMsg(t('social.requestSentSuccess'));
       setFeedbackType('success');
     }
 

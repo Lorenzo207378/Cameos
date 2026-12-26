@@ -7,7 +7,7 @@ import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
 import { Movie } from '../src/models/Movie.js';
 import { Series } from '../src/models/Series.js';
-import { CATALOG_CACHE_TTL_MS } from '../src/repository/catalogCache.js';
+import { CATALOG_CACHE_TTL_MS } from '../src/repository/base/catalogCache.js';
 
 const catalogs = [
   { Repository: MovieRepository, Model: Movie, ViewModel: MovieViewModel, feed: 'loadFilmsFeed', upcoming: 'getUpcomingMovies', trending: 'getTrendingMovies', category: 'getMoviesByCategory', loadMore: 'loadMoviesFromCategory' },

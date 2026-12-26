@@ -70,11 +70,13 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
   const [isProvidersModalOpen, setIsProvidersModalOpen] = useState(false);
   const [selectedSeasonNumber, setSelectedSeasonNumber] = useState(() => parseSeasonParam(seasonParam));
 
-  useEffect(() => {
-    if (id) {
-      void loadSeriesDetails({ seriesId: id, appendAggregateCredits: true, language: normalizedLang });
-    }
+  const refreshSeries = useCallback((force = false) => {
+    return loadSeriesDetails({ seriesId: id, language: normalizedLang, force });
   }, [id, normalizedLang, loadSeriesDetails]);
+
+  useEffect(() => {
+    if (id) void refreshSeries();
+  }, [id, refreshSeries]);
 
   const series = selectedSeries && String(selectedSeries.id) === String(id) ? selectedSeries : null;
 
@@ -83,41 +85,18 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
   // Delay season > 1 fetch until series metadata confirms the requested season is within totalSeasons.
   const canFetchSeason = Boolean(id && (series || activeSeasonNumber === 1));
 
+  const refreshSeason = useCallback((force = false) => {
+    return loadSeasonDetails({ seriesId: id, seasonNumber: activeSeasonNumber, language: normalizedLang, force });
+  }, [id, activeSeasonNumber, normalizedLang, loadSeasonDetails]);
+
   useEffect(() => {
-    if (canFetchSeason && id) {
-      void loadSeasonDetails({
-        seriesId: id,
-        seasonNumber: activeSeasonNumber,
-        appendAggregateCredits: true,
-        language: normalizedLang
-      });
-    }
-  }, [canFetchSeason, id, activeSeasonNumber, normalizedLang, loadSeasonDetails]);
+    if (canFetchSeason) void refreshSeason();
+  }, [canFetchSeason, refreshSeason]);
 
   const handleRetrySeries = useCallback(() => {
-    if (!id) return;
-    void loadSeriesDetails({ seriesId: id, appendAggregateCredits: true, language: normalizedLang, force: true });
-    if (canFetchSeason) {
-      void loadSeasonDetails({
-        seriesId: id,
-        seasonNumber: activeSeasonNumber,
-        appendAggregateCredits: true,
-        language: normalizedLang,
-        force: true
-      });
-    }
-  }, [id, canFetchSeason, activeSeasonNumber, normalizedLang, loadSeriesDetails, loadSeasonDetails]);
-
-  const handleRetrySeason = useCallback(() => {
-    if (!id) return;
-    void loadSeasonDetails({
-      seriesId: id,
-      seasonNumber: activeSeasonNumber,
-      appendAggregateCredits: true,
-      language: normalizedLang,
-      force: true
-    });
-  }, [id, activeSeasonNumber, normalizedLang, loadSeasonDetails]);
+    void refreshSeries(true);
+    if (canFetchSeason) void refreshSeason(true);
+  }, [canFetchSeason, refreshSeries, refreshSeason]);
 
   const { cast, cameos } = useMemo(
     () => getSeriesCastAndCameos(series, { language: normalizedLang }),
@@ -254,15 +233,19 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
             && String(requestedSeason.seriesId) === String(id)
             && Number(requestedSeason.seasonNumber) === Number(activeSeasonNumber)
           )}
-          onRetry={handleRetrySeason}
+          onRetry={() => refreshSeason(true)}
           className="mb-5"
         />
 
-        <ReviewSection
-          targetKey={`season:${series.id}:${activeSeasonNumber}`}
-          collapsible
-          title={`${t('reviews.sectionTitle')} - ${seriesTitle} - ${formatTranslation(t('detail.seasonLabel'), { number: activeSeasonNumber })}`}
-        />
+        {currentSeason && (
+          <ReviewSection
+            key={currentSeason.seasonNumber}
+            media={currentSeason}
+            onRefresh={refreshSeason}
+            collapsible
+            title={`${t('reviews.sectionTitle')} - ${seriesTitle} - ${formatTranslation(t('detail.seasonLabel'), { number: currentSeason.seasonNumber })}`}
+          />
+        )}
 
         {/* PORZIONE INFERIORE: CAROUSEL ATTORI */}
         <CastCarousel cast={cast} title={t('cast.title')} />
@@ -283,7 +266,8 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
 
         {/* SEZIONE: RECENSIONI UTENTI SCROLLABILI & FORM */}
         <ReviewSection
-          targetKey={`tv:${series.id}`}
+          media={series}
+          onRefresh={refreshSeries}
           collapsible
           title={isMobile ? t('reviews.sectionTitle') : `${t('reviews.sectionTitle')} - ${seriesTitle}`}
         />

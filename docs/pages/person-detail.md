@@ -62,7 +62,7 @@ Al mount su `/person/:id` (o `/actor/:id`), `PersonDetail.jsx` esegue **un solo 
 [PersonRepository.getPersonProfile](../../src/repository/person/PersonRepository.js) conserva una sola voce `person:<id>:<lang>` in `STORES.PERSONS`.
 
 - La pagina riusa i dati completi con `tvCredits` e `movieCredits` entro il TTL di 5 minuti. Una risposta leggera sostituisce voci parziali o scadute, ma non sovrascrive un dettaglio completo ancora fresco.
-- Offline o su errore, anche con `force: true`, [BaseRepository](../../src/repository/BaseRepository.js) legge la chiave della lingua attiva. `PersonViewModel` ricava la filmografia dai dati disponibili. Se manca la copia locale, la pagina mostra `Riprova`. Vedi la [guida della cache](../repository-and-cache.md).
+- Offline o su errore, anche con `force: true`, [BaseRepository](../../src/repository/base/BaseRepository.js) legge la chiave della lingua attiva. `PersonViewModel` ricava la filmografia dai dati disponibili. Se manca la copia locale, la pagina mostra `Riprova`. Vedi la [guida della cache](../repository-and-cache.md).
 
 ---
 

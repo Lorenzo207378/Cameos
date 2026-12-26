@@ -47,9 +47,10 @@ export function findUpcomingSeason(detail, today) {
 export class SeriesBackend extends MediaCatalogBackend {
   /**
    * @param {import('../../service/ApiService.js').ApiService} [apiService]
+   * @param {import('../reviews/ReviewBackend.js').ReviewBackend} [reviewBackend]
    */
-  constructor(apiService = defaultApiService) {
-    super(apiService, 'tv', Series);
+  constructor(apiService = defaultApiService, reviewBackend = undefined) {
+    super(apiService, 'tv', Series, reviewBackend);
   }
 
   /**
@@ -78,7 +79,7 @@ export class SeriesBackend extends MediaCatalogBackend {
    * @param {string} [params.language]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
-  async _getNewUpcomingSeries(params = {}) {
+  _getNewUpcomingSeries(params = {}) {
     return this._getUpcomingMedia(params, TALK_SHOW_GENRE_ID);
   }
 
@@ -142,7 +143,7 @@ export class SeriesBackend extends MediaCatalogBackend {
    * @param {string} [params.sortBy='popularity.desc']
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
-  async getSeriesByCategory(categoryKey, params = {}) {
+  getSeriesByCategory(categoryKey, params = {}) {
     if (categoryKey === 'upcoming') {
       return this.getUpcomingSeries(params);
     }
@@ -157,7 +158,7 @@ export class SeriesBackend extends MediaCatalogBackend {
    * @param {number} [params.limit=10]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
-  async getTrendingSeries(params = {}) {
+  getTrendingSeries(params = {}) {
     return this._getTrendingMedia(params);
   }
 
@@ -166,7 +167,7 @@ export class SeriesBackend extends MediaCatalogBackend {
    * @param {{ query?: string, page?: number, language?: string }} [params={}]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
-  async searchSeries(params = {}) {
+  searchSeries(params = {}) {
     return this._searchMedia(params);
   }
 
@@ -181,12 +182,15 @@ export class SeriesBackend extends MediaCatalogBackend {
   async getSeriesDetails({ seriesId, appendAggregateCredits = true, language } = {}) {
     if (!seriesId) throw new Error('seriesId is required');
 
-    const data = await this.apiService.getTvSeriesDetails(seriesId, {
-      append_to_response: appendAggregateCredits ? 'aggregate_credits,watch/providers,videos,recommendations,similar' : '',
-      language
-    });
+    const [data, community] = await Promise.all([
+      this.apiService.getTvSeriesDetails(seriesId, {
+        append_to_response: appendAggregateCredits ? 'aggregate_credits,watch/providers,videos,recommendations,similar' : '',
+        language
+      }),
+      appendAggregateCredits ? this._getCommunityData(`tv:${seriesId}`) : null
+    ]);
 
-    return new Series(data);
+    return new Series({ ...data, ...community });
   }
 
   /**
@@ -203,13 +207,15 @@ export class SeriesBackend extends MediaCatalogBackend {
       throw new Error('seriesId and seasonNumber are required');
     }
 
-    /** @type {ConstructorParameters<typeof Season>[0]} */
-    const data = await this.apiService.getSeasonDetails(seriesId, seasonNumber, {
-      append_to_response: appendAggregateCredits ? 'aggregate_credits,videos' : '',
-      language
-    });
+    const [data, community] = await Promise.all([
+      this.apiService.getSeasonDetails(seriesId, seasonNumber, {
+        append_to_response: appendAggregateCredits ? 'aggregate_credits,videos' : '',
+        language
+      }),
+      appendAggregateCredits ? this._getCommunityData(`season:${seriesId}:${seasonNumber}`) : null
+    ]);
 
-    return new Season({ ...data, seriesId });
+    return new Season({ ...data, seriesId, ...community });
   }
 
   /**
@@ -227,13 +233,15 @@ export class SeriesBackend extends MediaCatalogBackend {
       throw new Error('seriesId, seasonNumber and episodeNumber are required');
     }
 
-    /** @type {Record<string, any>} */
-    const data = await this.apiService.getEpisodeDetails(seriesId, seasonNumber, episodeNumber, {
-      append_to_response: appendCredits ? 'credits,videos' : '',
-      language
-    });
+    const [data, community] = await Promise.all([
+      this.apiService.getEpisodeDetails(seriesId, seasonNumber, episodeNumber, {
+        append_to_response: appendCredits ? 'credits,videos' : '',
+        language
+      }),
+      appendCredits ? this._getCommunityData(`episode:${seriesId}:${seasonNumber}:${episodeNumber}`) : null
+    ]);
 
-    return new Episode({ ...data, seriesId, seasonNumber });
+    return new Episode({ ...data, seriesId, seasonNumber, ...community });
   }
 }
 

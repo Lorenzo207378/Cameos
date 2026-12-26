@@ -12,7 +12,7 @@ Per la costruzione delle chiamate HTTP verso TMDB, i parametri `append_to_respon
 ## 1. Gerarchia dei Repository (SRP)
 
 - [IndexedDBService.js](../src/storage/IndexedDBService.js) gestisce `cameos_pwa_db` v4. Ogni store ha `cacheKey` come chiave primaria. I test Node senza IndexedDB usano la memoria.
-- [BaseRepository.js](../src/repository/BaseRepository.js) gestisce richieste concorrenti, TTL di 5 minuti, fallback offline, salvataggio delle liste e dettagli delle entità.
+- [BaseRepository.js](../src/repository/base/BaseRepository.js) gestisce richieste concorrenti, TTL di 5 minuti, fallback offline, salvataggio delle liste e dettagli delle entità.
 - [MediaCatalogRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/MediaCatalogRepository.js): estende `BaseRepository` con le operazioni condivise di catalogo paginato (`_executeMediaCatalogPage`) e ricerca media per titolo (`_executeMediaSearch`).
 - Repository di dominio: [MovieRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/movies/MovieRepository.js), [SeriesRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/series/SeriesRepository.js), [PersonRepository.js](file:///C:/GitHub_Repositories/Cameos/src/repository/person/PersonRepository.js).
 
@@ -85,6 +85,22 @@ Durante il passaggio a v4, IndexedDB riunisce le vecchie chiavi `:basic` e `:sum
 | `STORES.QUERIES` (`queries`) | *(nessuno)* | `<prefix>:<parametri ordinati alfabeticamente>&language=<lang>`<br>Es. `category_movies_action:categoryKey=action&language=it-IT&page=1`<br>Es. `trending_movies:language=en-US&limit=10&page=1` | *(n/a)* | `updatedAt` / `cachedAt` | `MediaCatalogRepository._executeMediaCatalogPage` |
 
 > **Nota Camei (Opzione 1A):** [CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js) deriva i camei di film, serie TV, episodi e carriera persona in modo 100% sincrono dai modelli già caricati (`Movie`, `Series`, `Episode`, `Person`) senza Repository, Backend, I/O né store dedicato (`CameoRepository`, `CameoBackend` e `STORES.CAMEOS` rimossi).
+
+### Dettaglio del media e dati Cameos
+
+I dettagli completi (`appendCredits !== false` / `appendAggregateCredits !== false`) di [MovieBackend.js](../src/backend/movies/MovieBackend.js) e [SeriesBackend.js](../src/backend/series/SeriesBackend.js) caricano in parallelo il dettaglio TMDB nella lingua attiva e i dati community Firestore (`MediaCatalogBackend._getCommunityData`), restituendo un unico modello `Movie` / `Series` / `Season` / `Episode` con `media.stats` e `media.reviews`. I dettagli leggeri (`appendCredits: false`, es. profilo o anteprima episodio) eseguono solo la chiamata TMDB senza interrogare Firestore.
+
+In IndexedDB, [MediaCatalogRepository._executeMediaDetails](../src/repository/base/MediaCatalogRepository.js) mantiene separati i dati per lingua da quelli condivisi tra lingue:
+
+| Dati | Store IndexedDB | Chiave | Comportamento |
+| --- | --- | --- | --- |
+| Dettaglio TMDB | `MOVIES`, `SERIES`, `SEASONS`, `EPISODES` | `<tipo>:<id>:<lang>` | Salvato senza `stats` né `reviews`; TTL indipendente di 5 minuti per lingua |
+| Statistiche | `MEDIA_STATS` | `stats:<targetKey>` | Condivise tra lingue (`movie:550`, `tv:1418`, `season:1418:3`, `episode:1418:3:16`) |
+| Recensioni | `REVIEWS` | `review:<reviewId>` | Indicizzate per `targetKey` e `uid`, condivise tra lingue |
+
+- **Online (cache miss o TTL scaduto)**: scarica in parallelo TMDB + Firestore, salva i dati TMDB nello store del media e aggiorna `MEDIA_STATS` e `REVIEWS`.
+- **Cache hit entro TTL o offline**: legge il dettaglio dallo store del media; se presente, legge in parallelo `MEDIA_STATS` e `REVIEWS` e ricompone il modello. Se il dettaglio non è in cache offline, restituisce errore controllato.
+- **Scritture recensioni/like**: eseguite solo online in transazione Firestore da [ReviewBackend.js](../src/backend/reviews/ReviewBackend.js) tramite [ReviewRepository.js](../src/repository/reviews/ReviewRepository.js), che aggiorna la cache locale in modalità best-effort; `ReviewSection` richiama `onRefresh()` rileggendo i dati aggiornati dalla cache locale senza nuove chiamate TMDB/Firestore.
 
 ### Esempio concreto di TTL indipendenti per lingua
 

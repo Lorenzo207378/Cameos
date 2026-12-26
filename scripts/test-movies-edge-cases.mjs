@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
-import { BaseRepository } from '../src/repository/BaseRepository.js';
-import { MediaCatalogRepository } from '../src/repository/MediaCatalogRepository.js';
+import { BaseRepository } from '../src/repository/base/BaseRepository.js';
+import { MediaCatalogRepository } from '../src/repository/base/MediaCatalogRepository.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { BaseViewModel } from '../src/viewmodel/base/BaseViewModel.js';
 import { MediaCatalogViewModel, isValidNumericParam } from '../src/viewmodel/base/MediaCatalogViewModel.js';

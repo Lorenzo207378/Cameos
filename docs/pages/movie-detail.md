@@ -2,7 +2,7 @@
 
 Documentazione tecnica della pagina [MovieDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/MovieDetail.jsx), responsabile della scheda di dettaglio di un singolo film (`/movie/:id`).
 
-> **Nota di perimetro:** la barra preferenze utente ([MediaPreferencesBar.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaPreferencesBar.jsx)) e la sezione Recensioni ([ReviewSection.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/ReviewSection.jsx), `getReviewsForTarget` da `catalogData.js`, `ReviewViewModel` / `UserViewModel`) sono sviluppate su un branch separato e sono trattate qui solo come segnaposto strutturale.
+[MovieBackend.getMovieDetails](../repository-and-cache.md#dettaglio-del-media-e-dati-cameos) restituisce il modello `Movie` già arricchito con `movie.stats` e `movie.reviews` per la chiave `movie:<id>`. `MediaOverview` e `ReviewSection` ricevono direttamente lo stesso oggetto `movie`.
 
 ---
 
@@ -62,7 +62,7 @@ Al mount su `/movie/:id`, `MovieDetail.jsx` esegue **un solo flusso di rete** e 
 ### 1.3 Snodo Centrale: Layer Repository (`BaseRepository`, `MovieRepository`)
 
 #### Dettagli film (`MovieRepository.getMovieDetails`)
-[MovieRepository.getMovieDetails](../../src/repository/movies/MovieRepository.js) usa [BaseRepository._executeEntityDetails](../../src/repository/BaseRepository.js).
+[MovieRepository.getMovieDetails](../../src/repository/movies/MovieRepository.js) usa [BaseRepository._executeEntityDetails](../../src/repository/base/BaseRepository.js).
 
 1. `STORES.MOVIES` usa una sola chiave `movie:<id>:<lang>`. I caroselli inseriscono il sommario solo se la chiave manca. Il profilo aggiorna i dati leggeri e sostituisce eventuali record scaduti; un dettaglio completo ancora fresco mantiene invece la precedenza anche se una risposta leggera arriva più tardi.
 2. Le richieste simultanee dello stesso livello condividono la `Promise`. Con `force: false`, la pagina riusa il dettaglio completo se `cachedAt` risale a meno di 5 minuti. Altrimenti online recupera il film e salva `isComplete: true` sulla stessa chiave.
@@ -127,7 +127,7 @@ flowchart TD
     Content --> Cast["CastCarousel (cast filtrato senza camei)"]
     Content --> Crew["CrewCredits (directors, writers)"]
     Content --> Cameos["CameoCarousel (cameos derivati)"]
-    Content --> Reviews["ReviewSection (fuori scope)"]
+    Content --> Reviews["ReviewSection (recensioni del film)"]
 ```
 
 #### Stati di visualizzazione
@@ -147,9 +147,9 @@ flowchart TD
 | `useDevice()` | `const { isMobile } = useDevice()` | Alterna `MediaProvidersSection` inline (desktop) vs modale + pulsante mobile nella barra azioni, e adatta spaziatura/titolo sezione recensioni. |
 | `useMovieViewModel({ language })` | Destrutturati `selectedMovie`, `requestedMovieId`, `movieError`, `isMovieLoading`, `loadMovieDetails` | Sottoscrive `sharedMovieVM` in modo tearing-safe, filtrando `movieError` rispetto a `requestedMovieId === id` e passando solo i campi usati alle dipendenze di hook e callback. |
 | `useCameoViewModel({ language })` | Destrutturato `getMovieCastAndCameos` | Espone cast filtrato e camei derivati dal ViewModel mantenendo la View puramente presentazionale. |
-| `useState` | `isReviewModalOpen`, `isProvidersModalOpen` | Controlla apertura delle modali locali recensioni e provider. |
-| `useEffect` (fetch iniziale / cambio lingua) | Deps: `[id, normalizedLang, loadMovieDetails]` | Avvia `loadMovieDetails({ movieId: id, appendCredits: true, language: normalizedLang })` al mount, al cambio `id` e al cambio lingua (delegando a `MovieRepository` il lookup TTL per lingua). |
-| `useCallback` (`handleRetryMovie`) | Deps: `[id, normalizedLang, loadMovieDetails]` | Callback stabile passata a `PageNotFound.onRetry` per forzare il ricaricamento (`force: true`). |
+| `useState` | `isProvidersModalOpen` | Controlla la modale dei provider. |
+| `useCallback` (`refreshMovie`) | Deps: `[id, normalizedLang, loadMovieDetails]` | Ricarica il dettaglio del film (`force = false` per refresh da cache dopo modifica recensione, `force = true` per retry). |
+| `useEffect` (fetch iniziale / cambio lingua) | Deps: `[id, refreshMovie]` | Avvia `refreshMovie()` al mount, al cambio `id` e al cambio lingua (delegando a `MovieRepository` il lookup TTL per lingua). |
 | `useMemo` (`cast`, `cameos`) | Deps: `[movie, normalizedLang, getMovieCastAndCameos]` | Ricalcola in memoria `{ cast, cameos }` disgiunti solo quando cambia `movie` o la lingua attiva. |
 | `useScrollToTop(id, Boolean(movie))` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/domUtils.js) | Imposta `history.scrollRestoration = 'manual'` (ripristinandolo all'unmount) e porta lo scroll a `(0, 0)` non appena i dati del film sono pronti. |
 | `useGoBack(APP_ROUTES.movies)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L55-L60) | Torna alla route precedente nella cronologia interna oppure ripiega su `/movies` in caso di ingresso diretto via URL. |
@@ -188,7 +188,7 @@ Mostra generi localizzati (`media.getGenres(langKey)`), sinossi espandibile/coll
 
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
-| `media` | `Object` | — | Modello `Movie`, `Series` o `Episode` |
+| `media` | `Object` | — | Modello `Movie`, `Series` o `Episode` (include `media.stats` per il rating Cameos). |
 | `type` | `'movie' \| 'tv' \| 'episode'` | `'movie'` | Adatta campi mostrati (anno, durata vs stagioni, rating) |
 
 #### 4. `MediaDetail` ([MediaDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetail.jsx))

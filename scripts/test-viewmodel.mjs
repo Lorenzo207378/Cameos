@@ -7,7 +7,7 @@ try {
 }
 
 import { IndexedDBService } from '../src/storage/IndexedDBService.js';
-import { BaseRepository } from '../src/repository/BaseRepository.js';
+import { BaseRepository } from '../src/repository/base/BaseRepository.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { PersonRepository } from '../src/repository/person/PersonRepository.js';
@@ -276,10 +276,11 @@ async function main() {
   const reversePending = await socialVm.sendFriendRequest('uid_vm_4', 'uid_vm_5');
   await socialVm.loadSocialData('uid_vm_5');
   assert.equal(socialVm.state.incomingRequests.length, 1);
-  const acceptedBySending = await socialVm.sendFriendRequest('uid_vm_5', 'uid_vm_4');
-  assert.equal(acceptedBySending.accepted, true);
-  assert.equal(socialVm.state.incomingRequests.some((request) => request.id === reversePending.id), false);
-  assert.equal(socialVm.state.friendsProfiles.some((friend) => friend.uid === 'uid_vm_4'), true);
+  const reverseResult = await socialVm.sendFriendRequest('uid_vm_5', 'uid_vm_4');
+  assert.equal(reverseResult, null, 'Reverse friend request must be rejected while incoming request is pending');
+  assert.match(String(socialVm.state.error), /Incoming friend request already pending/);
+  assert.equal(socialVm.state.incomingRequests.some((request) => request.id === reversePending.id), true);
+  assert.equal(socialVm.state.friendsProfiles.some((friend) => friend.uid === 'uid_vm_4'), false);
 
   // UserViewModel visitor mode keeps active UI language untouched
   const visitorVm = new UserViewModel(userRepo, { language: 'it-IT' });
@@ -318,13 +319,15 @@ async function main() {
     mediaType: 'movie',
     mediaId: 299535
   }), /rating from 1 to 5/);
-  assert.throws(() => reviewVm.saveReview('uid_vm_1', { targetKey: 'person:42', rating: 4 }), /Ratings are supported/);
-  await reviewVm.toggleMediaLike('uid_vm_1', 'movie:299535');
-  await reviewVm.saveReview('uid_vm_1', {
+  const likedOnce = await reviewVm.toggleMediaLike('uid_vm_1', 'movie:299535');
+  assert.equal(likedOnce?.likedBy.length, 1);
+  const movieReviewSaved = await reviewVm.saveReview('uid_vm_1', {
     mediaType: 'movie',
     mediaId: 299535,
     rating: 4.5
   });
+  assert.equal(movieReviewSaved?.review?.text, '');
+  assert.equal(movieReviewSaved?.stats?.averageRating, 4.5);
   const seasonReview = await reviewVm.saveReview('uid_vm_1', {
     mediaType: 'season',
     mediaId: 1418,
@@ -340,40 +343,23 @@ async function main() {
   });
   assert.equal(seasonReview?.review?.targetKey, 'season:1418:3');
   assert.equal(episodeReview?.review?.targetKey, 'episode:1418:3:16');
-  await reviewVm.loadMediaReviews({ mediaType: 'movie', mediaId: 299535 });
-  assert.equal(reviewVm.state.mediaReviews.length, 1);
-  assert.equal(reviewVm.state.mediaReviews[0].text, '');
-  const [loadedStats1, loadedStats2] = await Promise.all([
-    reviewVm.loadMediaStats({ mediaType: 'movie', mediaId: 299535 }),
-    reviewVm.loadMediaStats({ mediaType: 'movie', mediaId: 299535 })
-  ]);
-  assert.equal(loadedStats1?.averageRating, 4.5);
-  assert.equal(loadedStats2?.likesCount, 1);
-  assert.equal(reviewVm.state.currentMediaStats?.averageRating, 4.5);
-  await reviewVm.toggleMediaLike('uid_vm_3', { mediaType: 'movie', mediaId: 299535 });
-  assert.equal(reviewVm.state.currentMediaStats?.likesCount, 2);
+  const likedTwice = await reviewVm.toggleMediaLike('uid_vm_3', { mediaType: 'movie', mediaId: 299535 });
+  assert.equal(likedTwice?.likedBy.length, 2);
 
-  // Concurrent multi-target loading (e.g. TVSeriesDetail season + series ReviewSection + MediaOverview stats)
-  await reviewVm.saveReview('uid_vm_1', {
-    mediaType: 'tv',
-    mediaId: 1418,
-    rating: 5
-  });
-  await Promise.all([
-    reviewVm.loadMediaReviews({ mediaType: 'season', mediaId: 1418, seasonNumber: 3 }),
-    reviewVm.loadMediaReviews({ mediaType: 'tv', mediaId: 1418 }),
-    reviewVm.loadMediaStats({ mediaType: 'tv', mediaId: 1418 })
-  ]);
-  assert.equal(reviewVm.state.mediaReviewsByTarget['season:1418:3']?.length, 1, 'Season reviews must stay isolated in mediaReviewsByTarget');
-  assert.equal(reviewVm.state.mediaReviewsByTarget['tv:1418']?.length, 1, 'Series reviews must stay isolated in mediaReviewsByTarget');
-  assert.equal(reviewVm.state.mediaStatsByTarget['tv:1418']?.averageRating, 5, 'Series MediaStats must not be wiped by concurrent season ReviewSection load');
+  await reviewVm.loadUserReviews('uid_vm_1');
+  assert.equal(reviewVm.state.userReviewsUid, 'uid_vm_1');
+  assert.equal(reviewVm.state.userReviews.length, 3);
+  const likedReview = await reviewVm.toggleReviewLike(movieReviewSaved.review.id, 'uid_vm_3');
+  assert.equal(likedReview?.likes.length, 1);
+  assert.equal(reviewVm.state.userReviews.find((r) => r.id === movieReviewSaved.review.id)?.likes.length, 1);
+
   await reviewVm.loadUserReviews('uid_vm_2');
   assert.equal(reviewVm.state.userReviewsUid, 'uid_vm_2');
   await reviewVm.saveReview('uid_vm_1', { mediaType: 'movie', mediaId: 999001, rating: 4 });
   assert.equal(reviewVm.state.userReviews.some((r) => r.uid === 'uid_vm_1'), false, 'Saving for another user must not pollute loaded userReviews');
   const alreadyDeleted = await reviewVm.removeReview('uid_vm_1', 'rev_missing_id');
   assert.ok(alreadyDeleted && alreadyDeleted.stats === null && Array.isArray(alreadyDeleted.userReviews), 'removeReview must return { stats, userReviews } even when remote doc is absent');
-  console.log('ReviewViewModel verificato (recensioni, like diretti, isolamento multi-target e statistiche MediaStats nello stato).');
+  console.log('ReviewViewModel verificato (recensioni, like diretti/recensioni, isolamento userReviews e rimozione).');
 
   BaseRepository.setGlobalOnlineOverride(null);
   storage.close();

@@ -4,7 +4,7 @@ import { isSameMediaTarget, normalizeMediaReference } from '../../models/utils/m
 
 const USERS_COLLECTION = 'users';
 
-const PREFERENCE_FIELDS = ['watchlist', 'favorites', 'watched'];
+export const PREFERENCE_FIELDS = Object.freeze(['watchlist', 'favorites', 'watched']);
 
 const USER_ALLOWED_FIELDS = [
   'email',
@@ -126,6 +126,8 @@ export class UserBackend {
 
     return this.adapter.runTransaction(this.db, async (tx) => {
       const existing = await tx.getDocument(USERS_COLLECTION, uid);
+      if (!existing) throw new Error('User profile not found');
+
       const nowIso = new Date().toISOString();
       const nowServer = this.adapter.timestamp();
 
@@ -133,7 +135,7 @@ export class UserBackend {
         ...existing,
         ...updates,
         uid,
-        createdAt: existing?.createdAt || nowIso,
+        createdAt: existing.createdAt || nowIso,
         updatedAt: nowIso
       });
 
@@ -143,9 +145,6 @@ export class UserBackend {
         if (updates[field] !== undefined) {
           payload[field] = updatedUser[field];
         }
-      }
-      if (!existing) {
-        payload.createdAt = nowServer;
       }
 
       tx.setDocument(USERS_COLLECTION, uid, payload, { merge: true });
@@ -171,10 +170,12 @@ export class UserBackend {
 
     return this.adapter.runTransaction(this.db, async (tx) => {
       const existing = await tx.getDocument(USERS_COLLECTION, uid);
+      if (!existing) throw new Error('User profile not found');
+
       const nowIso = new Date().toISOString();
       const nowServer = this.adapter.timestamp();
 
-      const currentList = Array.isArray(existing?.[listName]) ? existing[listName] : [];
+      const currentList = Array.isArray(existing[listName]) ? existing[listName] : [];
       const filtered = currentList.filter((entry) => !isSameMediaTarget(entry, target));
       const nextList = isAdded ? [...filtered, target] : filtered;
 
@@ -182,17 +183,16 @@ export class UserBackend {
         ...existing,
         uid,
         [listName]: nextList,
-        createdAt: existing?.createdAt || nowIso,
+        createdAt: existing.createdAt || nowIso,
         updatedAt: nowIso
       });
 
-      /** @type {Record<string, any>} */
-      const payload = { uid, [listName]: nextList, updatedAt: nowServer };
-      if (!existing) {
-        payload.createdAt = nowServer;
-      }
-
-      tx.setDocument(USERS_COLLECTION, uid, payload, { merge: true });
+      tx.setDocument(
+        USERS_COLLECTION,
+        uid,
+        { uid, [listName]: nextList, updatedAt: nowServer },
+        { merge: true }
+      );
       return updatedUser;
     });
   }

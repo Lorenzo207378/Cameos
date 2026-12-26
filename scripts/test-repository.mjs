@@ -7,7 +7,7 @@ try {
 }
 
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
-import { BaseRepository } from '../src/repository/BaseRepository.js';
+import { BaseRepository } from '../src/repository/base/BaseRepository.js';
 import { UserViewModel } from '../src/viewmodel/user/UserViewModel.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
@@ -642,15 +642,15 @@ async function main() {
 
   // Friend likes user's review
   const likedReview = await reviewRepo.toggleReviewLike(seriesReview.id, 'uid_friend_2');
-  assert.equal(likedReview.likesCount, 1);
+  assert.equal(likedReview.likes.length, 1);
   assert.ok(likedReview.likes.includes('uid_friend_2'));
 
   await reviewRepo.toggleMediaLike('uid_test_1', seriesReview.targetKey);
   const mediaStats = await reviewRepo.getMediaStats({ mediaType: 'tv', mediaId: 1418 });
   assert.ok(mediaStats instanceof MediaStats, 'getMediaStats must return MediaStats domain model');
   assert.equal(mediaStats.averageRating, 5);
-  assert.equal(mediaStats.likesCount, 1);
-  console.log(`Recensioni e MediaStats verificate (TV stats: avg=${mediaStats.averageRating}, likes=${mediaStats.likesCount}).`);
+  assert.equal(mediaStats.likedBy.length, 1);
+  console.log(`Recensioni e MediaStats verificate (TV stats: avg=${mediaStats.averageRating}, likes=${mediaStats.likedBy.length}).`);
 
   // Offline Mode: Autologin Session works read-only; writes reject cleanly without mutating cache/Firestore
   BaseRepository.setGlobalOnlineOverride(false);

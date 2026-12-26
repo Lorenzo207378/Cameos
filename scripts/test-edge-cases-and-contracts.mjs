@@ -7,7 +7,7 @@ try {
 }
 
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
-import { BaseRepository } from '../src/repository/BaseRepository.js';
+import { BaseRepository } from '../src/repository/base/BaseRepository.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { PersonRepository } from '../src/repository/person/PersonRepository.js';
@@ -183,8 +183,10 @@ async function main() {
   assert.equal(raceVm.state.selectedMovie.title, 'Risultato Rapido', 'La risposta lenta obsoleta non deve sovrascrivere lo stato');
   console.log('✓ Stale response guard verificato: chiamate asincrone concorrenti non corrompono lo stato.');
 
-  // 1.6 Validazioni Social: auto-richiesta e duplicati
+  // 1.6 Validazioni Social: auto-richiesta, duplicati e richiesta inversa
   divider('1.6 Situazione Limite: Validazioni Social (Auto-Richiesta e Duplicati)');
+  mockFirestoreDocs.set('users:user_1', { uid: 'user_1', username: 'User1', friends: [] });
+  mockFirestoreDocs.set('users:user_2', { uid: 'user_2', username: 'User2', friends: [] });
   await assert.rejects(
     () => socialBackend.sendFriendRequest('user_1', 'user_1'),
     /Cannot send a friend request to yourself/,
@@ -197,13 +199,15 @@ async function main() {
     /Friend request already pending/,
     'Richiesta duplicata deve essere respinta'
   );
-  const acceptedReverse = await socialBackend.sendFriendRequest('user_2', 'user_1');
-  assert.equal(acceptedReverse.accepted, true, 'La richiesta inversa deve accettare quella pendente');
-  assert.equal(acceptedReverse.requestId, pendingRequest.id);
-  assert.equal(mockFirestoreDocs.has(`friend_requests:${pendingRequest.id}`), false);
-  assert.ok(mockFirestoreDocs.get('users:user_1').friends.includes('user_2'));
-  assert.ok(mockFirestoreDocs.get('users:user_2').friends.includes('user_1'));
-  console.log('✓ Validazioni anti-duplicato, auto-amicizia e accettazione richiesta inversa verificate.');
+  await assert.rejects(
+    () => socialBackend.sendFriendRequest('user_2', 'user_1'),
+    /Incoming friend request already pending/,
+    'La richiesta inversa deve essere respinta senza auto-accettazione'
+  );
+  assert.equal(mockFirestoreDocs.has(`friend_requests:${pendingRequest.id}`), true);
+  assert.equal(mockFirestoreDocs.get('users:user_1').friends.includes('user_2'), false);
+  assert.equal(mockFirestoreDocs.get('users:user_2').friends.includes('user_1'), false);
+  console.log('✓ Validazioni anti-duplicato, auto-amicizia e blocco richiesta inversa verificate.');
 
   // 1.7 Ciclo di Vita Offline Read-Only vs Scritture Online-Only
   divider('1.7 Situazione Limite: Letture Offline da Cache e Rifiuto Scritture');
@@ -257,6 +261,7 @@ async function main() {
   console.log('✓ Deduplicazione registi e sceneggiatori verificata: nessun duplicato interno, cross-ruolo preservato.');
 
   divider('FASE 2: ISPEZIONE SCHEMI E CONTRATTI DEGLI OGGETTI RESTITUITI ALLA UI');
+  BaseRepository.setGlobalOnlineOverride(true);
 
   // 2.1 Contratto Dettaglio Serie, Stagione ed Episodio
   const seriesDetails = await seriesRepo.getSeriesDetails({ seriesId: 1418, language: 'it-IT' });
@@ -394,7 +399,7 @@ async function main() {
     targetKey: reviewResult.review.targetKey,
     rating: reviewResult.review.rating,
     text: reviewResult.review.text,
-    likesCount: reviewResult.review.likesCount,
+    likesCount: reviewResult.review.likes.length,
     createdAt: reviewResult.review.createdAt
   });
 
@@ -403,8 +408,8 @@ async function main() {
     ratingCount: mediaStats.ratingCount,
     ratingSum: mediaStats.ratingSum,
     averageRating: mediaStats.averageRating,
-    likesCount: mediaStats.likesCount,
-    watchlistedCount: mediaStats.watchlistCount
+    likesCount: mediaStats.likedBy.length,
+    watchlistedCount: mediaStats.watchlistedBy.length
   });
 
   storage.close();

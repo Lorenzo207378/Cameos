@@ -56,30 +56,13 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
 
   const routeKey = `${id ?? ''}:${seasonNumber ?? ''}:${episodeNumber ?? ''}`;
 
-  useEffect(() => {
-    if (id && seasonNumber !== undefined && episodeNumber !== undefined) {
-      // Route state can contain partial season data. Let the repository resolve full details or its cache.
-      void loadEpisodeDetails({
-        seriesId: id,
-        seasonNumber,
-        episodeNumber,
-        appendCredits: true,
-        language: normalizedLang
-      });
-    }
+  const refreshEpisode = useCallback((force = false) => {
+    return loadEpisodeDetails({ seriesId: id, seasonNumber, episodeNumber, language: normalizedLang, force });
   }, [id, seasonNumber, episodeNumber, normalizedLang, loadEpisodeDetails]);
 
-  const handleRetryEpisode = useCallback(() => {
-    if (!id || seasonNumber === undefined || episodeNumber === undefined) return;
-    void loadEpisodeDetails({
-      seriesId: id,
-      seasonNumber,
-      episodeNumber,
-      appendCredits: true,
-      language: normalizedLang,
-      force: true
-    });
-  }, [id, seasonNumber, episodeNumber, normalizedLang, loadEpisodeDetails]);
+  useEffect(() => {
+    if (id && seasonNumber !== undefined && episodeNumber !== undefined) void refreshEpisode();
+  }, [id, seasonNumber, episodeNumber, refreshEpisode]);
 
   const episode = getEpisodeForRoute(id, seasonNumber, episodeNumber);
   const { cast, cameos } = useMemo(
@@ -101,7 +84,7 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
   const goBack = useGoBack(id ? APP_ROUTES.seriesOf(id) : APP_ROUTES.series);
 
   if (!loading && !episode) {
-    return <PageNotFound onRetry={episodeError ? handleRetryEpisode : undefined} />;
+    return <PageNotFound onRetry={episodeError ? () => refreshEpisode(true) : undefined} />;
   }
 
   if (!episode) {
@@ -167,7 +150,8 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
         <CameoCarousel cameos={cameos} title={t('cameos.title')} />
 
         <ReviewSection
-          targetKey={`episode:${id}:${seasonNumber}:${episodeNumber}`}
+          media={episode}
+          onRefresh={refreshEpisode}
           collapsible
           title={`${t('reviews.sectionTitle')} - ${episodeTitle} (${formatTranslation(t('detail.seasonLabel'), { number: seasonNumber })}, ${formatTranslation(t('detail.episodeLabel'), { number: episodeNumber })})`}
         />

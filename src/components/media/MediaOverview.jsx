@@ -1,29 +1,12 @@
 import PropTypes from 'prop-types';
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { useReviewViewModel } from '../../viewmodel/useViewModel.js';
-import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
 import MediaRatingPill from './MediaRatingPill.jsx';
 import '../../css/media/mediaOverview.css';
 import '../../css/common/mediaIconButton.css';
 
 const cameosIconUrl = new URL('../../assets/app-icon.svg', import.meta.url).href;
 const tmdbIconUrl = new URL('../../assets/tmdb_icon.png', import.meta.url).href;
-
-/**
- * Resolve normalized community-stats target reference for a Movie or Series.
- * @param {'movie'|'tv'|'episode'} type
- * @param {number|string|null} mediaId
- */
-function resolveMediaTarget(type, mediaId) {
-  try {
-    if (type === 'episode') return null;
-    if (!mediaId) return null;
-    return normalizeMediaReference({ mediaType: type === 'movie' ? 'movie' : 'tv', mediaId });
-  } catch {
-    return null;
-  }
-}
 
 /**
  * MediaOverview
@@ -34,33 +17,18 @@ function resolveMediaTarget(type, mediaId) {
  * @returns {import('react').ReactElement|null}
  */
 export default function MediaOverview({ media, type = 'movie' }) {
-  const { t, langKey, normalizedLang, formatTranslation } = useTranslation();
-  const { currentMediaStats, mediaStatsByTarget, loadMediaStats } = useReviewViewModel({ language: normalizedLang });
+  const { t, langKey, formatTranslation } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const isMovie = type === 'movie';
   const isEpisode = type === 'episode';
   const isUpcoming = Boolean(media?.upcoming || media?.isUpcoming?.());
-  const mediaId = media?.id ?? null;
-  const targetInfo = useMemo(
-    () => resolveMediaTarget(type, mediaId),
-    [type, mediaId]
-  );
-
-  useEffect(() => {
-    if (!targetInfo || isUpcoming) return;
-    void loadMediaStats(targetInfo);
-  }, [targetInfo, isUpcoming, loadMediaStats]);
-
   if (!media) return null;
 
   const overviewText = media.overview || t('detail.overviewUnavailable');
   const releaseYear = (isMovie ? media.releaseDate : media.firstAirDate)?.slice(0, 4);
   const runtimeHours = isMovie ? media.getRuntime(langKey) : null;
   const genres = isEpisode ? [] : media.getGenres(langKey);
-  const matchedStats = targetInfo
-    ? (mediaStatsByTarget[targetInfo.targetKey] ?? (currentMediaStats?.targetKey === targetInfo.targetKey ? currentMediaStats : null))
-    : null;
 
   return (
     <div className={`glass-card rounded-4 p-3 p-md-4 shadow-sm position-relative media-overview-card ${isCollapsed ? 'media-overview-collapsed' : ''}`.trim()}>
@@ -141,8 +109,8 @@ export default function MediaOverview({ media, type = 'movie' }) {
               <MediaRatingPill
                 iconSrc={cameosIconUrl}
                 iconVariant="cameos"
-                rating={matchedStats?.averageRating ?? 0}
-                voteCount={matchedStats?.ratingCount ?? 0}
+                rating={media.stats?.averageRating ?? 0}
+                voteCount={media.stats?.ratingCount ?? 0}
                 label={t('detail.cameosRatingLabel')}
               />
             )}
@@ -154,6 +122,6 @@ export default function MediaOverview({ media, type = 'movie' }) {
 }
 
 MediaOverview.propTypes = {
-  media: PropTypes.object,
+  media: PropTypes.object.isRequired,
   type: PropTypes.oneOf(['movie', 'tv', 'episode'])
 };

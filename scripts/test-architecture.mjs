@@ -4,7 +4,7 @@ import { ApiService } from '../src/service/ApiService.js';
 import { createApiRequest } from '../src/service/ApiServiceHelpers.js';
 import { BaseViewModel } from '../src/viewmodel/base/BaseViewModel.js';
 import { MediaCatalogViewModel } from '../src/viewmodel/base/MediaCatalogViewModel.js';
-import { BaseRepository } from '../src/repository/BaseRepository.js';
+import { BaseRepository } from '../src/repository/base/BaseRepository.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import {
   CameoViewModel,
@@ -14,8 +14,10 @@ import {
   extractActorCareerCameos
 } from '../src/viewmodel/cameos/CameoViewModel.js';
 import { Person } from '../src/models/Person.js';
+import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
 import { SeriesBackend } from '../src/backend/series/SeriesBackend.js';
 import { PersonBackend } from '../src/backend/person/PersonBackend.js';
+import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { buildPersonFilmography } from '../src/viewmodel/person/personFilmography.js';
 import { UserBackend } from '../src/backend/user/UserBackend.js';
 import { SocialBackend } from '../src/backend/social/SocialBackend.js';
@@ -461,7 +463,7 @@ test('friend requests preserve serialized fields, authorization, User model and 
   documents.set('users/alice', { uid: 'alice', username: 'Alice', friends: [] });
   documents.set('users/bob', { uid: 'bob', username: 'Bob', friends: [] });
   const request = await social.sendFriendRequest('alice', 'bob');
-  assert.deepEqual(documents.get(`friend_requests/${request.id}`), request.toPlainObject());
+  assert.deepEqual(documents.get(`friend_requests/${request.id}`), { ...request });
   await assert.rejects(social.sendFriendRequest('alice', 'bob'), /already pending/);
   await assert.rejects(social.rejectFriendRequest(request.id, ''), /actingUid is required/);
   await assert.rejects(social.acceptFriendRequest(request.id, ''), /actingUid is required/);
@@ -489,19 +491,17 @@ test('friend requests preserve serialized fields, authorization, User model and 
   assert.deepEqual(documents.get('users/bob').friends, ['alice']);
 });
 
-test('reverse friend request auto-accepts using 4 reads without rereading documents', async () => {
+test('reverse friend request is rejected without auto-accepting', async () => {
   const { documents, social, counters } = socialFixture();
   documents.set('users/alice', { uid: 'alice', username: 'Alice', friends: [] });
   documents.set('users/bob', { uid: 'bob', username: 'Bob', friends: [] });
   await social.sendFriendRequest('alice', 'bob');
   counters.reads = 0;
-  const accepted = await social.sendFriendRequest('bob', 'alice');
-  assert.equal(accepted.accepted, true);
-  assert.ok(accepted.senderProfile instanceof User);
+  await assert.rejects(social.sendFriendRequest('bob', 'alice'), /Incoming friend request already pending/);
   assert.equal(counters.reads, 4);
-  assert.deepEqual(documents.get('users/alice').friends, ['bob']);
-  assert.deepEqual(documents.get('users/bob').friends, ['alice']);
-  assert.equal(documents.has('friend_requests/alice_bob'), false);
+  assert.deepEqual(documents.get('users/alice').friends, []);
+  assert.deepEqual(documents.get('users/bob').friends, []);
+  assert.equal(documents.has('friend_requests/alice_bob'), true);
 });
 
 test('offline session preserves ownership while profile writes require connectivity', async () => {
@@ -516,7 +516,7 @@ test('offline session preserves ownership while profile writes require connectiv
     watchlist: [{ targetKey: 'movie:999', mediaType: 'movie', mediaId: 999 }],
     favorites: []
   });
-  await repository.saveUserLocal(new User({ uid: 'alice', username: 'Alice', language: 'it-IT', friends: ['bob'], reviews: [], watchlist: [] }), { isSessionUser: true });
+  await repository._saveUserLocal(new User({ uid: 'alice', username: 'Alice', language: 'it-IT', friends: ['bob'], reviews: [], watchlist: [] }), { isSessionUser: true });
   repository.setOnlineOverride(false);
   assert.equal((await repository.getSessionUser('alice'))?.username, 'Alice');
   assert.equal(await repository.getSessionUser('bob'), null);
@@ -546,6 +546,10 @@ test('UserBackend protects language, trims username, keeps concurrent preference
   assert.deepEqual(documents.get('users/u1').friends, []);
   assert.deepEqual(documents.get('users/u1').reviews, []);
   assert.equal(documents.get('users/u1').language, 'fr-FR');
+
+  await assert.rejects(userBackend.updateUser('ghost', { language: 'en-US' }), /User profile not found/);
+  await assert.rejects(userBackend.updatePreference('ghost', 'watchlist', { mediaType: 'movie', mediaId: 10 }, true), /User profile not found/);
+  assert.equal(documents.has('users/ghost'), false);
 
   const brokenBackend = new UserBackend({}, { getCollection: undefined });
   await assert.rejects(brokenBackend.getUsersByUsername('ali'), TypeError);
@@ -646,16 +650,15 @@ test('UserRepository handles IDB failure best-effort, ignores stale getUser over
   assert.equal(savedProfile.language, 'en-US');
 });
 
-test('review persistence retains lightweight user references, ratings, likes and serialized fields', async () => {
+test('review persistence stores full review objects, ratings, likes and serialized fields', async () => {
   const { storage, reviews, documents } = socialFixture();
   const repository = new ReviewRepository(reviews, storage);
   repository.setOnlineOverride(true);
   await storage.put(STORES.USERS, { cacheKey: 'user:alice', data: { uid: 'alice', reviews: [] } });
   await repository.toggleMediaLike('alice', 'movie:42');
   const { review, stats, userReviews } = await repository.saveReview('alice', { targetKey: 'movie:42', rating: 4.5 });
-  assert.deepEqual(documents.get(`media_reviews/${review.id}`), review.toPlainObject());
-  assert.deepEqual(userReviews, [review.toUserReference()]);
-  assert.equal('text' in userReviews[0], false);
+  assert.deepEqual(documents.get(`media_reviews/${review.id}`), { ...review });
+  assert.deepEqual(userReviews, [{ ...review }]);
   assert.equal('liked' in userReviews[0], false);
   assert.equal(review.text, '', 'Review comments must be optional');
   assert.equal(stats.averageRating, 4.5);
@@ -687,15 +690,14 @@ test('review persistence retains lightweight user references, ratings, likes and
   assert.deepEqual(removed.stats?.likedBy, ['alice']);
 });
 
-test('review writes validate explicit types before normalization and accept the series alias', async () => {
-  const { reviews, counters } = socialFixture();
-  const input = { uid: 'alice', mediaId: 42, rating: 4 };
-  for (const invalid of [{ mediaType: 'person' }, { media_type: 'person' }, { targetKey: 'person:42' }, { id: 'person:42' }]) {
-    await assert.rejects(reviews.saveReview({ ...input, ...invalid }), /Ratings are supported/);
-  }
+test('review writes validate rating, accept the series alias and never recreate deleted users', async () => {
+  const { reviews, counters, documents } = socialFixture();
+  const input = { uid: 'alice', mediaId: 42 };
+  await assert.rejects(reviews.saveReview({ ...input, rating: 6 }), /rating from 1 to 5/);
   assert.equal(counters.reads, 0);
-  const { review } = await reviews.saveReview({ ...input, mediaType: 'series' });
+  const { review } = await reviews.saveReview({ ...input, mediaType: 'series', rating: 4 });
   assert.equal(review.targetKey, 'tv:42');
+  assert.equal(documents.has('users/alice'), false);
 });
 
 test('review edits recover missing or empty stats and only the author can delete', async () => {
@@ -775,23 +777,46 @@ test('social and review mutations remain unavailable offline', async () => {
 });
 
 test('social user search and requests run online-only without local fallback or caching other users', async () => {
-  const { documents, storage, userBackend, social } = socialFixture();
+  const { documents, storage, userBackend, social, reviews } = socialFixture();
   const repository = new SocialRepository(social, userBackend, storage);
   repository.setOnlineOverride(true);
-  documents.set('users/alice', { uid: 'alice', username: 'Alice', friends: [] });
+  documents.set('users/alice', { uid: 'alice', username: 'Alice', photoURL: 'https://img/alice.png', friends: [] });
   documents.set('users/bob', { uid: 'bob', username: 'BobRoss', photoURL: 'https://img/bob.png', friends: [] });
-  documents.set('friend_requests/alice_bob', { id: 'alice_bob', fromUid: 'alice', toUid: 'bob', toUsername: 'BobRoss', status: 'pending' });
-  const enrichedOutgoing = await repository.getOutgoingFriendRequests('alice');
-  assert.equal(enrichedOutgoing[0]?.toPhotoURL, 'https://img/bob.png', 'Legacy outgoing requests must enrich missing toPhotoURL');
+
+  const sent = await repository.sendFriendRequest('alice', 'bob');
+  assert.equal(sent.fromPhotoURL, 'https://img/alice.png');
+  assert.equal(sent.toPhotoURL, 'https://img/bob.png');
+  const outgoing = await repository.getOutgoingFriendRequests('alice');
+  assert.equal(outgoing[0]?.toPhotoURL, 'https://img/bob.png');
 
   const byPrefix = await repository.searchUsersByUsername('bob', { excludeUid: 'alice' });
   assert.deepEqual(byPrefix.map((u) => u.uid), ['bob']);
   const byUid = await repository.searchUsersByUsername('bob', { excludeUid: 'alice' });
   assert.deepEqual(byUid.map((u) => u.uid), ['bob']);
-  const visitorProfile = await repository.getUserProfile('bob');
-  assert.equal(visitorProfile?.uid, 'bob');
   assert.equal((await storage.getAll(STORES.USERS)).length, 0);
   assert.equal((await storage.getAll(STORES.FRIEND_REQUESTS)).length, 0);
+
+  // Best-effort IndexedDB failure must not fail committed social/review writes, and offline getMediaStats miss rejects.
+  const failingStorage = {
+    ...storage,
+    get: async () => { throw new Error('IDB unavailable'); },
+    put: async () => { throw new Error('IDB quota exceeded'); },
+    putMany: async () => { throw new Error('IDB quota exceeded'); },
+    delete: async () => { throw new Error('IDB unavailable'); }
+  };
+  const resilientSocial = new SocialRepository(social, userBackend, /** @type {any} */ (failingStorage));
+  resilientSocial.setOnlineOverride(true);
+  const accepted = await resilientSocial.acceptFriendRequest(sent.id, 'bob');
+  assert.deepEqual(accepted.recipientFriends, ['alice']);
+
+  const resilientReviews = new ReviewRepository(reviews, /** @type {any} */ (failingStorage));
+  resilientReviews.setOnlineOverride(true);
+  const savedReview = await resilientReviews.saveReview('alice', { mediaType: 'movie', mediaId: 99, rating: 5 });
+  assert.equal(savedReview.review.targetKey, 'movie:99');
+
+  const offlineReviews = new ReviewRepository(reviews, storage);
+  offlineReviews.setOnlineOverride(false);
+  await assert.rejects(offlineReviews.getMediaStats('movie:404'), /Connettività assente/);
 
   const failingRepo = new SocialRepository(
     /** @type {any} */ ({ getOutgoingFriendRequests: async () => { throw new Error('permission-denied'); } }),
@@ -801,4 +826,70 @@ test('social user search and requests run online-only without local fallback or 
   failingRepo.setOnlineOverride(true);
   await assert.rejects(failingRepo.getOutgoingFriendRequests('alice'), /permission-denied/);
   await assert.rejects(failingRepo.searchUsersByUsername('bob'), /permission-denied/);
+});
+
+test('media details fetch TMDB + Firestore in parallel, store community data separately and recompose on TTL hit or offline', async () => {
+  const { storage, reviews, documents } = socialFixture();
+  documents.set('users/alice', { uid: 'alice', username: 'Alice', reviews: [] });
+  const reviewRepo = new ReviewRepository(reviews, storage);
+  reviewRepo.setOnlineOverride(true);
+  await reviewRepo.saveReview('alice', { mediaType: 'movie', mediaId: 550, rating: 4.5, text: 'Great film' });
+
+  let tmdbCalls = 0;
+  let firestoreStatsCalls = 0;
+  let firestoreReviewsCalls = 0;
+  const countingReviewBackend = {
+    getMediaStats: (target) => { firestoreStatsCalls += 1; return reviews.getMediaStats(target); },
+    getMediaReviews: (target) => { firestoreReviewsCalls += 1; return reviews.getMediaReviews(target); }
+  };
+  const fakeApi = {
+    getMovieDetails: async (movieId, { language }) => {
+      tmdbCalls += 1;
+      return {
+        id: Number(movieId),
+        title: language === 'en-US' ? 'Fight Club' : 'Fight Club IT',
+        overview: 'Plot'
+      };
+    }
+  };
+  const movieBackend = new MovieBackend(/** @type {any} */ (fakeApi), /** @type {any} */ (countingReviewBackend));
+  const movieRepo = new MovieRepository(movieBackend, storage);
+  movieRepo.setOnlineOverride(true);
+
+  // 1. Lightweight fetch must not query Firestore community data.
+  const light = await movieRepo.getMovieDetails({ movieId: 550, appendCredits: false, language: 'it-IT' });
+  assert.equal(light.title, 'Fight Club IT');
+  assert.equal(light.stats, undefined);
+  assert.equal(light.reviews, undefined);
+  assert.equal(tmdbCalls, 1);
+  assert.equal(firestoreStatsCalls, 0);
+  assert.equal(firestoreReviewsCalls, 0);
+
+  // 2. Full online fetch retrieves TMDB + Firestore in parallel and stores TMDB without embedded stats/reviews.
+  const full = await movieRepo.getMovieDetails({ movieId: 550, language: 'it-IT' });
+  assert.equal(tmdbCalls, 2);
+  assert.equal(firestoreStatsCalls, 1);
+  assert.equal(firestoreReviewsCalls, 1);
+  assert.equal(full.stats?.averageRating, 4.5);
+  assert.equal(full.reviews?.length, 1);
+  const storedMovie = await storage.get(STORES.MOVIES, 'movie:550:it-IT');
+  assert.equal('stats' in storedMovie.data, false);
+  assert.equal('reviews' in storedMovie.data, false);
+
+  // 3. Review mutation + TTL cache hit refresh reflects updated stats/reviews with 0 TMDB and 0 Firestore reads.
+  await reviewRepo.saveReview('alice', { mediaType: 'movie', mediaId: 550, rating: 5, text: 'Updated' });
+  const refreshed = await movieRepo.getMovieDetails({ movieId: 550, language: 'it-IT' });
+  assert.equal(tmdbCalls, 2);
+  assert.equal(firestoreStatsCalls, 1);
+  assert.equal(firestoreReviewsCalls, 1);
+  assert.equal(refreshed.stats?.averageRating, 5);
+  assert.equal(refreshed.reviews?.[0]?.text, 'Updated');
+
+  // 4. Offline with cached detail recomposes movie + shared stats/reviews; missing detail offline rejects.
+  movieRepo.setOnlineOverride(false);
+  const offline = await movieRepo.getMovieDetails({ movieId: 550, language: 'it-IT' });
+  assert.equal(offline.title, 'Fight Club IT');
+  assert.equal(offline.stats?.averageRating, 5);
+  assert.equal(offline.reviews?.[0]?.text, 'Updated');
+  await assert.rejects(movieRepo.getMovieDetails({ movieId: 999, language: 'it-IT' }), /Connettività assente/);
 });

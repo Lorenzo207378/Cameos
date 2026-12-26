@@ -11,11 +11,11 @@ Analisi in sola lettura eseguita su tutti gli **11 file** di `src/repository/` (
 
 ## 1. File fuori dai package
 
-### 1.1 `src/repository/catalogCache.js` (7 righe)
+### 1.1 `../src/repository/base/catalogCache.js` (7 righe)
 - **Stato:** essenziale e pulito. Nessun taglio necessario.
 - **Nota:** `isCatalogCacheFresh(updatedAt)` controlla `age >= 0 && age < CATALOG_CACHE_TTL_MS` (300 000 ms), invalidando prudentemente la cache se l'orologio di sistema arretra.
 
-### 1.2 `src/repository/BaseRepository.js` (415 righe)
+### 1.2 `../src/repository/base/BaseRepository.js` (415 righe)
 - **Punti solidi:** centralizza correttamente `executeWithFallback`, `_dedupeRequest`, `executeCatalogQuery`, `_executeEntityDetails`, `_getLocalEntity` e `_cacheEntitiesFromList`. Non toccare `_getLocalEntity` (righe 201–215): la logica per preferire record `isComplete: true` nella stessa lingua è corretta.
 - **Interventi individuati:**
   1. **Parametro morto `cache = true` in `_executePaginatedQuery` (righe 231, 252–261):** nessun chiamante passa `cache: false`. Rimuoverlo elimina il ramo morto `: this.executeWithFallback(...)`.
@@ -24,7 +24,7 @@ Analisi in sola lettura eseguita su tutti gli **11 file** di `src/repository/` (
   4. **Incoerenza `cachedAt` vs `updatedAt` in `executeCatalogQuery` (riga 322 vs riga 392):** `_executePaginatedQuery` non scrive `cachedAt` (si affida a `updatedAt` impostato da `IndexedDBService.put`), mentre `_executeEntityDetails` esige `Boolean(record?.cachedAt)`. Scrivere `cachedAt: Date.now()` anche in `_executePaginatedQuery` permette di leggere solo `record?.cachedAt`.
   5. **Plumbing di debug verboso (righe 312–349):** `ageMs`/`ageSec`/`remainingSec` e `_cacheReason` aggiungono ~20 righe usate solo per `console.info`. Riducibile, ma non prioritario.
 
-### 1.3 `src/repository/MediaCatalogRepository.js` (115 righe)
+### 1.3 `../src/repository/base/MediaCatalogRepository.js` (115 righe)
 - **Interventi individuati:**
   1. **Parametro morto `cache = true` in `_executeMediaCatalogPage` (righe 32, 42, 50):** da rimuovere in coppia con `BaseRepository._executePaginatedQuery`.
   2. **Filtro `isExcludedMedia` duplicato online (riga 78):** `MediaCatalogBackend._searchMedia` filtra già `isExcludedMedia` due volte (payload grezzo e modello istanziato, righe 136–138). Online viene eseguito 3 volte. Verificare eventuali mock di test non filtrati prima di rimuovere il filtro nel Repository.

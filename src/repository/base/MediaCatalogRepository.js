@@ -1,7 +1,9 @@
 import { BaseRepository } from './BaseRepository.js';
-import { STORES } from '../storage/IndexedDBService.js';
-import { normalizeSearchText } from '../utils/media/search.js';
-import { isExcludedMedia } from '../utils/media/mediaLabels.js';
+import { MediaStats } from '../../models/MediaStats.js';
+import { Review } from '../../models/Review.js';
+import { STORES } from '../../storage/IndexedDBService.js';
+import { normalizeSearchText } from '../../utils/media/search.js';
+import { isExcludedMedia } from '../../utils/media/mediaLabels.js';
 
 /**
  * MediaCatalogRepository
@@ -10,7 +12,7 @@ import { isExcludedMedia } from '../utils/media/mediaLabels.js';
 export class MediaCatalogRepository extends BaseRepository {
   /**
    * @param {any} backend
-   * @param {import('../storage/IndexedDBService.js').IndexedDBService} [storage]
+   * @param {import('../../storage/IndexedDBService.js').IndexedDBService} [storage]
    * @param {'movie'|'tv'} [mediaType='movie']
    */
   constructor(backend, storage = undefined, mediaType = 'movie') {
@@ -18,6 +20,82 @@ export class MediaCatalogRepository extends BaseRepository {
     /** @type {any} */
     this.backend = backend;
     this.mediaType = mediaType;
+  }
+
+  /**
+   * Salva statistiche e recensioni condivise tra lingue negli store dedicati.
+   * @param {string} targetKey
+   * @param {import('../../models/MediaStats.js').MediaStats|null|undefined} stats
+   * @param {Array<import('../../models/Review.js').Review>|null|undefined} reviews
+   * @returns {Promise<void>}
+   */
+  async _saveCommunityCache(targetKey, stats, reviews) {
+    if (stats?.targetKey) {
+      await this.storage.put(STORES.MEDIA_STATS, {
+        cacheKey: `stats:${targetKey}`,
+        targetKey,
+        data: { ...stats }
+      });
+    }
+    if (Array.isArray(reviews)) {
+      const previous = await this.storage.getByIndex(STORES.REVIEWS, 'targetKey', targetKey);
+      await Promise.all(previous.map((record) => this.storage.delete(STORES.REVIEWS, record.cacheKey)));
+      if (reviews.length > 0) {
+        await this.storage.putMany(STORES.REVIEWS, reviews.map((review) => ({
+          cacheKey: `review:${review.id}`,
+          uid: review.uid,
+          targetKey: review.targetKey,
+          data: { ...review }
+        })));
+      }
+    }
+  }
+
+  /**
+   * Legge statistiche e recensioni locali per ricomporre il dettaglio completo.
+   * @param {string} targetKey
+   * @returns {Promise<{ stats: MediaStats|null, reviews: Array<Review> }>}
+   */
+  async _loadCommunityCache(targetKey) {
+    const [statsRecord, reviewRecords] = await Promise.all([
+      this.storage.get(STORES.MEDIA_STATS, `stats:${targetKey}`),
+      this.storage.getByIndex(STORES.REVIEWS, 'targetKey', targetKey)
+    ]);
+    return {
+      stats: statsRecord?.data ? new MediaStats(statsRecord.data) : null,
+      reviews: reviewRecords
+        .map((item) => new Review(item.data))
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    };
+  }
+
+  /**
+   * Delega lo store media a `_executeEntityDetails`, separando e ricomponendo i dati community
+   * negli store condivisi solo per i dettagli completi.
+   * @protected
+   * @template T
+   * @param {function(new:T, Object)} ModelClass
+   * @param {Parameters<BaseRepository['_executeEntityDetails']>[1] & { targetKey: string }} options
+   * @returns {Promise<T>}
+   */
+  _executeMediaDetails(ModelClass, options) {
+    if (!options.isComplete) return this._executeEntityDetails(ModelClass, options);
+
+    const { targetKey, onSave, ...entityOptions } = options;
+    return this._executeEntityDetails(ModelClass, {
+      ...entityOptions,
+      serialize: (entity) => {
+        const data = { ...entity };
+        delete data.stats;
+        delete data.reviews;
+        return data;
+      },
+      onSave: async (freshEntity, lang) => {
+        await this._saveCommunityCache(targetKey, freshEntity.stats, freshEntity.reviews);
+        if (onSave) await onSave(freshEntity, lang);
+      },
+      onLoad: () => this._loadCommunityCache(targetKey)
+    });
   }
 
   /**
@@ -29,17 +107,15 @@ export class MediaCatalogRepository extends BaseRepository {
    * @param {string} options.prefix
    * @param {Object} [options.queryParams={}]
    * @param {string} [options.language]
-   * @param {boolean} [options.cache=true]
    * @param {boolean} [options.force=false]
    * @param {Function} options.fetchRemote
    * @param {Function} [options.saveItems]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<*> }>}
    */
-  async _executeMediaCatalogPage(ModelClass, {
+  _executeMediaCatalogPage(ModelClass, {
     prefix,
     queryParams = {},
     language = undefined,
-    cache = true,
     force = false,
     fetchRemote,
     saveItems = undefined
@@ -47,7 +123,6 @@ export class MediaCatalogRepository extends BaseRepository {
     const lang = this.normalizeLanguage(language);
     const queryKey = this.buildCacheKey(prefix, { ...queryParams, language: lang });
     return this._executePaginatedQuery(queryKey, () => fetchRemote(lang), ModelClass, {
-      cache,
       force,
       onSaveItems: saveItems ? (results) => saveItems(results, lang) : undefined
     });
@@ -73,10 +148,7 @@ export class MediaCatalogRepository extends BaseRepository {
 
     return this._dedupeRequest(`search:${context}`, () => this.executeWithFallback({
       context,
-      fetchRemote: async () => {
-        const res = await fetchRemote({ query, page, language: lang });
-        return { ...res, results: (res.results || []).filter((item) => !isExcludedMedia(item)) };
-      },
+      fetchRemote: () => fetchRemote({ query, page, language: lang }),
       saveLocal: (fresh) => saveItems(fresh.results || [], lang),
       getLocal: async () => {
         if (page > 1) return null;

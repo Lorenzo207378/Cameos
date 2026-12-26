@@ -1,4 +1,4 @@
-import { MediaCatalogRepository } from '../MediaCatalogRepository.js';
+import { MediaCatalogRepository } from '../base/MediaCatalogRepository.js';
 import { seriesBackend as defaultSeriesBackend } from '../../backend/series/SeriesBackend.js';
 import { indexedDBService as defaultStorage, STORES } from '../../storage/IndexedDBService.js';
 import { Series } from '../../models/Series.js';
@@ -96,7 +96,7 @@ export class SeriesRepository extends MediaCatalogRepository {
    * @param {boolean} [params.force=false]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
-  async getSeriesByCategory(categoryKey, params = {}) {
+  getSeriesByCategory(categoryKey, params = {}) {
     return this._executeMediaCatalogPage(Series, {
       prefix: `category_series_${categoryKey}`,
       queryParams: {
@@ -121,7 +121,7 @@ export class SeriesRepository extends MediaCatalogRepository {
    * @param {boolean} [params.force=false]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
-  async getTrendingSeries(params = {}) {
+  getTrendingSeries(params = {}) {
     const limit = params.limit ?? 10;
     return this._executeMediaCatalogPage(Series, {
       prefix: 'trending_series',
@@ -141,7 +141,7 @@ export class SeriesRepository extends MediaCatalogRepository {
    * @param {{ query?: string, page?: number, language?: string }} [params={}]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Series> }>}
    */
-  async searchSeries(params = {}) {
+  searchSeries(params = {}) {
     return this._executeMediaSearch(params, Series, {
       fetchRemote: (search) => this.backend.searchSeries(search),
       saveItems: (results, language) => this._saveSeriesItemsFromList(results, language)
@@ -162,9 +162,10 @@ export class SeriesRepository extends MediaCatalogRepository {
     if (!seriesId) throw new Error('seriesId is required');
     const lang = this.normalizeLanguage(language);
 
-    return this._executeEntityDetails(Series, {
+    return this._executeMediaDetails(Series, {
       storeName: STORES.SERIES,
       entityKey: this._seriesKey(seriesId, lang),
+      targetKey: `tv:${Number(seriesId)}`,
       id: seriesId,
       language: lang,
       isComplete: params.appendAggregateCredits !== false,
@@ -190,9 +191,10 @@ export class SeriesRepository extends MediaCatalogRepository {
     }
     const lang = this.normalizeLanguage(language);
 
-    return this._executeEntityDetails(Season, {
+    return this._executeMediaDetails(Season, {
       storeName: STORES.SEASONS,
       entityKey: this._seasonKey(seriesId, seasonNumber, lang),
+      targetKey: `season:${Number(seriesId)}:${Number(seasonNumber)}`,
       extraFields: {
         seriesId: Number(seriesId),
         seasonNumber: Number(seasonNumber)
@@ -239,9 +241,10 @@ export class SeriesRepository extends MediaCatalogRepository {
     }
     const lang = this.normalizeLanguage(language);
 
-    return this._executeEntityDetails(Episode, {
+    return this._executeMediaDetails(Episode, {
       storeName: STORES.EPISODES,
       entityKey: this._episodeKey(seriesId, seasonNumber, episodeNumber, lang),
+      targetKey: `episode:${Number(seriesId)}:${Number(seasonNumber)}:${Number(episodeNumber)}`,
       extraFields: {
         seriesId: Number(seriesId),
         seasonNumber: Number(seasonNumber),

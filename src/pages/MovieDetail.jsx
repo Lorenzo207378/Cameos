@@ -30,23 +30,23 @@ export default function MovieDetail() {
   const movieViewModel = useMovieViewModel({ language: normalizedLang });
   const cameoViewModel = useCameoViewModel({ language: normalizedLang });
 
-  const { selectedMovie, requestedMovieId, movieError, isMovieLoading, loadMovieDetails, getRelatedMovies } = movieViewModel;
+  const {
+    selectedMovie, requestedMovieId, movieError, isMovieLoading,
+    loadMovieDetails, getRelatedMovies
+  } = movieViewModel;
   const { getMovieCastAndCameos } = cameoViewModel;
   const loading = isMovieLoading(id);
   const activeMovieError = String(requestedMovieId) === String(id) ? movieError : null;
 
   const [isProvidersModalOpen, setIsProvidersModalOpen] = useState(false);
 
-  useEffect(() => {
-    if (id) {
-      void loadMovieDetails({ movieId: id, appendCredits: true, language: normalizedLang });
-    }
+  const refreshMovie = useCallback((force = false) => {
+    return loadMovieDetails({ movieId: id, language: normalizedLang, force });
   }, [id, normalizedLang, loadMovieDetails]);
 
-  const handleRetryMovie = useCallback(() => {
-    if (!id) return;
-    void loadMovieDetails({ movieId: id, appendCredits: true, language: normalizedLang, force: true });
-  }, [id, normalizedLang, loadMovieDetails]);
+  useEffect(() => {
+    if (id) void refreshMovie();
+  }, [id, refreshMovie]);
 
   const movie = selectedMovie && String(selectedMovie.id) === String(id) ? selectedMovie : null;
 
@@ -67,7 +67,7 @@ export default function MovieDetail() {
   const goBack = useGoBack(APP_ROUTES.movies);
 
   if (!loading && !movie) {
-    return <PageNotFound onRetry={activeMovieError ? handleRetryMovie : undefined} />;
+    return <PageNotFound onRetry={activeMovieError ? () => refreshMovie(true) : undefined} />;
   }
 
   if (!movie) {
@@ -176,7 +176,9 @@ export default function MovieDetail() {
 
         {/* SEZIONE: RECENSIONI UTENTI SCROLLABILI & FORM */}
         <ReviewSection
-          targetKey={`movie:${movie.id}`}
+          key={movie.id}
+          media={movie}
+          onRefresh={refreshMovie}
           collapsible
           title={isMobile ? t('reviews.sectionTitle') : `${t('reviews.sectionTitle')} - ${movieTitle}`}
         />

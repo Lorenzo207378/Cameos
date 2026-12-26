@@ -1,4 +1,4 @@
-import { MediaCatalogRepository } from '../MediaCatalogRepository.js';
+import { MediaCatalogRepository } from '../base/MediaCatalogRepository.js';
 import { movieBackend as defaultMovieBackend } from '../../backend/movies/MovieBackend.js';
 import { indexedDBService as defaultStorage, STORES } from '../../storage/IndexedDBService.js';
 import { Movie } from '../../models/Movie.js';
@@ -73,7 +73,7 @@ export class MovieRepository extends MediaCatalogRepository {
    * @param {boolean} [params.force=false]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
-  async getMoviesByCategory(categoryKey, params = {}) {
+  getMoviesByCategory(categoryKey, params = {}) {
     return this._executeMediaCatalogPage(Movie, {
       prefix: `category_movies_${categoryKey}`,
       queryParams: {
@@ -98,7 +98,7 @@ export class MovieRepository extends MediaCatalogRepository {
    * @param {boolean} [params.force=false]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
-  async getTrendingMovies(params = {}) {
+  getTrendingMovies(params = {}) {
     const limit = params.limit ?? 10;
     return this._executeMediaCatalogPage(Movie, {
       prefix: 'trending_movies',
@@ -118,7 +118,7 @@ export class MovieRepository extends MediaCatalogRepository {
    * @param {{ query?: string, page?: number, language?: string }} [params={}]
    * @returns {Promise<{ page: number, total_pages: number, total_results: number, results: Array<Movie> }>}
    */
-  async searchMovies(params = {}) {
+  searchMovies(params = {}) {
     return this._executeMediaSearch(params, Movie, {
       fetchRemote: (search) => this.backend.searchMovies(search),
       saveItems: (results, language) => this._saveMovieItemsFromList(results, language)
@@ -139,9 +139,10 @@ export class MovieRepository extends MediaCatalogRepository {
     if (!movieId) throw new Error('movieId is required');
     const lang = this.normalizeLanguage(language);
 
-    return this._executeEntityDetails(Movie, {
+    return this._executeMediaDetails(Movie, {
       storeName: STORES.MOVIES,
       entityKey: this._movieKey(movieId, lang),
+      targetKey: `movie:${Number(movieId)}`,
       id: movieId,
       language: lang,
       isComplete: params.appendCredits !== false,

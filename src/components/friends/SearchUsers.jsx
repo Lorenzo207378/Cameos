@@ -91,7 +91,7 @@ export default function SearchUsers({
     setSendingUids((prev) => new Set(prev).add(targetUserId));
     try {
       if (onAddFriend) {
-        await onAddFriend(targetUserId, typeof targetUser === 'string' ? undefined : targetUser);
+        await onAddFriend(targetUserId);
       }
     } catch {
       // Parent handles feedback banner

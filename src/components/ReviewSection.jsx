@@ -5,6 +5,7 @@ import { Modal } from 'react-bootstrap';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useReviewViewModel } from '../viewmodel/useViewModel.js';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
+import { normalizeMediaReference } from '../models/utils/modelUtils.js';
 import { User } from '../models/User.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import { formatDate } from '../utils/formatters/itemFormatters.js';
@@ -12,28 +13,27 @@ import CountUp from './reactbits/CountUp/CountUp.jsx';
 import '../css/common/text.css';
 import '../css/components/reviewSection.css';
 
-/** @type {Array<import('../models/Review.js').Review>} */
-const EMPTY_REVIEWS = [];
-
 /**
  * Community ratings and optional comments for one media target.
  * @param {Object} props
- * @param {string} props.targetKey
+ * @param {Object} props.media
+ * @param {Function} props.onRefresh
  * @param {string} [props.title]
  * @param {boolean} [props.collapsible=false]
  */
 export default function ReviewSection({
-  targetKey,
+  media,
+  onRefresh,
   title = undefined,
   collapsible = false
 }) {
   const { user, userProfile, refreshUserProfile } = useAuth();
   const { t, normalizedLang, formatTranslation } = useTranslation();
+  const { targetKey } = normalizeMediaReference(media);
+  const reviews = media.reviews ?? [];
+  const reviewsLoadError = media.reviews === null;
+  const [isReviewsLoading, setReviewsLoading] = useState(false);
   const {
-    mediaReviewsByTarget,
-    mediaReviewsLoadingByTarget,
-    mediaReviewsErrorByTarget,
-    loadMediaReviews,
     saveReview,
     removeReview,
     toggleReviewLike
@@ -57,13 +57,6 @@ export default function ReviewSection({
     };
   }, []);
 
-  useEffect(() => {
-    if (targetKey) void loadMediaReviews(targetKey);
-  }, [targetKey, loadMediaReviews]);
-
-  const reviews = mediaReviewsByTarget[targetKey] ?? EMPTY_REVIEWS;
-  const isReviewsLoading = Boolean(mediaReviewsLoadingByTarget[targetKey]);
-  const reviewsLoadError = mediaReviewsErrorByTarget[targetKey] ?? null;
   const sectionTitle = title || t('reviews.sectionTitle');
   const ownReview = reviews.find((review) => review.uid === user?.uid);
 
@@ -82,11 +75,32 @@ export default function ReviewSection({
     setModalOpen(true);
   };
 
+  const handleRetry = async () => {
+    setReviewsLoading(true);
+    await onRefresh(true);
+    if (mountedRef.current) setReviewsLoading(false);
+  };
+
   const handleLikeReview = async (reviewId) => {
     if (!user?.uid) return;
     setSectionError('');
     const updated = await toggleReviewLike(reviewId, user.uid);
-    if (!updated && mountedRef.current) setSectionError(t('reviews.likeError'));
+    if (!mountedRef.current) return;
+    if (updated) void onRefresh();
+    else setSectionError(t('reviews.likeError'));
+  };
+
+  const updateProfileReviews = (userReviews) => {
+    if (!user) return;
+    refreshUserProfile?.(new User({
+      ...userProfile,
+      uid: user.uid,
+      email: userProfile?.email ?? user.email ?? null,
+      username: userProfile?.username ?? user.displayName ?? null,
+      photoURL: userProfile?.photoURL ?? user.photoURL ?? null,
+      reviews: userReviews,
+      updatedAt: new Date().toISOString()
+    }));
   };
 
   const handleDeleteReview = async () => {
@@ -104,15 +118,10 @@ export default function ReviewSection({
       return;
     }
 
-    refreshUserProfile?.(new User({
-      ...userProfile,
-      uid: user.uid,
-      email: userProfile?.email ?? user.email ?? null,
-      username: userProfile?.username ?? user.displayName ?? null,
-      photoURL: userProfile?.photoURL ?? user.photoURL ?? null,
-      reviews: deleted.userReviews,
-      updatedAt: new Date().toISOString()
-    }));
+    void onRefresh();
+    updateProfileReviews(deleted.stats
+      ? deleted.userReviews
+      : (userProfile?.reviews ?? deleted.userReviews).filter((review) => review.id !== ownReview.id));
     setIsDeleting(false);
     closeModal();
   };
@@ -127,8 +136,7 @@ export default function ReviewSection({
       targetKey,
       rating,
       text: commentText.trim(),
-      username: userProfile?.username || user.displayName || t('nav.user'),
-      userPhotoURL: user.photoURL || null
+      username: userProfile?.username || user.displayName || t('nav.user')
     });
 
     if (!mountedRef.current) return;
@@ -138,15 +146,8 @@ export default function ReviewSection({
       return;
     }
 
-    refreshUserProfile?.(new User({
-      ...userProfile,
-      uid: user.uid,
-      email: userProfile?.email ?? user.email ?? null,
-      username: userProfile?.username ?? user.displayName ?? null,
-      photoURL: userProfile?.photoURL ?? user.photoURL ?? null,
-      reviews: saved.userReviews,
-      updatedAt: new Date().toISOString()
-    }));
+    void onRefresh();
+    updateProfileReviews(saved.userReviews);
     setIsSubmitting(false);
     closeModal();
   };
@@ -179,7 +180,7 @@ export default function ReviewSection({
               <button
                 type="button"
                 onClick={() => void handleDeleteReview()}
-                disabled={isDeleting || isSubmitting}
+                disabled={isReviewsLoading || isDeleting || isSubmitting}
                 className="btn btn-sm btn-outline-danger rounded-pill fw-semibold d-inline-flex align-items-center justify-content-center shadow-sm flex-shrink-0 review-write-btn"
                 aria-label={t('reviews.delete')}
                 title={t('reviews.delete')}
@@ -191,7 +192,7 @@ export default function ReviewSection({
             <button
               type="button"
               onClick={openModal}
-              disabled={isDeleting}
+              disabled={isReviewsLoading || isDeleting}
               className="btn btn-sm btn-outline-success rounded-pill fw-semibold d-inline-flex align-items-center justify-content-center shadow-sm flex-shrink-0 review-write-btn"
               aria-label={ownReview ? t('reviews.edit') : t('reviews.writeReviewBtn')}
               title={ownReview ? t('reviews.edit') : t('reviews.writeReviewBtn')}
@@ -219,7 +220,8 @@ export default function ReviewSection({
                 <button
                   type="button"
                   className="btn btn-sm btn-outline-danger"
-                  onClick={() => void loadMediaReviews(targetKey)}
+                  disabled={isReviewsLoading}
+                  onClick={handleRetry}
                 >
                   {t('common.retry')}
                 </button>
@@ -234,7 +236,7 @@ export default function ReviewSection({
                 {t('common.loading')}
               </div>
             </div>
-          ) : reviews.length === 0 ? (
+          ) : reviewsLoadError ? null : reviews.length === 0 ? (
             <div className="glass-card rounded-4 p-3 p-md-4 text-center text-white-50 review-state-card">
               <i className="bi bi-chat-dots fs-2 mb-2 d-block text-secondary" aria-hidden="true"></i>
               <p className="mb-0 review-empty-notice">{t('reviews.noReviewsNotice')}</p>
@@ -286,7 +288,7 @@ export default function ReviewSection({
                       <button
                         type="button"
                         onClick={() => void handleLikeReview(review.id)}
-                        disabled={!user?.uid}
+                        disabled={!user?.uid || isReviewsLoading}
                         className={`btn btn-sm p-0 d-inline-flex align-items-center gap-1 review-like-btn${isLikedByMe ? ' is-liked' : ''}`}
                         aria-label={formatTranslation(t('reviews.likesCount'), { count: reviewLikes.length })}
                       >
@@ -391,7 +393,8 @@ export default function ReviewSection({
 }
 
 ReviewSection.propTypes = {
-  targetKey: PropTypes.string.isRequired,
+  media: PropTypes.object.isRequired,
+  onRefresh: PropTypes.func.isRequired,
   title: PropTypes.string,
   collapsible: PropTypes.bool
 };

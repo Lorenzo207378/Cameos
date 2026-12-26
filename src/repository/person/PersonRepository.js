@@ -1,4 +1,4 @@
-import { BaseRepository, STORES } from '../BaseRepository.js';
+import { BaseRepository, STORES } from '../base/BaseRepository.js';
 import { personBackend as defaultPersonBackend } from '../../backend/person/PersonBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
 import { Person } from '../../models/Person.js';
