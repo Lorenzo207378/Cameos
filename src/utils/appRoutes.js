@@ -15,6 +15,7 @@ const STATIC_ROUTES = {
   tv: `${BASE}/tv`,
   search: `${BASE}/search`,
   friends: `${BASE}/friends`,
+  friendsSearch: `${BASE}/friends/search`,
   profile: `${BASE}/profile`,
   profileReviews: `${BASE}/profile/reviews`,
   login: `${BASE}/login`

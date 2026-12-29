@@ -348,7 +348,8 @@ export const translations = {
             verifiedReview: 'Verificata',
             likeError: 'Impossibile aggiornare il Mi piace.',
             loadError: 'Impossibile caricare le valutazioni.',
-            submitError: 'Impossibile pubblicare la recensione. Riprova.'
+            submitError: 'Impossibile pubblicare la recensione. Riprova.',
+            offlineError: 'Sei offline: impossibile aggiornare le recensioni senza connessione.'
         },
 
         // Pagina Social & Amici (Friends)
@@ -380,9 +381,11 @@ export const translations = {
             cannotAddSelfError: 'Non puoi inviare una richiesta a te stesso.',
             removeFriend: 'Rimuovi Amico',
             removeFriendConfirm: 'Vuoi rimuovere {name} dalla tua lista amici?',
-            removeFriendUnavailable: "La rimozione dell'amicizia non è disponibile in questa schermata.",
             viewFriendProfile: 'Apri profilo di {name}',
-            unifiedSearchPlaceholder: 'Filtra amici o cerca nuovi utenti...',
+            unifiedSearchPlaceholder: 'Cerca username...',
+            filterFriendsPlaceholder: 'Filtra i tuoi amici...',
+            noFilteredFriends: 'Nessun amico corrisponde al filtro.',
+            incomingRequestBadge: 'Richiesta ricevuta',
             searchUsersButton: 'Cerca',
             focusSearchCta: 'Cerca utenti su Cameos',
             searchUsersHeading: 'Cerca utenti',
@@ -885,7 +888,8 @@ export const translations = {
             verifiedReview: 'Verified',
             likeError: 'Could not update like.',
             loadError: 'Could not load ratings.',
-            submitError: 'Could not publish review. Please try again.'
+            submitError: 'Could not publish review. Please try again.',
+            offlineError: 'You are offline: cannot update reviews without a connection.'
         },
 
         // Social & Friends
@@ -917,9 +921,11 @@ export const translations = {
             cannotAddSelfError: 'You cannot send a friend request to yourself.',
             removeFriend: 'Remove Friend',
             removeFriendConfirm: 'Are you sure you want to remove {name} from your friends list?',
-            removeFriendUnavailable: 'Removing friends is not available on this screen.',
             viewFriendProfile: 'Open {name}\'s profile',
-            unifiedSearchPlaceholder: 'Filter friends or search new users...',
+            unifiedSearchPlaceholder: 'Search username...',
+            filterFriendsPlaceholder: 'Filter your friends...',
+            noFilteredFriends: 'No friends match your filter.',
+            incomingRequestBadge: 'Request received',
             searchUsersButton: 'Search',
             focusSearchCta: 'Search users on Cameos',
             searchUsersHeading: 'Search users',

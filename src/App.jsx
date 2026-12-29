@@ -13,6 +13,7 @@ import Profile from "./pages/Profile.jsx";
 import ProfileReviews from "./pages/ProfileReviews.jsx";
 import ProfileMediaCategory from "./pages/ProfileMediaCategory.jsx";
 import Friends from "./pages/Friends.jsx";
+import SearchFriends from "./pages/SearchFriends.jsx";
 import MovieCategory from "./pages/MovieCategory.jsx";
 import TVSeriesCategory from "./pages/TVSeriesCategory.jsx";
 import PageNotFound from "./pages/PageNotFound.jsx";
@@ -38,7 +39,9 @@ function App() {
                     <Route path={APP_ROUTES.patterns.profileUser} element={<Profile key={pathname} />} />
                     <Route path={APP_ROUTES.patterns.profileReviewsUser} element={<ProfileReviews key={pathname} />} />
                     <Route path={APP_ROUTES.patterns.profileCollectionUser} element={<ProfileMediaCategory key={pathname} />} />
-                    <Route path={APP_ROUTES.friends} element={<Friends />} />
+                    <Route path={APP_ROUTES.friends} element={<Friends />}>
+                        <Route path={APP_ROUTES.friendsSearch} element={<SearchFriends />} />
+                    </Route>
 
                     {/* PAGINE DI DETTAGLIO: FILMDETAIL, TVSERIESDETAIL, SEASONDETAIL, PERSONDETAIL, FILMSCATEGORY */}
                     <Route path={APP_ROUTES.patterns.moviesCategory} element={<MovieCategory key={pathname} />} />

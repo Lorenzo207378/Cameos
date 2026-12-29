@@ -2,6 +2,8 @@ import { isValidNumericParam } from '../base/BaseViewModel.js';
 import { MediaCatalogViewModel } from '../base/MediaCatalogViewModel.js';
 import { movieRepository as defaultMovieRepository } from '../../repository/movies/MovieRepository.js';
 import { Movie } from '../../models/Movie.js';
+import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
+import { normalizeLanguage } from '../../utils/language/languages.js';
 import { MOVIE_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 import {
     DEFAULT_CAMEO_MIN_POPULARITY,
@@ -154,6 +156,40 @@ export class MovieViewModel extends MediaCatalogViewModel {
             params
         });
     };
+
+    /**
+     * Load a single lightweight movie summary (`isComplete: false` via Repository cache/TMDB)
+     * without affecting ViewModel detail state.
+     * @param {*} target
+     * @param {{ language?: string, force?: boolean }} [options={}]
+     * @returns {Promise<import('../../models/Movie.js').Movie|null>}
+     */
+    loadMovieSummary = (target, { language = this.language, force = false } = {}) => {
+        const { mediaId } = normalizeMediaReference(target, 'movie');
+        return this.repository.getMovieDetails({
+            movieId: mediaId,
+            appendCredits: false,
+            language: normalizeLanguage(language),
+            ...(force ? { force: true } : {})
+        });
+    };
+
+    /**
+     * Load paginated lightweight movie summaries for a list of references (e.g. user preferences)
+     * using the shared `loadPagination` mechanism (`categoryMovies[categoryKey]`).
+     * @param {string} categoryKey
+     * @param {Array<*>} refs
+     * @param {import('../base/pagination.js').PaginationParams} [params={}]
+     * @returns {Promise<Array<any>>}
+     */
+    loadMoviesFromRefs = (categoryKey, refs, params = {}) =>
+        this._loadMediaRefsPage({
+            categoryKey,
+            listMapProp: 'categoryMovies',
+            refs,
+            loadItem: (target, language, force) => this.loadMovieSummary(target, { language, force }),
+            params
+        });
 
 
     /**

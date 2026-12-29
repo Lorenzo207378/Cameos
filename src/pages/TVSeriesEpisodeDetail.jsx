@@ -10,7 +10,7 @@ import MediaOverview from '../components/media/MediaOverview.jsx';
 import MediaDetail from '../components/media/MediaDetail.jsx';
 import MediaTrailerCard from '../components/media/MediaTrailerCard.jsx';
 import MediaPreferencesBar from '../components/media/MediaPreferencesBar.jsx';
-import ReviewSection from '../components/ReviewSection.jsx';
+import ReviewSection from '../components/media/ReviewSection.jsx';
 import { DetailBackdrop } from '../components/media/MediaDetailLayout.jsx';
 import PageNotFound from './PageNotFound.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
@@ -46,6 +46,7 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
   const { isMobile } = useDevice();
 
   const {
+    selectedSeries,
     requestedEpisode,
     isEpisodeLoading,
     loadEpisodeDetails,
@@ -92,6 +93,9 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
   }
 
   const episodeTitle = episode.name;
+  const parentSeriesTitle = selectedSeries && String(selectedSeries.id) === String(id)
+    ? (selectedSeries.originalName || selectedSeries.name)
+    : '';
   const directors = episode.getDirectors();
   const writers = episode.getWriters();
 
@@ -151,6 +155,7 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
 
         <ReviewSection
           media={episode}
+          mediaTitle={parentSeriesTitle || episodeTitle}
           onRefresh={refreshEpisode}
           collapsible
           title={`${t('reviews.sectionTitle')} - ${episodeTitle} (${formatTranslation(t('detail.seasonLabel'), { number: seasonNumber })}, ${formatTranslation(t('detail.episodeLabel'), { number: episodeNumber })})`}

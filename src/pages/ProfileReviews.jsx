@@ -1,7 +1,8 @@
-import { useParams } from 'react-router-dom';
+import { useCallback, useEffect } from 'react';
+import { Navigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
-import { useProfileLoader } from '../viewmodel/useProfileLoader.js';
+import { useUserViewModel } from '../viewmodel/useViewModel.js';
 import { useGoBack } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import LoadingScreen from '../components/LoadingScreen.jsx';
@@ -11,29 +12,37 @@ import '../css/common/text.css';
 import '../css/common/elements.css';
 import '../css/pages/profile.css';
 
+/** @type {Array<any>} */
+const EMPTY_LIST = [];
+
 export default function ProfileReviews() {
   const { user, userProfile, loading: authLoading } = useAuth();
-  const { t, normalizedLang } = useTranslation();
+  const { t } = useTranslation();
   const { uid: routeUid } = useParams();
+  const isVisitor = Boolean(routeUid && (!user?.uid || routeUid !== user.uid));
+  const ownUid = !isVisitor ? (user?.uid || null) : null;
 
   const {
-    isVisitor,
     currentUser,
-    reviews,
-    resolvedReviews,
+    loadedUid,
     loading: vmLoading,
     error: vmError,
-    reviewsLoading,
-    reviewsError,
-    retry
-  } = useProfileLoader({
-    routeUid,
-    user,
-    userProfile,
-    normalizedLang,
-    includeReviews: true
+    loadUser
+  } = useUserViewModel({
+    initialUser: isVisitor ? undefined : (userProfile || user),
+    shared: true
   });
-  const goBack = useGoBack(APP_ROUTES.profileOf(isVisitor ? routeUid : undefined));
+  const goBack = useGoBack(APP_ROUTES.profileOf());
+
+  useEffect(() => {
+    if (!ownUid || loadedUid === ownUid) return;
+    void loadUser(ownUid);
+  }, [ownUid, loadedUid, loadUser]);
+
+  const handleRetry = useCallback(() => {
+    if (!ownUid) return;
+    void loadUser(ownUid, { force: true });
+  }, [ownUid, loadUser]);
 
   if (authLoading) {
     return <LoadingScreen />;
@@ -43,11 +52,11 @@ export default function ProfileReviews() {
     return <ProfileGuestCard onBack={goBack} />;
   }
 
-  const profileData = currentUser || (isVisitor ? null : userProfile);
-  const reviewsCount = isVisitor && !currentUser
-    ? (profileData?.reviews?.length ?? 0)
-    : Math.max(reviews.length, resolvedReviews.length);
-  const activeError = vmError || reviewsError;
+  if (isVisitor) {
+    return <Navigate to={APP_ROUTES.profileOf(routeUid)} replace />;
+  }
+
+  const reviews = (currentUser || userProfile)?.reviews || EMPTY_LIST;
 
   return (
     <div className="profile-page w-100">
@@ -64,20 +73,12 @@ export default function ProfileReviews() {
           </button>
         </div>
 
-        {activeError && resolvedReviews.length === 0 && !reviewsLoading ? (
-          <div className="glass-panel profile-state-box is-error" role="alert">
-            <span className="profile-state-text">{activeError}</span>
-            <button type="button" className="btn btn-outline-success btn-sm rounded-pill mt-3" onClick={retry}>
-              {t('common.retry')}
-            </button>
-          </div>
-        ) : (
-          <ProfileReviewsList
-            reviewItems={resolvedReviews}
-            reviewsCount={reviewsCount}
-            loading={vmLoading || reviewsLoading}
-          />
-        )}
+        <ProfileReviewsList
+          reviews={reviews}
+          loading={vmLoading && loadedUid !== ownUid}
+          error={vmError}
+          onRetry={handleRetry}
+        />
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
 import { normalizeTimestamp } from './utils/modelUtils.js';
 
+export const PREFERENCE_FIELDS = Object.freeze(['watchlist', 'favorites', 'watched']);
+
 /**
  * User
  * Modello di dominio che rappresenta l'utente dell'applicazione.

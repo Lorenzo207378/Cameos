@@ -1,5 +1,6 @@
 import PropTypes from 'prop-types';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
+import { PREFERENCE_FIELDS } from '../../models/User.js';
 
 /**
  * ProfileTabs
@@ -54,7 +55,7 @@ export default function ProfileTabs({
 }
 
 ProfileTabs.propTypes = {
-  activeSection: PropTypes.oneOf(['watchlist', 'favorites', 'watched']).isRequired,
+  activeSection: PropTypes.oneOf(PREFERENCE_FIELDS).isRequired,
   onSelectSection: PropTypes.func,
   watchlistCount: PropTypes.number,
   favoritesCount: PropTypes.number,

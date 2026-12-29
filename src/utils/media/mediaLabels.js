@@ -158,3 +158,19 @@ export function isExcludedMedia(item, allowGenres = undefined) {
   const title = item.mediaTitle || item.title || item.name || '';
   return NON_NARRATIVE_TITLE_REGEX.test(title);
 }
+
+/**
+ * Filter a list of media references, domain models, or `{ media, review }` entries by media type.
+ * @template T
+ * @param {Array<T>} items
+ * @param {'all'|'movie'|'tv'|'season'|'episode'} filter
+ * @returns {Array<T>}
+ */
+export function filterByMediaType(items, filter) {
+  if (!Array.isArray(items) || filter === 'all') return Array.isArray(items) ? items : [];
+  return items.filter((item) => {
+    if (!item) return false;
+    const entry = /** @type {any} */ (item);
+    return (entry.review?.mediaType || entry.media?.mediaType || entry.mediaType || 'movie') === filter;
+  });
+}

@@ -113,7 +113,7 @@ window.mountStrictModeLifecycleFixture = async () => {
     window.strictViewModel = bound.viewModel;
     return h('div', { id: 'strict-lifecycle-fixture' },
       h('span', { id: 'strict-label' }, label),
-      h('span', { id: 'user-uid' }, bound.uid || 'none'),
+      h('span', { id: 'user-uid' }, bound.currentUser?.uid || 'none'),
       h('span', { id: 'user-loading' }, String(bound.loading)),
       h('button', {
         id: 'trigger-set-state',
@@ -412,8 +412,8 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
     favorites: [watchlistRefs[0], watchlistRefs[1]],
     watched: [watchlistRefs[3], watchlistRefs[7]],
     reviews: [
-      { id: 'r1', mediaType: 'movie', mediaId: 10, targetKey: 'movie:10', rating: 4.5, text: 'Ottimo cameo.', createdAt: '2026-12-20T10:00:00.000Z' },
-      { id: 'r2', mediaType: 'episode', mediaId: 1396, seasonNumber: 5, episodeNumber: 14, targetKey: 'episode:1396:5:14', rating: 5, text: 'Episodio perfetto.', createdAt: '2026-12-21T12:00:00.000Z' }
+      { id: 'r1', mediaType: 'movie', mediaId: 10, targetKey: 'movie:10', mediaTitle: 'Film Profilo', rating: 4.5, text: 'Ottimo cameo.', createdAt: '2026-12-20T10:00:00.000Z' },
+      { id: 'r2', mediaType: 'episode', mediaId: 1396, seasonNumber: 5, episodeNumber: 14, targetKey: 'episode:1396:5:14', mediaTitle: 'Breaking Bad', rating: 5, text: 'Episodio perfetto.', createdAt: '2026-12-21T12:00:00.000Z' }
     ]
   });
   const targetUser = visitorUid
@@ -481,9 +481,9 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
         )))))));
 };
 window.mountFriendsLayoutFixture = async () => {
-  const [{ default: Friends }, { resetSharedViewModels }, { socialRepository }, { User }, { NetworkProvider }] = await Promise.all([
+  const [{ default: Friends }, { default: SearchFriends }, { socialRepository }, { User }, { NetworkProvider }] = await Promise.all([
     import('/src/pages/Friends.jsx'),
-    import('/src/viewmodel/useViewModel.js'),
+    import('/src/pages/SearchFriends.jsx'),
     import('/src/repository/social/SocialRepository.js'),
     import('/src/models/User.js'),
     import('/src/contexts/NetworkContext.jsx')
@@ -493,9 +493,11 @@ window.mountFriendsLayoutFixture = async () => {
       getFriendsProfiles: socialRepository.getFriendsProfiles,
       getIncomingFriendRequests: socialRepository.getIncomingFriendRequests,
       getOutgoingFriendRequests: socialRepository.getOutgoingFriendRequests,
+      sendFriendRequest: socialRepository.sendFriendRequest,
       searchUsersByUsername: socialRepository.searchUsersByUsername
     };
   }
+  window.__friendsFixtureCounters = { loads: 0, searches: 0 };
   const mockFriends = Array.from({ length: 15 }, (_, idx) => new User({
     uid: 'fr_' + idx,
     username: 'Amico ' + (idx + 1),
@@ -508,28 +510,39 @@ window.mountFriendsLayoutFixture = async () => {
     email: 'lorenzo@cameos.app',
     friends: mockFriends.map((f) => f.uid)
   });
-  socialRepository.getFriendsProfiles = async () => mockFriends;
+  socialRepository.getFriendsProfiles = async () => {
+    window.__friendsFixtureCounters.loads += 1;
+    return mockFriends;
+  };
   socialRepository.getIncomingFriendRequests = async () => [];
   socialRepository.getOutgoingFriendRequests = async () => [];
-  socialRepository.searchUsersByUsername = async () => [new User({ uid: 'u_found_1', username: 'MarcoFound' })];
-  window.restoreFriendsLayoutFixture = () => {
-    resetSharedViewModels();
-    if (!window.__origFriendsRepo) return;
-    socialRepository.getFriendsProfiles = window.__origFriendsRepo.getFriendsProfiles;
-    socialRepository.getIncomingFriendRequests = window.__origFriendsRepo.getIncomingFriendRequests;
-    socialRepository.getOutgoingFriendRequests = window.__origFriendsRepo.getOutgoingFriendRequests;
-    socialRepository.searchUsersByUsername = window.__origFriendsRepo.searchUsersByUsername;
-    delete window.__origFriendsRepo;
+  socialRepository.sendFriendRequest = (fromUid, toUid) => new Promise((resolve) => {
+    window.finishFriendRequest = () => resolve({ id: fromUid + '_' + toUid, fromUid, toUid, toUsername: 'MarcoFound' });
+  });
+  socialRepository.searchUsersByUsername = async () => {
+    window.__friendsFixtureCounters.searches += 1;
+    return [new User({ uid: 'u_found_1', username: 'MarcoFound' })];
   };
-  root.render(h(StrictMode, { key: ++generation }, h(MemoryRouter, { initialEntries: ['/friends'] },
+  window.restoreFriendsLayoutFixture = () => {
+    window.setCameosOffline(null);
+    delete window.finishFriendRequest;
+    if (!window.__origFriendsRepo) return;
+    Object.assign(socialRepository, window.__origFriendsRepo);
+    delete window.__origFriendsRepo;
+    delete window.__friendsFixtureCounters;
+  };
+  root.render(h(StrictMode, { key: ++generation }, h(MemoryRouter, { initialEntries: ['/Cameos/friends'] },
     h(NetworkProvider, null,
       h(LanguageProvider, { userProfile: { language: 'it' } },
-        h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, loading: false, logout: async () => {} } },
-          h(DeviceProvider, null, h(Routes, null, h(Route, { path: '/friends', element: h(Friends) })))))))));
+        h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, loading: false, logout: async () => {}, syncProfileFriends: () => {} } },
+          h(DeviceProvider, null, h(Routes, null,
+            h(Route, { path: '/Cameos/friends', element: h(Friends) },
+              h(Route, { path: 'search', element: h(SearchFriends) }))
+          ))))))));
 };
 window.mountReviewStarFixture = async () => {
   const [{ default: ReviewSection }, { Review }, { NetworkProvider }, viewModels] = await Promise.all([
-    import('/src/components/ReviewSection.jsx'),
+    import('/src/components/media/ReviewSection.jsx'),
     import('/src/models/Review.js'),
     import('/src/contexts/NetworkContext.jsx'),
     import('/src/viewmodel/useViewModel.js')
@@ -2921,51 +2934,27 @@ try {
   assert.equal(mobileSeasonMetrics.labelSpans, 0, 'Mobile season preferences must display icons only');
   console.log('PASS TVSeasonsSection equidistant selector, frosted glass desktop/tablet preferences without like, and centered compact mobile group');
 
-  // Profile responsive layout (smooth reviews collapse + independent scroll, desktop/tablet media filter, mobile 2-row carousel, episode card & type icons)
+  // Profile responsive layout (smooth reviews collapse + independent scroll, desktop/tablet media filter without 'all', mobile 2-row carousel, episode card & type icons)
   await viewport(1280, 680);
   await evaluate('window.mountProfileLayoutFixture()');
-  await until('Boolean(document.querySelector(".profile-identity-banner")) && Boolean(document.querySelector(".profile-reviews-column")) && document.querySelectorAll(".media-card").length === 8', 'Profile must render desktop split layout with all 8 watchlist cards');
+  await until('Boolean(document.querySelector(".profile-identity-banner")) && Boolean(document.querySelector(".profile-reviews-column")) && document.querySelectorAll(".media-card").length === 3', 'Profile must render desktop split layout with default Film filter (3 movie cards)');
   await sleep(450); // Wait for iosPageEnter (380ms) translateY animation to finish before measuring vertical positions.
   try {
     const tabLabels = await evaluate('Array.from(document.querySelectorAll(".profile-tabs [role=tab]"), (el) => el.textContent.trim())');
     assert.equal(tabLabels.length, 3, 'Profile must only expose 3 collection tabs without Votati');
     assert.equal(tabLabels.some((txt) => txt.includes('Votati') || txt.includes('Voted')), false, 'Votati tab must be removed');
 
-    const cardChecks = await evaluate(`(() => {
-      const epCard = document.querySelector('.media-card--episode');
-      const epSeries = epCard.querySelector('.media-card-episode-series');
-      const epTitle = epCard.querySelector('.media-card-episode-title');
-      const epMeta = epCard.querySelector('.media-card-meta');
+    const movieCardChecks = await evaluate(`(() => {
       const movieCard = Array.from(document.querySelectorAll('.media-card')).find((el) => el.querySelector('.media-card-type.bg-success'));
-      const seriesCard = Array.from(document.querySelectorAll('.media-card')).find((el) => el.querySelector('.media-card-type.bg-primary'));
-      const seasonCard = Array.from(document.querySelectorAll('.media-card')).find((el) => el.querySelector('.media-card-type--season'));
       return {
-        epHasCameoBadge: Boolean(epCard.querySelector('.bi-eye-fill')),
-        movieHasCameoBadge: Boolean(movieCard?.querySelector('.bi-eye-fill')),
-        epHasRatingBadge: Boolean(epCard.querySelector('.bi-star-fill')),
-        movieHasRatingBadge: Boolean(movieCard?.querySelector('.bi-star-fill')),
-        seriesHasRatingBadge: Boolean(seriesCard?.querySelector('.bi-star-fill')),
-        seasonHasRatingBadge: Boolean(seasonCard?.querySelector('.bi-star-fill')),
-        epSeriesText: epSeries?.textContent.trim(),
-        epTitleText: epTitle?.textContent.trim(),
-        epTitleSingleLineClamped: Boolean(epTitle && epTitle.scrollWidth > epTitle.clientWidth && epTitle.getBoundingClientRect().height <= 24),
-        epMetaText: epMeta?.textContent.trim(),
-        movieIcon: Boolean(movieCard?.querySelector('.media-card-type .bi-film')),
-        seriesIcon: Boolean(seriesCard?.querySelector('.media-card-type .bi-tv')),
-        seasonIcon: Boolean(seasonCard?.querySelector('.media-card-type--season .bi-layers')),
-        episodeIcon: Boolean(epCard.querySelector('.media-card-type--episode .bi-play-btn')),
-        seasonBg: seasonCard ? getComputedStyle(seasonCard.querySelector('.media-card-type--season')).backgroundColor : '',
-        episodeBg: getComputedStyle(epCard.querySelector('.media-card-type--episode')).backgroundColor
+        hasCameoBadge: Boolean(movieCard?.querySelector('.bi-eye-fill')),
+        hasRatingBadge: Boolean(movieCard?.querySelector('.bi-star-fill')),
+        movieIcon: Boolean(movieCard?.querySelector('.media-card-type .bi-film'))
       };
     })()`);
-    assert.equal(cardChecks.epHasCameoBadge, false, 'Profile episode cards must not render the Cameo pill');
-    assert.equal(cardChecks.movieHasCameoBadge, false, 'Profile movie cards must not render the Cameo pill');
-    assert.equal(cardChecks.epHasRatingBadge || cardChecks.movieHasRatingBadge || cardChecks.seriesHasRatingBadge || cardChecks.seasonHasRatingBadge, false, 'Profile cards must not render rating badges');
-    assert.equal(cardChecks.epSeriesText, 'The Big Bang Theory');
-    assert.equal(cardChecks.epTitleSingleLineClamped, true, 'Long episode titles must clamp to a single line with ellipsis');
-    assert.equal(cardChecks.epMetaText, 'Stagione 3 • Episodio 16');
-    assert.equal(cardChecks.movieIcon && cardChecks.seriesIcon && cardChecks.seasonIcon && cardChecks.episodeIcon, true, 'All 4 media types must display icons matching the filter menu');
-    assert.notEqual(cardChecks.seasonBg, cardChecks.episodeBg, 'Season and episode badges must have distinct colors');
+    assert.equal(movieCardChecks.hasCameoBadge, false, 'Profile movie cards must not render the Cameo pill');
+    assert.equal(movieCardChecks.hasRatingBadge, false, 'Profile movie cards must not render rating badges');
+    assert.equal(movieCardChecks.movieIcon, true, 'Movie cards must display the film icon');
 
     for (const width of [1280, 820]) {
       await viewport(width, 680);
@@ -3015,7 +3004,7 @@ try {
       assert.equal(beforeToggle.filterSameRow, true, `Media filter box must align inline with ProfileTabs at ${width}px`);
       assert.equal(beforeToggle.filterRightOfTabs, true, `Media filter box must sit right of ProfileTabs without overlap at ${width}px`);
       assert.equal(beforeToggle.filterLabelLeftOfTrigger, true, `Current filter label must sit to the left of filter pill at ${width}px`);
-      assert.equal(beforeToggle.filterLabelText, 'Tutti', `Default filter choice must be Tutti at ${width}px`);
+      assert.equal(beforeToggle.filterLabelText, 'Film', `Default preference filter choice must be Film at ${width}px`);
       assert.equal(beforeToggle.filterLabelColor, 'rgb(16, 185, 129)', 'Current filter label must use unified emerald success green');
       assert.ok(beforeToggle.splitTransition.includes('grid-template-columns'), 'Split layout must transition grid-template-columns smoothly');
       assert.ok(beforeToggle.docOverflow <= 1, `Split layout must keep outer document free of scrollbar at ${width}px (overflow ${beforeToggle.docOverflow})`);
@@ -3090,34 +3079,78 @@ try {
     await until('document.querySelector("#profile-tab-watchlist")?.getAttribute("aria-selected") === "true"', 'Restoring Watchlist tab');
     await evaluate('document.querySelector(".profile-main-column").scrollTop = 0');
 
-    // Filter dropdown options & cross-list filtering + navigation into ProfileMediaCategory with pre-applied filter + ephemeral local filter
+    // Filter dropdown options (4 preference types, no 'Tutti') & cross-list filtering + episode/season/series card checks
     await viewport(1280, 760);
     await evaluate('document.querySelector(".profile-tabs-toolbar .profile-filter-trigger").click()');
-    await until('document.querySelectorAll(".profile-filter-item").length === 5', 'Filter dropdown must render 5 media filter options');
+    await until('document.querySelectorAll(".profile-filter-item").length === 4', 'Preference filter dropdown must render 4 media filter options without Tutti');
     const filterOptionTexts = await evaluate('Array.from(document.querySelectorAll(".profile-filter-item"), (el) => el.textContent.trim())');
-    assert.deepEqual(filterOptionTexts, ['Tutti', 'Film', 'Serie TV', 'Stagioni', 'Episodi'], 'Filter dropdown options must match requested Italian labels');
-    await evaluate('document.querySelectorAll(".profile-filter-item")[4].click()');
-    await until('document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Episodi" && document.querySelectorAll(".media-card").length === 2', 'Selecting Episodi must filter cards and update green label');
+    assert.deepEqual(filterOptionTexts, ['Film', 'Serie TV', 'Stagioni', 'Episodi'], 'Filter dropdown options must match requested Italian labels without Tutti');
+
+    // Reviews filter dropdown keeps 'Tutti' (5 options)
+    await evaluate('document.querySelector(".profile-reviews-header .profile-filter-trigger").click()');
+    await until('document.querySelectorAll(".profile-reviews-header .profile-filter-item").length === 5', 'Reviews filter dropdown must keep Tutti (5 options)');
+    await evaluate('document.querySelector(".profile-reviews-header .profile-filter-trigger").click()');
+
+    // Switch preference filter to Serie TV -> Stagioni -> Episodi and verify icons & distinct badge colors
+    await evaluate('document.querySelector(".profile-tabs-toolbar .profile-filter-trigger").click()');
+    await until('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item").length === 4', 'Re-open preference filter dropdown');
+    await evaluate('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item")[1].click()');
+    await until('document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Serie TV" && document.querySelectorAll(".media-card").length === 2', 'Selecting Serie TV must show 2 series');
+    assert.equal(await evaluate('Boolean(document.querySelector(".media-card-type .bi-tv"))'), true);
+
+    await evaluate('document.querySelector(".profile-tabs-toolbar .profile-filter-trigger").click()');
+    await until('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item").length === 4', 'Open preference filter for seasons');
+    await evaluate('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item")[2].click()');
+    await until('document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Stagioni" && document.querySelectorAll(".media-card").length === 1', 'Selecting Stagioni must show 1 season');
+    const seasonChecks = await evaluate('({ icon: Boolean(document.querySelector(".media-card-type--season .bi-layers")), bg: getComputedStyle(document.querySelector(".media-card-type--season")).backgroundColor, hasRating: Boolean(document.querySelector(".media-card .bi-star-fill")) })');
+    assert.equal(seasonChecks.icon, true);
+    assert.equal(seasonChecks.hasRating, false);
+
+    await evaluate('document.querySelector(".profile-tabs-toolbar .profile-filter-trigger").click()');
+    await until('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item").length === 4', 'Open preference filter for episodes');
+    await evaluate('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item")[3].click()');
+    await until('document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Episodi" && document.querySelectorAll(".media-card").length === 2', 'Selecting Episodi must filter cards and update green label');
+    const epChecks = await evaluate(`(() => {
+      const epCard = document.querySelector('.media-card--episode');
+      const epTitle = epCard.querySelector('.media-card-episode-title');
+      return {
+        hasCameoBadge: Boolean(epCard.querySelector('.bi-eye-fill')),
+        hasRatingBadge: Boolean(epCard.querySelector('.bi-star-fill')),
+        seriesText: epCard.querySelector('.media-card-episode-series')?.textContent.trim(),
+        singleLineClamped: Boolean(epTitle && epTitle.scrollWidth > epTitle.clientWidth && epTitle.getBoundingClientRect().height <= 24),
+        metaText: epCard.querySelector('.media-card-meta')?.textContent.trim(),
+        icon: Boolean(epCard.querySelector('.media-card-type--episode .bi-play-btn')),
+        bg: getComputedStyle(epCard.querySelector('.media-card-type--episode')).backgroundColor
+      };
+    })()`);
+    assert.equal(epChecks.hasCameoBadge, false, 'Profile episode cards must not render the Cameo pill');
+    assert.equal(epChecks.hasRatingBadge, false, 'Profile episode cards must not render rating badges');
+    assert.equal(epChecks.seriesText, 'The Big Bang Theory');
+    assert.equal(epChecks.singleLineClamped, true, 'Long episode titles must clamp to a single line with ellipsis');
+    assert.equal(epChecks.metaText, 'Stagione 3 • Episodio 16');
+    assert.equal(epChecks.icon, true);
+    assert.notEqual(seasonChecks.bg, epChecks.bg, 'Season and episode badges must have distinct colors');
+
     const filteredTabs = await evaluate('Array.from(document.querySelectorAll(".profile-tabs [role=tab]"), (el) => el.textContent.trim())');
     assert.equal(filteredTabs[0], 'Watchlist (2)', 'Filter must apply to Watchlist count');
     assert.equal(filteredTabs[1], 'Preferiti (1)', 'Filter must apply to Preferiti count');
     assert.equal(filteredTabs[2], 'Watched (1)', 'Filter must apply to Watched count');
 
     // Language switch IT -> EN on Profile must NOT refetch user doc on Firestore or trigger duplicate updateUser write,
-    // and must re-hydrate media lists in the newly selected language via Repository cache/network
+    // and must reload ONLY the active Episodi list (2 episodes + 2 parent series = 4 calls)
     const countsBeforeLangSwitch = await evaluate('({ ...window.__profileCounters })');
     await evaluate('Array.from(document.querySelectorAll(".profile-lang-option")).find((el) => el.textContent.includes("EN")).click()');
-    await until(`document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Episodes" && window.__profileCounters.mediaCalls === ${countsBeforeLangSwitch.mediaCalls + 11}`, 'Language switch must update filter label live to EN and re-hydrate deduplicated media lists in EN');
+    await until(`document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Episodes" && window.__profileCounters.mediaCalls === ${countsBeforeLangSwitch.mediaCalls + 4}`, 'Language switch must update filter label live to EN and reload active episode list in EN');
     await sleep(80);
     const countsAfterLangSwitch = await evaluate('({ ...window.__profileCounters })');
     assert.equal(countsAfterLangSwitch.getUser, countsBeforeLangSwitch.getUser, 'Language switch must not re-fetch user profile from Firestore');
-    assert.equal(countsAfterLangSwitch.mediaCalls, countsBeforeLangSwitch.mediaCalls + 11, 'Language switch must re-hydrate each deduplicated media target once (3 movies + 2 tv + 1 season + 2 episodes + 3 parent series)');
-    assert.equal(countsAfterLangSwitch.updateUser, 0, 'Profile must not trigger duplicate UserViewModel.switchLanguage write');
-    // Restore IT for subsequent Italian label assertions and wait for IT re-hydration before navigating
+    assert.equal(countsAfterLangSwitch.mediaCalls, countsBeforeLangSwitch.mediaCalls + 4, 'Language switch must reload only active filtered list (2 episodes + 2 parent series)');
+    assert.equal(countsAfterLangSwitch.updateUser, 0, 'Profile must not trigger duplicate updateUser write');
+    // Restore IT for subsequent Italian label assertions and wait for IT reload before navigating
     await evaluate('Array.from(document.querySelectorAll(".profile-lang-option")).find((el) => el.textContent.includes("IT")).click()');
-    await until(`document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Episodi" && window.__profileCounters.mediaCalls === ${countsBeforeLangSwitch.mediaCalls + 22}`, 'Switching back to IT must update labels live and settle IT media lists');
+    await until(`document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Episodi" && window.__profileCounters.mediaCalls === ${countsBeforeLangSwitch.mediaCalls + 8}`, 'Switching back to IT must update labels live and settle IT list');
 
-    // Navigating from filtered Profile into ProfileMediaCategory must reuse sharedUserVM (0 fetches) and inherit ?type=episode
+    // Navigating from filtered Profile into ProfileMediaCategory must reuse shared User/Series ViewModels (0 fetches) and inherit ?type=episode
     const countsBeforeCategory = await evaluate('({ ...window.__profileCounters })');
     await evaluate('document.querySelector(".profile-collection-panel a[href*=\\"/profile/collection/watchlist\\"]").click()');
     await until('Boolean(document.querySelector(".media-category-page")) && document.querySelectorAll(".media-category-grid .media-card").length === 2', 'ProfileMediaCategory must render MediaCategoryLayout pre-filtered to 2 episodes');
@@ -3137,11 +3170,11 @@ try {
 
     // Changing filter locally in ProfileMediaCategory affects only that page and does not persist after leaving
     await evaluate('document.querySelector(".media-category-header-actions .profile-filter-trigger").click()');
-    await until('document.querySelectorAll(".profile-filter-item").length === 5', 'Category filter dropdown must open');
-    await evaluate('document.querySelectorAll(".profile-filter-item")[1].click()');
+    await until('document.querySelectorAll(".profile-filter-item").length === 4', 'Category filter dropdown must open with 4 options');
+    await evaluate('document.querySelectorAll(".profile-filter-item")[0].click()');
     await until('document.querySelectorAll(".media-category-grid .media-card").length === 3 && document.querySelector(".media-category-header-actions .profile-filter-current-label")?.textContent.trim() === "Film"', 'Local category filter must switch grid to 3 movies');
     await evaluate('document.querySelector(".media-category-page .back-btn").click()');
-    await until('Boolean(document.querySelector(".profile-identity-banner")) && document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Tutti" && document.querySelectorAll(".media-card").length === 8', 'Leaving ProfileMediaCategory must not persist its local filter change');
+    await until('Boolean(document.querySelector(".profile-identity-banner")) && document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Film" && document.querySelectorAll(".media-card").length === 3', 'Leaving ProfileMediaCategory must reset Profile back to default Film filter');
 
     // Invalid :collection slug in ProfileMediaCategory must show PageNotFound with 0 fetches
     await evaluate('window.mountProfileLayoutFixture({ initialEntry: "/Cameos/profile/collection/voted" })');
@@ -3150,9 +3183,9 @@ try {
     assert.equal(invalidCollectionCounts.getUser, 0, 'Invalid collection must trigger zero getUser calls');
     assert.equal(invalidCollectionCounts.mediaCalls, 0, 'Invalid collection must trigger zero media resolutions');
 
-    // Remounting Profile must reset filter back to Tutti
+    // Remounting Profile must reset filter back to Film
     await evaluate('window.mountProfileLayoutFixture()');
-    await until('document.querySelector(".profile-filter-current-label")?.textContent.trim() === "Tutti" && document.querySelectorAll(".media-card").length === 8', 'Re-entering Profile must reset media filter back to Tutti');
+    await until('document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Film" && document.querySelectorAll(".media-card").length === 3', 'Re-entering Profile must reset media filter back to Film');
 
     await viewport(375, 812);
     await until('Boolean(document.querySelector(".profile-top-bar .profile-mobile-reviews-btn"))', 'Mobile profile layout must mount top-bar reviews CTA');
@@ -3170,6 +3203,9 @@ try {
       const labelText = document.querySelector('.profile-identity-main .profile-friends-stat-label')?.textContent.trim();
       const mobileItems = Array.from(document.querySelectorAll('.media-carousel-item')).map((el) => el.getBoundingClientRect());
       const distinctRows = new Set(mobileItems.map((r) => Math.round(r.top / 10))).size;
+      const toolbarRect = document.querySelector('.profile-tabs-toolbar')?.getBoundingClientRect();
+      const tabsRect = document.querySelector('.profile-tabs-toolbar .profile-tabs')?.getBoundingClientRect();
+      const filterRect = document.querySelector('.profile-tabs-toolbar .profile-filter-box')?.getBoundingClientRect();
       return {
         reviewsInTopRight: reviewsBtn.left > backBtn.right,
         reviewsBtnText: reviewsBtnEl.textContent.trim(),
@@ -3182,7 +3218,11 @@ try {
         labelText,
         hasTwoRowTrack: Boolean(document.querySelector('.media-carousel-track-two-rows')),
         distinctRows,
-        filterHidden: !document.querySelector('.profile-filter-box'),
+        filterVisibleBelowRight: Boolean(
+          toolbarRect && tabsRect && filterRect
+          && filterRect.top >= tabsRect.bottom - 1
+          && Math.abs(filterRect.right - toolbarRect.right) <= 2
+        ),
         mobileEpHasCameoBadge: Boolean(document.querySelector('.media-card--episode .bi-eye-fill'))
       };
     })()`);
@@ -3197,13 +3237,13 @@ try {
     assert.equal(mobileProfileMetrics.labelText, 'Amici');
     assert.equal(mobileProfileMetrics.hasTwoRowTrack, true, 'Mobile profile media carousel must use two-row track');
     assert.equal(mobileProfileMetrics.distinctRows, 2, 'Mobile profile media carousel must render 2 distinct rows');
-    assert.equal(mobileProfileMetrics.filterHidden, true, 'Desktop/tablet filter box must stay hidden on mobile');
+    assert.equal(mobileProfileMetrics.filterVisibleBelowRight, true, 'Mobile ProfileMediaFilter must stay visible below preference pills aligned to the right');
     assert.equal(mobileProfileMetrics.mobileEpHasCameoBadge, false, 'Mobile episode card must not render Cameo pill');
 
     // Visitor mode: reviews section stays collapsed/omitted with zero references on desktop and mobile
     await viewport(1280, 760);
     await evaluate('window.mountProfileLayoutFixture({ visitorUid: "u_visitor_other" })');
-    await until('document.querySelector(".profile-username")?.textContent.trim() === "Marco" && document.querySelectorAll(".media-card").length === 8', 'Visitor profile must load target user collections');
+    await until('document.querySelector(".profile-username")?.textContent.trim() === "Marco" && document.querySelectorAll(".media-card").length === 3', 'Visitor profile must load target user Film collection by default');
     const visitorDesktop = await evaluate(`(() => {
       const layout = document.querySelector('.profile-split-layout');
       const main = document.querySelector('.profile-main-column');
@@ -3224,7 +3264,7 @@ try {
     assert.equal(visitorDesktop.mentionsReviews, false, 'Visitor profile must not display any reference to reviews on desktop');
 
     await viewport(375, 812);
-    await until('!document.querySelector(".profile-filter-box")', 'Visitor profile must switch to mobile layout');
+    await until('Boolean(document.querySelector(".media-carousel-track-two-rows"))', 'Visitor profile must switch to mobile layout');
     const visitorMobile = await evaluate(`(() => ({
       hasReviewsCol: Boolean(document.querySelector('.profile-reviews-column')),
       hasExpandBtn: Boolean(document.querySelector('.profile-reviews-expand-btn')),
@@ -3265,7 +3305,8 @@ try {
           hasSideSearchFilter: Boolean(panel.querySelector('.friends-search-panel .navbar-search-filter')),
           hasSideSearchButton: Boolean(panel.querySelector('.friends-search-panel button[type="submit"]')),
           hasCollapseControl: Boolean(document.querySelector('.friends-search-collapse-btn, .friends-search-expand-btn')),
-          hasHeaderSearchOnDesktop: Boolean(document.querySelector('.friends-hero-search')),
+          hasMobileSearchBtnOnDesktop: Boolean(document.querySelector('.friends-mobile-search-btn')),
+          hasFriendsFilterBox: Boolean(main.querySelector('.friends-filter-box .friends-filter-input')),
           docOverflow: document.documentElement.scrollHeight - document.documentElement.clientHeight,
           scrolled,
           panelDelta: Math.abs(topAfter - topBefore)
@@ -3284,14 +3325,28 @@ try {
       assert.equal(searchLayout.btnPadLeft, 0, 'SearchBar icon button must not add extra horizontal padding');
       assert.equal(searchLayout.btnPadRight, 0, 'SearchBar icon button must not add extra horizontal padding');
       assert.equal(friendsMetrics.hasCollapseControl, false, 'Friends right search section must stay fixed and non-collapsible');
-      assert.equal(friendsMetrics.hasHeaderSearchOnDesktop, false, 'Friends desktop/tablet header must not duplicate mobile SearchUsers input');
+      assert.equal(friendsMetrics.hasMobileSearchBtnOnDesktop, false, 'Friends desktop/tablet header must not show mobile SearchFriends button');
+      assert.equal(friendsMetrics.hasFriendsFilterBox, true, 'Friends desktop/tablet section must render local friends filter box');
       assert.ok(friendsMetrics.docOverflow <= 1, `Friends split layout must not produce outer document scroll at ${width}px (overflow ${friendsMetrics.docOverflow})`);
       assert.ok(friendsMetrics.scrolled > 0, `Friends main column must scroll independently at ${width}px`);
       assert.ok(friendsMetrics.panelDelta <= 1, `Friends right search panel must stay fixed while main column scrolls at ${width}px (delta ${friendsMetrics.panelDelta})`);
     }
 
-    // Verify search results render inline as a scrollable list without a floating box
+    // Verify local friends filter box filters friends in memory without remote searches
     await viewport(1280, 620);
+    const searchesBeforeFilter = await evaluate('window.__friendsFixtureCounters.searches');
+    await evaluate(`(() => {
+      const input = document.querySelector('.friends-filter-input');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, 'amico 12');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await until('document.querySelectorAll(".friend-ticket-card").length === 1', 'Local friends filter must narrow grid to matching friend');
+    assert.equal(await evaluate('window.__friendsFixtureCounters.searches'), searchesBeforeFilter, 'Local friends filter must not trigger remote searchUsersByUsername');
+    await evaluate('document.querySelector(".friends-filter-clear").click()');
+    await until('document.querySelectorAll(".friend-ticket-card").length === 15', 'Clearing local friends filter must restore all friends');
+
+    // Verify search results render inline as a scrollable list without a floating box
     await evaluate(`(() => {
       const input = document.querySelector('.friends-search-panel .friends-searchbar .input-navbar');
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -3310,7 +3365,14 @@ try {
     assert.equal(resultsBox.overflowY, 'auto', 'Search results list must scroll independently');
 
     await viewport(375, 812);
-    await until('!document.querySelector(".friends-search-column") && Boolean(document.querySelector(".friends-hero-search"))', 'Friends mobile layout must keep single-column header SearchUsers');
+    await until('!document.querySelector(".friends-search-column") && Boolean(document.querySelector(".friends-mobile-search-btn")) && Boolean(document.querySelector(".friends-filter-box"))', 'Friends mobile layout must render local friends filter box and top-right SearchFriends button');
+    const mobileFriendsBar = await evaluate(`(() => {
+      const back = document.querySelector('.friends-top-bar .back-btn').getBoundingClientRect();
+      const btn = document.querySelector('.friends-top-bar .friends-mobile-search-btn').getBoundingClientRect();
+      return { rightOfBack: btn.left > back.right, hasInlineSearchBar: Boolean(document.querySelector('.friends-searchbar')) };
+    })()`);
+    assert.equal(mobileFriendsBar.rightOfBack, true, 'Mobile search users button must sit on the right of the top bar');
+    assert.equal(mobileFriendsBar.hasInlineSearchBar, false, 'Friends mobile main page must replace inline SearchBar with local filter box');
 
     // Empty incoming/outgoing tabs must have no top separator and no background gradient
     for (const tabLabel of ['Richieste Ricevute', 'Richieste Inviate']) {
@@ -3321,6 +3383,32 @@ try {
       assert.equal(emptyStyle.backgroundImage, 'none', `${tabLabel} empty state must have no background gradient`);
       assert.equal(emptyStyle.backgroundColor, 'rgba(0, 0, 0, 0)', `${tabLabel} empty state must have transparent background`);
     }
+
+    // Mobile SearchFriends navigation must reuse shared SocialViewModel with zero extra loadSocialData calls
+    const loadsBeforeSearchPage = await evaluate('window.__friendsFixtureCounters.loads');
+    await evaluate('document.querySelector(".friends-mobile-search-btn").click()');
+    await until('Boolean(document.querySelector(".friends-search-page .friends-searchbar"))', 'Clicking mobile search CTA must open SearchFriends page');
+    assert.equal(await evaluate('window.__friendsFixtureCounters.loads'), loadsBeforeSearchPage, 'Navigating from Friends to SearchFriends must not repeat loadSocialData');
+    await evaluate(`(() => {
+      const input = document.querySelector('.friends-search-page .friends-searchbar .input-navbar');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, 'mar');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await evaluate('document.querySelector(".friends-search-page .friends-searchbar .navSearchBar-button").click()');
+    await until('Boolean(document.querySelector(".friends-search-page .friends-search-result-row"))', 'SearchFriends page must display remote search results below SearchBar');
+    await evaluate('document.querySelector(".friends-search-result-row button").click()');
+    await evaluate('document.querySelector(".friends-search-page .back-btn").click()');
+    await until('Boolean(document.querySelector(".friends-tabs-bar"))', 'Back must restore Friends');
+    await evaluate('window.finishFriendRequest()');
+    await until('document.querySelector(".friend-ticket-card")?.textContent.includes("MarcoFound")', 'Returning to outgoing requests must preserve a pending send');
+    assert.equal(await evaluate('window.__friendsFixtureCounters.loads'), loadsBeforeSearchPage, 'Back must not reload social data');
+
+    await evaluate('window.setCameosOffline(true)');
+    await until('document.querySelectorAll(".friends-page [role=alert]").length === 1 && !document.querySelector(".friends-tabs-bar, .friend-ticket-card")', 'Offline Friends must hide lists and show a single notice');
+    await evaluate('window.setCameosOffline(false)');
+    await until('Boolean(document.querySelector(".friends-tabs-bar"))', 'Reconnection must reload the lists');
+    assert.equal(await evaluate('window.__friendsFixtureCounters.loads'), loadsBeforeSearchPage + 1);
   } finally {
     await evaluate('window.restoreFriendsLayoutFixture()');
   }

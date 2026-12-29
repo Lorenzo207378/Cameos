@@ -163,63 +163,31 @@ async function main() {
   assert.ok(Array.isArray(actorAllCameos) && actorAllCameos.length > 0, 'extractAllActorCareerCameos must derive a non-empty array from loaded Person');
   console.log(`extractAllActorCareerCameos: ${actorAllCameos.length} camei derivati in memoria`);
 
-  // 4. UserViewModel (Profilo, Preferenze Leggere, Risoluzione Media, Amicizie, Recensioni)
+  // 4. UserViewModel (Profilo e Preferenze Leggere) + risoluzione media nei ViewModel dedicati
   divider('4. USER VIEWMODEL: Gestione Profilo, Rete Sociale e Recensioni');
-  const userVm = new UserViewModel(userRepo, {
-    movieRepository: movieRepo,
-    seriesRepository: seriesRepo,
-    language: 'it-IT'
-  });
+  const userVm = new UserViewModel(userRepo, { language: 'it-IT' });
+  const refMovieVm = new MovieViewModel(movieRepo, { language: 'it-IT' });
+  const refSeriesVm = new SeriesViewModel(seriesRepo, { language: 'it-IT' });
   await userRepo.saveUser({ uid: 'uid_vm_2', email: 'friend@cameos.app' }, 'friend_user');
-  await userVm.saveUser({ uid: 'uid_vm_1', email: 'test@cameos.app' }, 'cameo_fan');
+  await userRepo.saveUser({ uid: 'uid_vm_1', email: 'test@cameos.app' }, 'cameo_fan');
+  await userVm.loadUser('uid_vm_1');
   assert.ok(userVm.state.currentUser instanceof User, 'currentUser must be User instance');
 
-  await userVm.switchLanguage('en');
+  userVm.setLanguage('en');
   assert.equal(userVm.state.language, 'en-US', 'Language must normalize and update to en-US');
 
-  await userVm.toggleWatchlist({ id: 299534, mediaType: 'movie' });
-  assert.equal(userVm.state.watchlist.length, 1, 'toggleWatchlist (add) must add item');
+  await userVm.togglePreference('watchlist', { id: 299534, mediaType: 'movie' });
+  assert.equal(userVm.state.currentUser?.watchlist.length, 1, 'togglePreference watchlist (add) must add item');
 
-  await userVm.toggleFavorite({ id: 1418, mediaType: 'tv' });
-  assert.equal(userVm.state.favorites.length, 1, 'toggleFavorite (add) must add item');
+  await userVm.togglePreference('favorites', { id: 1418, mediaType: 'tv' });
+  assert.equal(userVm.state.currentUser?.favorites.length, 1, 'togglePreference favorites (add) must add item');
 
-  await userVm._hydrateUserMediaLists();
-  assert.ok(userVm.state.resolvedWatchlist[0] instanceof Movie, 'hydrateUserMediaLists must resolve movie ID to Movie instance');
-  assert.ok(userVm.state.resolvedFavorites[0] instanceof Series, 'hydrateUserMediaLists must resolve series ID to Series instance');
+  const resolvedMovies = await refMovieVm.loadMoviesFromRefs('profile:uid_vm_1:watchlist:movie', userVm.state.currentUser?.watchlist || [], { language: 'it-IT' });
+  const resolvedSeries = await refSeriesVm.loadSeriesMediaFromRefs('profile:uid_vm_1:favorites:tv', userVm.state.currentUser?.favorites || [], { language: 'it-IT' });
+  assert.ok(resolvedMovies[0] instanceof Movie, 'loadMoviesFromRefs must resolve movie ID to Movie instance');
+  assert.ok(resolvedSeries[0] instanceof Series, 'loadSeriesMediaFromRefs must resolve series ID to Series instance');
 
-  const resolvedKeys = [];
-  const hydrationMovie = new Movie({ id: 101, title: 'Hydrated movie' });
-  const hydrationEpisode = new Episode({ seriesId: 1418, seasonNumber: 3, episodeNumber: 16, name: 'Hydrated episode' });
-  const hydrationVm = new UserViewModel(userRepo, {
-    movieRepository: /** @type {any} */ ({
-      getMovieDetails: async ({ movieId }) => {
-        resolvedKeys.push(`movie:${movieId}`);
-        return hydrationMovie;
-      }
-    }),
-    seriesRepository: /** @type {any} */ ({
-      getEpisodeDetails: async ({ seriesId, seasonNumber, episodeNumber }) => {
-        resolvedKeys.push(`episode:${seriesId}:${seasonNumber}:${episodeNumber}`);
-        return hydrationEpisode;
-      },
-      getSeriesDetails: async () => null
-    })
-  });
-  hydrationVm.syncFromUser(new User({
-    uid: 'uid_hydration_test',
-    watchlist: [{ mediaType: 'movie', mediaId: 101 }],
-    favorites: [{ mediaType: 'movie', mediaId: 101 }],
-    watched: [{ mediaType: 'episode', mediaId: 1418, seasonNumber: 3, episodeNumber: 16 }],
-    reviews: [{ targetKey: 'movie:101', id: 'review-101' }]
-  }));
-  await hydrationVm._hydrateUserMediaLists();
-  assert.equal(resolvedKeys.length, 2, 'The same target across profile lists must only be resolved once');
-  assert.equal(hydrationVm.state.resolvedWatchlist.length, 1);
-  assert.equal(hydrationVm.state.resolvedFavorites.length, 1);
-  assert.equal(hydrationVm.state.resolvedWatched.length, 1);
-  assert.equal(hydrationVm.state.resolvedReviews.length, 1);
-
-  console.log(`UserViewModel: utente "${userVm.state.currentUser.username}" | watchlist: ${userVm.state.watchlist.length}`);
+  console.log(`UserViewModel: utente "${userVm.state.currentUser.username}" | watchlist: ${userVm.state.currentUser.watchlist.length}`);
 
   // 5. HomeViewModel (Parallel Aggregation + Offline Fallback)
   // HomeViewModel was removed: the current pages load their feeds through MovieViewModel and SeriesViewModel.
@@ -293,10 +261,10 @@ async function main() {
     watched: [],
     reviews: []
   });
-  await visitorVm.loadVisitorProfile('uid_foreign_visitor');
+  await visitorVm.loadUser('uid_foreign_visitor', { isVisitor: true });
   assert.equal(visitorVm.state.currentUser?.uid, 'uid_foreign_visitor');
   assert.equal(visitorVm.state.language, 'it-IT');
-  assert.equal(visitorVm.state.watchlist.length, 1);
+  assert.equal(visitorVm.state.currentUser?.watchlist.length, 1);
   const failingSocialVm = new SocialViewModel(/** @type {any} */ ({
     searchUsersByUsername: async () => {
       throw new Error('Missing or insufficient permissions.');
@@ -305,20 +273,70 @@ async function main() {
   await failingSocialVm.searchUsers('third', 'uid_vm_1');
   assert.equal(failingSocialVm.state.searchResults.length, 0);
   assert.match(String(failingSocialVm.state.searchError), /Missing or insufficient permissions/);
-  assert.equal(failingSocialVm.state.error, failingSocialVm.state.searchError);
+  assert.equal(failingSocialVm.state.error, null, 'Search failures must stay isolated in searchError without polluting global error');
   failingSocialVm.clearError();
   assert.equal(failingSocialVm.state.error, null);
   assert.equal(failingSocialVm.state.searchError, null);
-  console.log('SocialViewModel verificato (richieste in entrata e uscita, ricerca online e propagazione errori).');
+
+  let attempts = 0;
+  const retryVm = new SocialViewModel(/** @type {any} */ ({
+    getIncomingFriendRequests: async () => {
+      if (++attempts === 1) throw new Error('Load failed');
+      return [{ id: 'alice_bob', fromUid: 'alice', toUid: 'bob' }];
+    },
+    getOutgoingFriendRequests: async () => [],
+    getFriendsProfiles: async () => []
+  }));
+  await retryVm.loadSocialData('bob');
+  assert.equal(retryVm.state.activeUid, null);
+  assert.equal(retryVm.state.error, 'Load failed');
+  await retryVm.loadSocialData('bob');
+  assert.equal(retryVm.state.activeUid, 'bob');
+  assert.equal(retryVm.state.error, null);
+  assert.equal(retryVm.state.incomingRequests[0].fromUid, 'alice');
+
+  // Concurrent sendFriendRequest on distinct targets preserves both outgoing requests;
+  // loadSocialData('') invalidates in-flight loads; account switch discards stale mutations;
+  // mutations are blocked while initial loadSocialData is pending.
+  let resolveSlowLoad;
+  const slowLoad = new Promise((resolve) => { resolveSlowLoad = resolve; });
+  let resolveSlowSend;
+  const slowSend = new Promise((resolve) => { resolveSlowSend = resolve; });
+  const raceSocialVm = new SocialViewModel(/** @type {any} */ ({
+    getIncomingFriendRequests: async () => slowLoad,
+    getOutgoingFriendRequests: async () => [],
+    getFriendsProfiles: async () => [],
+    sendFriendRequest: async (from, to) => (to === 'bob_slow'
+      ? slowSend
+      : { id: `${from}_${to}`, fromUid: from, toUid: to })
+  }));
+  const [reqA, reqB] = await Promise.all([
+    raceSocialVm.sendFriendRequest('alice', 'target_a'),
+    raceSocialVm.sendFriendRequest('alice', 'target_b')
+  ]);
+  assert.ok(reqA && reqB);
+  assert.equal(raceSocialVm.state.outgoingRequests.length, 2, 'Per-entity operationKey must preserve concurrent friend requests');
+
+  const pendingSendBeforeSwitch = raceSocialVm.sendFriendRequest('alice', 'bob_slow');
+  const pendingLoad = raceSocialVm.loadSocialData('carol');
+  assert.equal(await raceSocialVm.sendFriendRequest('carol', 'target_c'), null, 'Mutations must be blocked while loadSocialData is pending');
+  await raceSocialVm.loadSocialData('');
+  resolveSlowLoad([{ id: 'stale_inc', fromUid: 'x', toUid: 'carol' }]);
+  resolveSlowSend({ id: 'alice_bob_slow', fromUid: 'alice', toUid: 'bob_slow' });
+  await Promise.all([pendingLoad, pendingSendBeforeSwitch]);
+  assert.equal(raceSocialVm.state.activeUid, null);
+  assert.equal(raceSocialVm.state.incomingRequests.length, 0, 'Reset via loadSocialData("") must cancel in-flight load');
+  assert.equal(raceSocialVm.state.outgoingRequests.length, 0, 'Account change/reset must discard stale in-flight mutations');
+  console.log('SocialViewModel verificato (richieste in entrata e uscita, ricerca online, chiavi per entità e isolamento errori/account).');
 
   // ReviewViewModel
   const reviewVm = new ReviewViewModel(reviewRepo);
-  assert.throws(() => reviewVm.saveReview('uid_vm_1', {
+  const invalidSave = await reviewVm.saveReview('uid_vm_1', {
     mediaType: 'movie',
     mediaId: 299535
-  }), /rating from 1 to 5/);
-  const likedOnce = await reviewVm.toggleMediaLike('uid_vm_1', 'movie:299535');
-  assert.equal(likedOnce?.likedBy.length, 1);
+  });
+  assert.equal(invalidSave, null, 'Invalid review must return null through runAsync instead of throwing synchronously');
+  assert.match(String(reviewVm.state.error), /rating from 1 to 5/);
   const movieReviewSaved = await reviewVm.saveReview('uid_vm_1', {
     mediaType: 'movie',
     mediaId: 299535,
@@ -341,23 +359,13 @@ async function main() {
   });
   assert.equal(seasonReview?.review?.targetKey, 'season:1418:3');
   assert.equal(episodeReview?.review?.targetKey, 'episode:1418:3:16');
-  const likedTwice = await reviewVm.toggleMediaLike('uid_vm_3', { mediaType: 'movie', mediaId: 299535 });
-  assert.equal(likedTwice?.likedBy.length, 2);
 
-  await reviewVm.loadUserReviews('uid_vm_1');
-  assert.equal(reviewVm.state.userReviewsUid, 'uid_vm_1');
-  assert.equal(reviewVm.state.userReviews.length, 3);
   const likedReview = await reviewVm.toggleReviewLike(movieReviewSaved.review.id, 'uid_vm_3');
   assert.equal(likedReview?.likes.length, 1);
-  assert.equal(reviewVm.state.userReviews.find((r) => r.id === movieReviewSaved.review.id)?.likes.length, 1);
 
-  await reviewVm.loadUserReviews('uid_vm_2');
-  assert.equal(reviewVm.state.userReviewsUid, 'uid_vm_2');
-  await reviewVm.saveReview('uid_vm_1', { mediaType: 'movie', mediaId: 999001, rating: 4 });
-  assert.equal(reviewVm.state.userReviews.some((r) => r.uid === 'uid_vm_1'), false, 'Saving for another user must not pollute loaded userReviews');
   const alreadyDeleted = await reviewVm.removeReview('uid_vm_1', 'rev_missing_id');
   assert.ok(alreadyDeleted && alreadyDeleted.stats === null && Array.isArray(alreadyDeleted.userReviews), 'removeReview must return { stats, userReviews } even when remote doc is absent');
-  console.log('ReviewViewModel verificato (recensioni, like diretti/recensioni, isolamento userReviews e rimozione).');
+  console.log('ReviewViewModel verificato (salvataggio non-throwing, like recensioni e rimozione).');
 
   BaseRepository.setGlobalOnlineOverride(null);
   storage.close();

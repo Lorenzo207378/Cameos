@@ -6,7 +6,6 @@ import { MediaCatalogRepository } from '../src/repository/base/MediaCatalogRepos
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { BaseViewModel, isValidNumericParam } from '../src/viewmodel/base/BaseViewModel.js';
 import { MediaCatalogViewModel } from '../src/viewmodel/base/MediaCatalogViewModel.js';
-import { useProfileLoader } from '../src/viewmodel/useProfileLoader.js';
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
 import { Movie } from '../src/models/Movie.js';
 import { Cameo } from '../src/models/Cameo.js';
@@ -133,7 +132,6 @@ test('Architecture SRP: MediaCatalog hierarchy, non-overwriting list cache and u
   assert.equal(isValidNumericParam('42'), true);
   assert.equal(isValidNumericParam('0', { allowZero: true }), true);
   assert.equal(isValidNumericParam('0'), false);
-  assert.equal(typeof useProfileLoader, 'function');
   assert.equal('_executeMediaCatalogPage' in BaseRepository.prototype, false);
   assert.equal('_executeMediaSearch' in BaseRepository.prototype, false);
   assert.ok(new MovieViewModel() instanceof MediaCatalogViewModel);

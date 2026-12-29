@@ -12,10 +12,10 @@ const STATIC_SECTIONS = Object.freeze([
   { id: 'director', kind: /** @type {'people'} */ ('people'), type: null, titleKey: 'search.directors' }
 ]);
 
-const PEOPLE_ROLES = Object.freeze([
-  { id: 'actor', department: 'Acting' },
-  { id: 'director', department: 'Directing' }
-]);
+const PEOPLE_ROLES = Object.freeze({
+  actor: 'Acting',
+  director: 'Directing'
+});
 
 /**
  * @typedef {Object} SearchSection
@@ -114,19 +114,19 @@ export class SearchViewModel extends MediaCatalogViewModel {
    * @returns {Promise<Array<Object>>}
    */
   searchPeople = async (role, params = {}) => {
-    const roleConfig = PEOPLE_ROLES.find((r) => r.id === role);
-    if (!roleConfig) return [];
+    if (!Object.hasOwn(PEOPLE_ROLES, role)) return [];
 
+    const department = PEOPLE_ROLES[role];
     const query = params.query ?? this.state.query;
     const language = params.language || this.language;
 
     return this.loadPagination({
-      categoryKey: roleConfig.id,
+      categoryKey: role,
       listMapProp: 'categoryResults',
-      asyncKey: `searchPagination_${roleConfig.id}`,
+      asyncKey: `searchPagination_${role}`,
       fetchPage: async (page) => {
         const res = await this.personRepository.searchPeople({ query, page, language });
-        return { ...res, results: (res?.results || []).filter((p) => p.knownForDepartment === roleConfig.department) };
+        return { ...res, results: (res?.results || []).filter((p) => p.knownForDepartment === department) };
       },
       params: { ...params, language }
     });
@@ -180,5 +180,5 @@ export class SearchViewModel extends MediaCatalogViewModel {
     );
   };
 
-  retrySearch = async () => this.search({ query: this.state.query, filter: this.state.filter, language: this.language, force: true });
+  retrySearch = () => this.search({ query: this.state.query, filter: this.state.filter, force: true });
 }

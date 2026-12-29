@@ -14,7 +14,7 @@ import MediaPreferencesBar from '../components/media/MediaPreferencesBar.jsx';
 import { DetailBackdrop } from '../components/media/MediaDetailLayout.jsx';
 import PageNotFound from './PageNotFound.jsx';
 import CrewCredits from '../components/media/CrewCredits.jsx';
-import ReviewSection from '../components/ReviewSection.jsx';
+import ReviewSection from '../components/media/ReviewSection.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import TVSeasonsSection from '../components/tv/TVSeasonsSection.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
@@ -240,6 +240,7 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
           <ReviewSection
             key={currentSeason.seasonNumber}
             media={currentSeason}
+            mediaTitle={series.originalName || series.name}
             onRefresh={refreshSeason}
             collapsible
             title={`${t('reviews.sectionTitle')} - ${seriesTitle} - ${formatTranslation(t('detail.seasonLabel'), { number: currentSeason.seasonNumber })}`}

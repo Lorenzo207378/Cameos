@@ -1,5 +1,6 @@
 import { BaseViewModel } from '../base/BaseViewModel.js';
 import { authRepository as defaultAuthRepository } from '../../repository/auth/AuthRepository.js';
+import { User } from '../../models/User.js';
 
 const AUTH_BOOTSTRAP_TIMEOUT_MS = 1500;
 
@@ -149,6 +150,55 @@ export class AuthViewModel extends BaseViewModel {
     if (!profile || profile.uid === uid) {
       this.setState({ userProfile: profile || null });
     }
+  };
+
+  /**
+   * Applica in memoria una patch parziale al profilo autenticato, verificando la corrispondenza UID.
+   * @param {string|null|undefined} uid
+   * @param {Object} patch
+   */
+  _patchCurrentProfile(uid, patch) {
+    const currentUser = this.repository.getCurrentAuthUser();
+    const currentUid = currentUser?.uid;
+    if (!currentUid || (uid && uid !== currentUid)) return;
+    const prev = this.state.userProfile;
+    this.setState({
+      userProfile: new User({
+        ...prev,
+        uid: currentUid,
+        email: prev?.email ?? currentUser.email ?? null,
+        username: prev?.username ?? currentUser.displayName ?? null,
+        photoURL: prev?.photoURL ?? currentUser.photoURL ?? null,
+        ...patch,
+        updatedAt: new Date().toISOString()
+      })
+    });
+  }
+
+  /**
+   * Aggiorna in memoria l'elenco `reviews` del profilo autenticato.
+   * Se `userReviews` non è un array (es. eliminazione di un documento remoto già rimosso senza cache locale),
+   * filtra `removedReviewId` dalla lista precedente invece di azzerarla.
+   * @param {Array<Object>|null|undefined} userReviews
+   * @param {string|null} [removedReviewId=null]
+   * @param {string|null} [uid=null]
+   */
+  syncProfileReviews = (userReviews, removedReviewId = null, uid = null) => {
+    const prev = this.state.userProfile;
+    const nextReviews = Array.isArray(userReviews)
+      ? userReviews
+      : (prev?.reviews || []).filter((r) => r.id !== removedReviewId);
+    this._patchCurrentProfile(uid, { reviews: nextReviews });
+  };
+
+  /**
+   * Aggiorna in memoria l'elenco `friends` del profilo autenticato verificando `uid`.
+   * @param {string} uid
+   * @param {Array<string>} friends
+   */
+  syncProfileFriends = (uid, friends) => {
+    if (!uid || !Array.isArray(friends)) return;
+    this._patchCurrentProfile(uid, { friends });
   };
 
   /**

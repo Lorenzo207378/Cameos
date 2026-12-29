@@ -659,7 +659,7 @@ test('review persistence stores full review objects, ratings, likes and serializ
   const repository = new ReviewRepository(reviews, storage);
   repository.setOnlineOverride(true);
   await storage.put(STORES.USERS, { cacheKey: 'user:alice', data: { uid: 'alice', reviews: [] } });
-  await repository.toggleMediaLike('alice', 'movie:42');
+  documents.set('media_stats/movie:42', { targetKey: 'movie:42', mediaType: 'movie', mediaId: 42, likedBy: ['alice'], ratingCount: 0, ratingSum: 0 });
   const { review, stats, userReviews } = await repository.saveReview('alice', { targetKey: 'movie:42', rating: 4.5 });
   assert.deepEqual(documents.get(`media_reviews/${review.id}`), { ...review });
   assert.deepEqual(userReviews, [{ ...review }]);
@@ -744,12 +744,6 @@ test('review transactions preserve concurrent likes and remote users.reviews wit
   assert.equal(documents.get('users/alice').reviews[0].id, second.review.id);
 
   await Promise.all([
-    reviews.toggleMediaLike('u1', { mediaType: 'movie', mediaId: 20 }),
-    reviews.toggleMediaLike('u2', { mediaType: 'movie', mediaId: 20 })
-  ]);
-  assert.deepEqual(documents.get('media_stats/movie:20').likedBy, ['u1', 'u2']);
-
-  await Promise.all([
     reviews.toggleReviewLike(second.review.id, 'u1'),
     reviews.toggleReviewLike(second.review.id, 'u2')
   ]);
@@ -772,12 +766,38 @@ test('social and review mutations remain unavailable offline', async () => {
   const reviewRepository = new ReviewRepository(reviews, storage);
   for (const repository of [socialRepository, reviewRepository]) repository.setOnlineOverride(false);
   await assert.rejects(socialRepository.sendFriendRequest('alice', 'bob'), /offline/);
+  await assert.rejects(socialRepository.acceptFriendRequest('alice_bob', 'bob'), /offline/);
+  await assert.rejects(socialRepository.rejectFriendRequest('alice_bob', 'bob'), /offline/);
+  await assert.rejects(socialRepository.removeFriend('alice', 'bob'), /offline/);
   await assert.rejects(socialRepository.getIncomingFriendRequests('alice'), /offline/);
   await assert.rejects(socialRepository.getOutgoingFriendRequests('alice'), /offline/);
   await assert.rejects(socialRepository.getFriendsProfiles('alice'), /offline/);
   await assert.rejects(socialRepository.searchUsersByUsername('bob'), /offline/);
   await assert.rejects(reviewRepository.saveReview('alice', { mediaId: 42 }), /offline/);
   assert.equal(documents.size, 0);
+});
+
+test('accepting and removing a friend updates only the current profile and its offline session', async () => {
+  const { documents, storage, userBackend, social } = socialFixture();
+  const users = new UserRepository(userBackend, storage);
+  const repository = new SocialRepository(social, userBackend, storage);
+  documents.set('users/alice', { uid: 'alice', friends: [] });
+  documents.set('users/bob', { uid: 'bob', friends: [] });
+  repository.setOnlineOverride(true);
+  users.setOnlineOverride(true);
+  await users.getSessionUser('bob');
+  users.setOnlineOverride(false);
+
+  const request = await repository.sendFriendRequest('alice', 'bob');
+  await repository.acceptFriendRequest(request.id, 'bob');
+  assert.deepEqual((await users.getSessionUser('bob')).friends, ['alice']);
+  assert.deepEqual((await users.getSessionUser()).friends, ['alice']);
+
+  await repository.removeFriend('bob', 'alice');
+  assert.deepEqual((await users.getSessionUser('bob')).friends, []);
+  assert.deepEqual((await users.getSessionUser()).friends, []);
+  assert.equal(await storage.get(STORES.USERS, 'user:alice'), null);
+  assert.deepEqual(await storage.getAll(STORES.FRIEND_REQUESTS), []);
 });
 
 test('social user search and requests run online-only without local fallback or caching other users', async () => {

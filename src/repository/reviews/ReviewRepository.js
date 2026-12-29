@@ -1,7 +1,6 @@
 import { BaseRepository, STORES } from '../base/BaseRepository.js';
 import { reviewBackend as defaultReviewBackend } from '../../backend/reviews/ReviewBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
-import { Review } from '../../models/Review.js';
 import { MediaStats } from '../../models/MediaStats.js';
 import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
@@ -61,7 +60,7 @@ export class ReviewRepository extends BaseRepository {
    * Crea o aggiorna una recensione e aggiorna le cache locali dopo il commit atomico su Firestore.
    * @param {string} uid
    * @param {Object} reviewInput
-   * @returns {Promise<{ review: Review, stats: MediaStats, userReviews: Array<Object> }>}
+   * @returns {Promise<{ review: import('../../models/Review.js').Review, stats: MediaStats, userReviews: Array<Object> }>}
    */
   async saveReview(uid, reviewInput) {
     this._requireOnline('salvare recensioni');
@@ -109,34 +108,10 @@ export class ReviewRepository extends BaseRepository {
   }
 
   /**
-   * Tutte le recensioni scritte da un utente (Network-First + IndexedDB Fallback).
-   * @param {string} uid
-   * @returns {Promise<Array<Review>>}
-   */
-  async getUserReviews(uid) {
-    if (!uid) throw new Error('uid is required');
-    return this.executeWithFallback({
-      context: `user_reviews:${uid}`,
-      fetchRemote: () => this.backend.getUserReviews(uid),
-      saveLocal: async (reviews) => {
-        const previous = await this.storage.getByIndex(STORES.REVIEWS, 'uid', uid);
-        await Promise.all(previous.map((record) => this.storage.delete(STORES.REVIEWS, record.cacheKey)));
-        if (reviews.length > 0) {
-          await this.storage.putMany(STORES.REVIEWS, reviews.map(reviewRecord));
-        }
-      },
-      getLocal: async () => {
-        const records = await this.storage.getByIndex(STORES.REVIEWS, 'uid', uid);
-        return records.map((r) => new Review(r.data)).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-      }
-    });
-  }
-
-  /**
    * Aggiunge o rimuove il like di un utente a una recensione (richiede connettività).
    * @param {string} reviewId
    * @param {string} likerUid
-   * @returns {Promise<Review>}
+   * @returns {Promise<import('../../models/Review.js').Review>}
    */
   async toggleReviewLike(reviewId, likerUid) {
     this._requireOnline('modificare i like');
@@ -144,20 +119,6 @@ export class ReviewRepository extends BaseRepository {
     const review = await this.backend.toggleReviewLike(reviewId, likerUid);
     await this._cacheBestEffort(`toggleReviewLike:${reviewId}`, () => this.storage.put(STORES.REVIEWS, reviewRecord(review)));
     return review;
-  }
-
-  /**
-   * Aggiunge o rimuove il like diretto di un utente a un'opera multimediale (richiede connettività).
-   * @param {string} uid
-   * @param {Object|string|number} targetInput
-   * @returns {Promise<MediaStats>}
-   */
-  async toggleMediaLike(uid, targetInput) {
-    this._requireOnline('modificare i like');
-
-    const stats = await this.backend.toggleMediaLike(uid, targetInput);
-    await this._cacheBestEffort(`toggleMediaLike:${stats.targetKey}`, () => this._cacheStats(stats));
-    return stats;
   }
 
   /**

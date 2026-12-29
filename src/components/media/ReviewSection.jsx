@@ -2,32 +2,47 @@ import PropTypes from 'prop-types';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Modal } from 'react-bootstrap';
-import { useAuth } from '../contexts/AuthContext.jsx';
-import { useReviewViewModel } from '../viewmodel/useViewModel.js';
-import { useTranslation } from '../contexts/LanguageContext.jsx';
-import { normalizeMediaReference } from '../models/utils/modelUtils.js';
-import { User } from '../models/User.js';
-import { APP_ROUTES } from '../utils/appRoutes.js';
-import { formatDate } from '../utils/formatters/itemFormatters.js';
-import CountUp from './reactbits/CountUp/CountUp.jsx';
-import '../css/common/text.css';
-import '../css/components/reviewSection.css';
+import { useAuth } from '../../contexts/AuthContext.jsx';
+import { useNetwork } from '../../contexts/NetworkContext.jsx';
+import { useReviewViewModel } from '../../viewmodel/useViewModel.js';
+import { useTranslation } from '../../contexts/LanguageContext.jsx';
+import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
+import { APP_ROUTES } from '../../utils/appRoutes.js';
+import { formatDate } from '../../utils/formatters/itemFormatters.js';
+import CountUp from '../reactbits/CountUp/CountUp.jsx';
+import '../../css/common/text.css';
+import '../../css/components/reviewSection.css';
+
+/**
+ * Return the Bootstrap star icon class for a half-star rating value.
+ * @param {number} value
+ * @param {number} star
+ * @returns {string}
+ */
+function getStarIcon(value, star) {
+  if (value >= star) return 'bi-star-fill';
+  if (value >= star - 0.5) return 'bi-star-half';
+  return 'bi-star';
+}
 
 /**
  * Community ratings and optional comments for one media target.
  * @param {Object} props
  * @param {Object} props.media
  * @param {Function} props.onRefresh
+ * @param {string} [props.mediaTitle]
  * @param {string} [props.title]
  * @param {boolean} [props.collapsible=false]
  */
 export default function ReviewSection({
   media,
   onRefresh,
+  mediaTitle = undefined,
   title = undefined,
   collapsible = false
 }) {
-  const { user, userProfile, refreshUserProfile } = useAuth();
+  const { user, userProfile, syncProfileReviews } = useAuth();
+  const { isOffline } = useNetwork();
   const { t, normalizedLang, formatTranslation } = useTranslation();
   const { targetKey } = normalizeMediaReference(media);
   const reviews = media.reviews ?? [];
@@ -37,7 +52,7 @@ export default function ReviewSection({
     saveReview,
     removeReview,
     toggleReviewLike
-  } = useReviewViewModel({ language: normalizedLang });
+  } = useReviewViewModel();
   const commentInputId = useId();
   const [modalOpen, setModalOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(true);
@@ -46,7 +61,7 @@ export default function ReviewSection({
   const [commentText, setCommentText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [sectionError, setSectionError] = useState('');
+  const [errorState, setErrorState] = useState({ targetKey: '', message: '' });
   const [submitError, setSubmitError] = useState('');
   const mountedRef = useRef(true);
 
@@ -56,6 +71,9 @@ export default function ReviewSection({
       mountedRef.current = false;
     };
   }, []);
+
+  const sectionError = errorState.targetKey === targetKey ? errorState.message : '';
+  const setSectionError = (message) => setErrorState({ targetKey, message });
 
   const sectionTitle = title || t('reviews.sectionTitle');
   const ownReview = reviews.find((review) => review.uid === user?.uid);
@@ -83,6 +101,10 @@ export default function ReviewSection({
 
   const handleLikeReview = async (reviewId) => {
     if (!user?.uid) return;
+    if (isOffline) {
+      setSectionError(t('reviews.offlineError'));
+      return;
+    }
     setSectionError('');
     const updated = await toggleReviewLike(reviewId, user.uid);
     if (!mountedRef.current) return;
@@ -90,38 +112,29 @@ export default function ReviewSection({
     else setSectionError(t('reviews.likeError'));
   };
 
-  const updateProfileReviews = (userReviews) => {
-    if (!user) return;
-    refreshUserProfile?.(new User({
-      ...userProfile,
-      uid: user.uid,
-      email: userProfile?.email ?? user.email ?? null,
-      username: userProfile?.username ?? user.displayName ?? null,
-      photoURL: userProfile?.photoURL ?? user.photoURL ?? null,
-      reviews: userReviews,
-      updatedAt: new Date().toISOString()
-    }));
-  };
-
   const handleDeleteReview = async () => {
     if (!user?.uid || !ownReview?.id || isDeleting || isSubmitting) return;
+    if (isOffline) {
+      setSectionError(t('reviews.offlineError'));
+      return;
+    }
     if (!window.confirm(t('reviews.deleteConfirm'))) return;
 
     setIsDeleting(true);
     setSectionError('');
     setSubmitError('');
     const deleted = await removeReview(user.uid, ownReview.id);
-    if (!mountedRef.current) return;
     if (!deleted) {
-      setSectionError(t('common.error'));
-      setIsDeleting(false);
+      if (mountedRef.current) {
+        setSectionError(t('common.error'));
+        setIsDeleting(false);
+      }
       return;
     }
 
+    syncProfileReviews?.(deleted.stats ? deleted.userReviews : null, ownReview.id, user.uid);
+    if (!mountedRef.current) return;
     void onRefresh();
-    updateProfileReviews(deleted.stats
-      ? deleted.userReviews
-      : (userProfile?.reviews ?? deleted.userReviews).filter((review) => review.id !== ownReview.id));
     setIsDeleting(false);
     closeModal();
   };
@@ -129,25 +142,38 @@ export default function ReviewSection({
   const handleSubmitReview = async (event) => {
     event.preventDefault();
     if (!user?.uid || rating === null || isSubmitting) return;
+    if (isOffline) {
+      setSubmitError(t('reviews.offlineError'));
+      return;
+    }
 
     setIsSubmitting(true);
     setSubmitError('');
+    const resolvedMediaTitle = mediaTitle
+      || media?.originalTitle
+      || media?.originalName
+      || media?.title
+      || media?.name
+      || '';
     const saved = await saveReview(user.uid, {
       targetKey,
+      mediaTitle: resolvedMediaTitle,
       rating,
       text: commentText.trim(),
       username: userProfile?.username || user.displayName || t('nav.user')
     });
 
-    if (!mountedRef.current) return;
     if (!saved) {
-      setSubmitError(t('reviews.submitError'));
-      setIsSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitError(t('reviews.submitError'));
+        setIsSubmitting(false);
+      }
       return;
     }
 
+    syncProfileReviews?.(saved.userReviews, null, user.uid);
+    if (!mountedRef.current) return;
     void onRefresh();
-    updateProfileReviews(saved.userReviews);
     setIsSubmitting(false);
     closeModal();
   };
@@ -270,11 +296,7 @@ export default function ReviewSection({
                         <div className="review-card-rating text-nowrap flex-shrink-0" aria-label={formatTranslation(t('reviews.starsCount'), { count: review.rating })}>
                           {Array.from({ length: 5 }, /** @returns {import('react').JSX.Element} */ (_, index) => {
                             const starValue = index + 1;
-                            const icon = review.rating >= starValue
-                              ? 'bi-star-fill'
-                              : review.rating >= starValue - 0.5
-                                ? 'bi-star-half'
-                                : 'bi-star';
+                            const icon = getStarIcon(review.rating, starValue);
                             return <i key={starValue} className={`bi ${icon} ${icon === 'bi-star' ? 'review-star-empty' : 'review-star-filled'}`} aria-hidden="true"></i>;
                           })}
                           <span className="review-card-rating-value">{review.rating}/5</span>
@@ -321,12 +343,7 @@ export default function ReviewSection({
               <span className="form-label text-white-50 small d-block mb-2">{t('reviews.yourRating')}</span>
               <div className="d-flex justify-content-center gap-2 fs-3 text-warning" role="group" aria-label={t('reviews.yourRating')}>
                 {[1, 2, 3, 4, 5].map(/** @returns {import('react').JSX.Element} */ (star) => {
-                  const displayedRating = hoverRating || rating || 0;
-                  const icon = displayedRating >= star
-                    ? 'bi-star-fill'
-                    : displayedRating >= star - 0.5
-                      ? 'bi-star-half'
-                      : 'bi-star';
+                  const icon = getStarIcon(hoverRating || rating || 0, star);
                   return (
                     <button
                       key={star}
@@ -395,6 +412,7 @@ export default function ReviewSection({
 ReviewSection.propTypes = {
   media: PropTypes.object.isRequired,
   onRefresh: PropTypes.func.isRequired,
+  mediaTitle: PropTypes.string,
   title: PropTypes.string,
   collapsible: PropTypes.bool
 };

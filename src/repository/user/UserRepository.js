@@ -1,8 +1,8 @@
 import { BaseRepository, STORES } from '../base/BaseRepository.js';
-import { PREFERENCE_FIELDS, userBackend as defaultUserBackend } from '../../backend/user/UserBackend.js';
+import { userBackend as defaultUserBackend } from '../../backend/user/UserBackend.js';
 import { reviewRepository as defaultReviewRepository } from '../reviews/ReviewRepository.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
-import { User } from '../../models/User.js';
+import { PREFERENCE_FIELDS, User } from '../../models/User.js';
 import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
 const SESSION_USER_KEY = 'session:current_user';

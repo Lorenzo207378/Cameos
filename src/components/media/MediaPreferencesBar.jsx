@@ -79,9 +79,6 @@ export default function MediaPreferencesBar({
   const navigate = useNavigate();
   const {
     currentUser,
-    watchlist,
-    favorites,
-    watched,
     loadUser,
     togglePreference
   } = useUserViewModel({ initialUser: userProfile || user, shared: true });
@@ -103,7 +100,6 @@ export default function MediaPreferencesBar({
   }, [user?.uid, currentUser, loadUser]);
 
   const activeFeedback = feedback.targetKey === targetKey ? feedback : null;
-  const lists = { watchlist, favorites, watched };
 
   /** @param {'watchlist'|'favorites'|'watched'} field */
   const handleToggle = async (field) => {
@@ -146,7 +142,7 @@ export default function MediaPreferencesBar({
             /** @returns {import('react').JSX.Element} */
             (item) => {
               const active = Boolean(
-                user?.uid && targetInfo && lists[item.field].some((entry) => isSameMediaTarget(entry, targetInfo))
+                user?.uid && targetInfo && currentUser?.[item.field]?.some((entry) => isSameMediaTarget(entry, targetInfo))
               );
               const label = item.getLabel(t, active);
               const topClass = layoutMode === 'triangle' && item.field === 'favorites' ? ' media-pref-square-btn--top' : '';

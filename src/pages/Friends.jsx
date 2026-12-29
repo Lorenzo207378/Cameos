@@ -1,17 +1,17 @@
-import { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
+import { Link, useOutlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { useNetwork } from '../contexts/NetworkContext.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useSocialViewModel } from '../viewmodel/useViewModel.js';
 import { useElementOuterHeight, useGoBack } from '../utils/dom/domUtils.js';
-import { preloadImages } from '../utils/dom/imageUtils.js';
+import { filterAndRankByQuery } from '../utils/media/search.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import SpotlightCard from '../components/reactbits/SpotlightCard.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import SearchUsers from '../components/friends/SearchUsers.jsx';
-import FriendsSearchPanel from '../components/friends/FriendsSearchPanel.jsx';
 import FriendsList from '../components/friends/FriendsList.jsx';
 import IncomingFriendRequestList from '../components/friends/IncomingFriendRequestList.jsx';
 import OutgoingFriendRequestList from '../components/friends/OutgoingFriendRequestList.jsx';
@@ -22,166 +22,7 @@ import '../css/pages/friends.css';
 
 export default function Friends() {
   const { user, loading: authLoading } = useAuth();
-  const { isMobile } = useDevice();
-  const { isOffline } = useNetwork();
-  const { t, normalizedLang, formatTranslation } = useTranslation();
-  const goBack = useGoBack(APP_ROUTES.profile);
-  const {
-    loadSocialData,
-    searchUsers,
-    clearSearch,
-    clearError,
-    sendFriendRequest,
-    acceptFriendRequest,
-    rejectFriendRequest,
-    removeFriend,
-    friendsProfiles,
-    incomingRequests,
-    outgoingRequests,
-    searchResults,
-    isSearching,
-    searchError,
-    searchQuery: lastSearchQuery,
-    loading: vmLoading,
-    error: vmError
-  } = useSocialViewModel({ language: normalizedLang });
-
-  const [activeTab, setActiveTab] = useState('friends');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [feedbackMsg, setFeedbackMsg] = useState('');
-  const [feedbackType, setFeedbackType] = useState('success');
-  const searchInputRef = useRef(/** @type {HTMLInputElement|null} */ (null));
-  const navbarOffset = useElementOuterHeight('.navbar-top-bar', !isMobile);
-
-  const handleFocusSearch = () => {
-    searchInputRef.current?.focus();
-    searchInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  };
-
-  useEffect(() => {
-    if (!user?.uid) return;
-    if (isOffline) {
-      clearError();
-      return;
-    }
-    void loadSocialData(user.uid);
-  }, [user?.uid, isOffline, loadSocialData, clearError]);
-
-  const filteredFriends = friendsProfiles.filter((f) => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return true;
-    return (f.username || '').toLowerCase().includes(query)
-      || (f.email || '').toLowerCase().includes(query);
-  });
-
-  const handleAcceptRequest = async (req) => {
-    if (!user?.uid || !req?.id) return;
-    setFeedbackMsg('');
-    clearError();
-    try {
-      const res = await acceptFriendRequest(req.id, user.uid);
-      if (res) {
-        const preloadUrl = res?.senderProfile?.photoURL || req.fromPhotoURL;
-        if (preloadUrl) {
-          preloadImages([preloadUrl], () => {}, { referrerPolicy: 'no-referrer' });
-        }
-        setFeedbackMsg(
-          formatTranslation(t('social.acceptedRequestMsg'), {
-            name: req.fromUsername || t('social.friendFallback')
-          })
-        );
-        setFeedbackType('success');
-      }
-    } catch (err) {
-      setFeedbackMsg(err?.message || t('common.error'));
-      setFeedbackType('danger');
-    }
-  };
-
-  const handleRejectRequest = async (reqId) => {
-    if (!user?.uid || !reqId) return;
-    setFeedbackMsg('');
-    clearError();
-    try {
-      const ok = await rejectFriendRequest(reqId, user.uid);
-      if (ok) {
-        setFeedbackMsg(t('social.rejectedRequestMsg'));
-        setFeedbackType('secondary');
-      }
-    } catch (err) {
-      setFeedbackMsg(err?.message || t('common.error'));
-      setFeedbackType('danger');
-    }
-  };
-
-  /**
-   * @param {string} targetUid
-   * @returns {Promise<Object|null>}
-   */
-  const handleAddFriend = async (targetUid) => {
-    if (!user?.uid) {
-      setFeedbackMsg(t('common.error'));
-      setFeedbackType('danger');
-      return null;
-    }
-
-    setFeedbackMsg('');
-    clearError();
-
-    const result = await sendFriendRequest(user.uid, targetUid);
-
-    if (result) {
-      setFeedbackMsg(t('social.requestSentSuccess'));
-      setFeedbackType('success');
-    }
-
-    return result;
-  };
-
-  const handleCancelOutgoing = async (reqId) => {
-    if (!user?.uid || !reqId) return;
-    setFeedbackMsg('');
-    clearError();
-    try {
-      const ok = await rejectFriendRequest(reqId, user.uid);
-      if (ok) {
-        setFeedbackMsg(t('social.cancelledRequestMsg'));
-        setFeedbackType('secondary');
-      }
-    } catch (err) {
-      setFeedbackMsg(err?.message || t('common.error'));
-      setFeedbackType('danger');
-    }
-  };
-
-  const removeFriendByUid = async (friendUid) => {
-    if (!user?.uid || !friendUid) return;
-    setFeedbackMsg('');
-    clearError();
-
-    try {
-      const updated = await removeFriend(user.uid, friendUid);
-      if (updated) {
-        setFeedbackMsg(t('social.friendRemovedMsg'));
-        setFeedbackType('secondary');
-      }
-    } catch (err) {
-      setFeedbackMsg(err?.message || t('common.error'));
-      setFeedbackType('danger');
-    }
-  };
-
-  const handleRemoveFriend = async (friendUid) => {
-    if (!user?.uid || !friendUid) return;
-    const friend = friendsProfiles.find((f) => f.uid === friendUid);
-    const confirmDelete = window.confirm(
-      formatTranslation(t('social.removeFriendConfirm'), {
-        name: friend?.username || t('social.friendFallback')
-      })
-    );
-    if (!confirmDelete) return;
-    await removeFriendByUid(friendUid);
-  };
+  const { t } = useTranslation();
 
   if (authLoading) {
     return <LoadingScreen />;
@@ -212,6 +53,131 @@ export default function Friends() {
     );
   }
 
+  return <FriendsContent key={user.uid} uid={user.uid} />;
+}
+
+/** @param {{uid: string}} props */
+function FriendsContent({ uid }) {
+  const { syncProfileFriends } = useAuth();
+  const { isMobile } = useDevice();
+  const { isOffline } = useNetwork();
+  const { t, formatTranslation } = useTranslation();
+  const goBack = useGoBack(APP_ROUTES.profile);
+  const navbarOffset = useElementOuterHeight('.navbar-top-bar', !isMobile);
+  const {
+    state: social,
+    loadSocialData,
+    searchUsers,
+    sendFriendRequest,
+    acceptFriendRequest,
+    rejectFriendRequest,
+    removeFriend,
+    clearError
+  } = useSocialViewModel();
+  const { activeUid, friendsProfiles, incomingRequests, outgoingRequests, loading, error } = social;
+  const [activeTab, setActiveTab] = useState('friends');
+  const [friendFilter, setFriendFilter] = useState('');
+  const [feedback, setFeedback] = useState(/** @type {{message: string, variant: string}|null} */ (null));
+
+  useEffect(() => {
+    if (!isOffline) void loadSocialData(uid);
+  }, [uid, isOffline, loadSocialData]);
+
+  const handleSendRequest = async (targetUid) => {
+    setFeedback(null);
+    if (await sendFriendRequest(uid, targetUid)) {
+      setFeedback({ message: t('social.requestSentSuccess'), variant: 'success' });
+    }
+  };
+
+  const handleAcceptRequest = async (req) => {
+    if (loading) return;
+    setFeedback(null);
+    const result = await acceptFriendRequest(req.id, uid);
+    if (result) {
+      syncProfileFriends(uid, result.recipientFriends);
+      setFeedback({
+        message: formatTranslation(t('social.acceptedRequestMsg'), {
+          name: req.fromUsername || t('social.friendFallback')
+        }),
+        variant: 'success'
+      });
+    }
+  };
+
+  const handleDiscardRequest = async (requestId, message) => {
+    if (loading) return;
+    setFeedback(null);
+    if (await rejectFriendRequest(requestId, uid)) {
+      setFeedback({ message, variant: 'secondary' });
+    }
+  };
+
+  const handleCancelOutgoing = (id) => handleDiscardRequest(id, t('social.cancelledRequestMsg'));
+
+  const handleRemoveFriend = async (friendUid) => {
+    if (loading) return;
+    const friend = friendsProfiles.find((f) => f.uid === friendUid);
+    const name = friend?.username || t('social.friendFallback');
+    if (!window.confirm(formatTranslation(t('social.removeFriendConfirm'), { name }))) return;
+
+    setFeedback(null);
+    const updated = await removeFriend(uid, friendUid);
+    if (updated) {
+      syncProfileFriends(uid, updated);
+      setFeedback({ message: t('social.friendRemovedMsg'), variant: 'secondary' });
+    }
+  };
+
+  const ready = !isOffline && activeUid === uid;
+  const message = isOffline ? t('social.offlineNotice') : error || (ready && feedback?.message);
+  const variant = isOffline || error ? 'danger' : feedback?.variant;
+  const status = message ? (
+    <div className={`alert alert-${variant} ${ready ? 'alert-dismissible ' : ''}fade show rounded-4 friends-alert`} role="alert">
+      <i className={`bi ${isOffline ? 'bi-wifi-off' : 'bi-info-circle'} me-2`} aria-hidden="true" />
+      {message}
+      {!isOffline && !ready && error && (
+        <button type="button" className="btn btn-sm btn-outline-light ms-2" onClick={() => loadSocialData(uid)}>
+          {t('common.retry')}
+        </button>
+      )}
+      {ready && (
+        <button
+          type="button"
+          className="btn-close"
+          onClick={() => {
+            setFeedback(null);
+            clearError();
+          }}
+          aria-label={t('common.close')}
+        />
+      )}
+    </div>
+  ) : !ready && (
+    <div className="glass-panel friends-empty-card" role="status">
+      <span className="spinner-border spinner-border-sm text-success me-2" aria-hidden="true" />
+      <span className="friends-state-text">{t('common.loading')}</span>
+    </div>
+  );
+
+  const searchPanel = ready && (
+    <SearchUsers
+      social={social}
+      onSearch={(query) => searchUsers(query, uid)}
+      onSend={handleSendRequest}
+      onCancel={handleCancelOutgoing}
+      onRemoveFriend={handleRemoveFriend}
+    />
+  );
+  const searchPage = useOutlet(<>{status}{searchPanel}</>);
+  if (searchPage) return searchPage;
+
+  const filteredFriends = filterAndRankByQuery(
+    friendsProfiles,
+    friendFilter,
+    (f) => [f.username, f.email]
+  );
+
   const tabs = [
     {
       id: 'friends',
@@ -239,24 +205,9 @@ export default function Friends() {
     }
   ];
 
-  const offlineAlertMsg = isOffline ? t('social.offlineNotice') : '';
-  const activeAlertMsg = offlineAlertMsg || vmError || feedbackMsg;
-  const activeAlertVariant = offlineAlertMsg || vmError ? 'danger' : feedbackType;
   const splitStyle = !isMobile
     ? /** @type {import('react').CSSProperties} */ ({ '--friends-navbar-offset': `${navbarOffset}px` })
     : undefined;
-
-  const backButton = (
-    <button
-      type="button"
-      onClick={goBack}
-      className="btn btn-dark rounded-circle shadow-lg d-flex align-items-center justify-content-center border border-secondary border-opacity-50 back-btn flex-shrink-0"
-      aria-label={t('detail.goBack')}
-      title={t('detail.goBack')}
-    >
-      <i className="bi bi-arrow-left text-white" aria-hidden="true" />
-    </button>
-  );
 
   return (
     <div
@@ -265,92 +216,62 @@ export default function Friends() {
     >
       <div className="friends-split-layout w-100">
         <div className="friends-main-column scrollbar-none">
-          {isMobile ? (
-            <header className="friends-header">
-              <div className="friends-header-bar d-flex flex-column flex-sm-row align-items-stretch align-items-sm-start justify-content-sm-between">
-                {backButton}
-
-                <div className="friends-hero-search w-100 ms-sm-auto">
-                  <SearchUsers
-                    inputRef={searchInputRef}
-                    searchQuery={searchQuery}
-                    onSearchQueryChange={setSearchQuery}
-                    searchResults={searchResults}
-                    isSearching={isSearching}
-                    searchError={isOffline ? offlineAlertMsg : searchError}
-                    lastSearchQuery={lastSearchQuery}
-                    onSearchUsers={searchUsers}
-                    onClearSearch={clearSearch}
-                    outgoingRequests={outgoingRequests}
-                    onAddFriend={handleAddFriend}
-                    onCancelOutgoing={handleCancelOutgoing}
-                    friendsList={friendsProfiles}
-                    onRemoveFriend={removeFriendByUid}
-                  />
-                </div>
-              </div>
-            </header>
-          ) : (
-            <div className="friends-top-bar d-flex align-items-center justify-content-between gap-3 mb-3">
-              {backButton}
-            </div>
-          )}
-
-          {activeAlertMsg && (
-            <div
-              className={`alert alert-${activeAlertVariant} ${offlineAlertMsg ? '' : 'alert-dismissible '}fade show rounded-4 friends-alert`}
-              role="alert"
+          <div className="friends-top-bar d-flex align-items-center justify-content-between gap-3 mb-3">
+            <button
+              type="button"
+              onClick={goBack}
+              className="btn btn-dark rounded-circle shadow-lg d-flex align-items-center justify-content-center border border-secondary border-opacity-50 back-btn flex-shrink-0"
+              aria-label={t('detail.goBack')}
+              title={t('detail.goBack')}
             >
-              <i className={`bi ${offlineAlertMsg ? 'bi-wifi-off' : 'bi-info-circle'} me-2`} aria-hidden="true" />
-              {activeAlertMsg}
-              {!offlineAlertMsg && (
-                <button
-                  type="button"
-                  className="btn-close"
-                  onClick={() => {
-                    setFeedbackMsg('');
-                    clearError();
-                  }}
-                  aria-label={t('common.close')}
-                />
-              )}
-            </div>
-          )}
+              <i className="bi bi-arrow-left text-white" aria-hidden="true" />
+            </button>
 
-          <div className="friends-tabs-bar overflow-x-auto scrollbar-none border-bottom border-secondary border-opacity-25">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`btn rounded-pill fw-semibold friends-tab-btn ${
-                  activeTab === tab.id ? 'btn-success' : 'btn-dark text-white-50 border-secondary border-opacity-25'
-                }`}
+            {isMobile && (
+              <Link
+                to={APP_ROUTES.friendsSearch}
+                className="friends-mobile-search-btn text-decoration-none"
+                aria-label={t('social.searchUsersHeading')}
+                title={t('social.searchUsersHeading')}
               >
-                <i className={`bi ${tab.icon} me-2`} aria-hidden="true" />
-                <span>{tab.label}</span>
-                {tab.showBadge && (
-                  <span className={`friends-tab-badge ${tab.isLive ? 'friends-tab-badge-live' : ''}`.trim()}>
-                    {tab.isLive && <span className="friends-tab-live-dot" aria-hidden="true" />}
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            ))}
+                <i className="bi bi-search text-success flex-shrink-0" aria-hidden="true" />
+                <span className="fw-semibold text-truncate">{t('social.searchUsersHeading')}</span>
+              </Link>
+            )}
           </div>
 
-          {vmLoading && friendsProfiles.length === 0 && incomingRequests.length === 0 && outgoingRequests.length === 0 ? (
-            <div className="glass-panel friends-empty-card" role="status">
-              <span className="spinner-border spinner-border-sm text-success me-2" aria-hidden="true" />
-              <span className="friends-state-text">{t('common.loading')}</span>
-            </div>
-          ) : (
+          {status}
+          {ready && (
             <>
+              <div className="friends-tabs-bar overflow-x-auto scrollbar-none border-bottom border-secondary border-opacity-25">
+                {tabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`btn rounded-pill fw-semibold friends-tab-btn ${
+                      activeTab === tab.id ? 'btn-success' : 'btn-dark text-white-50 border-secondary border-opacity-25'
+                    }`}
+                  >
+                    <i className={`bi ${tab.icon} me-2`} aria-hidden="true" />
+                    <span>{tab.label}</span>
+                    {tab.showBadge && (
+                      <span className={`friends-tab-badge ${tab.isLive ? 'friends-tab-badge-live' : ''}`.trim()}>
+                        {tab.isLive && <span className="friends-tab-live-dot" aria-hidden="true" />}
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+
               {activeTab === 'friends' && (
                 <FriendsList
                   friendsList={filteredFriends}
-                  handleRemoveFriend={handleRemoveFriend}
-                  onFocusSearch={isMobile ? handleFocusSearch : undefined}
+                  filterQuery={friendFilter}
+                  onFilterChange={setFriendFilter}
+                  onRemoveFriend={handleRemoveFriend}
+                  searchRoute={isMobile ? APP_ROUTES.friendsSearch : undefined}
                 />
               )}
 
@@ -358,7 +279,7 @@ export default function Friends() {
                 <IncomingFriendRequestList
                   incomingRequests={incomingRequests}
                   onAcceptRequest={handleAcceptRequest}
-                  onRejectRequest={handleRejectRequest}
+                  onRejectRequest={(reqId) => handleDiscardRequest(reqId, t('social.rejectedRequestMsg'))}
                 />
               )}
 
@@ -372,16 +293,16 @@ export default function Friends() {
           )}
         </div>
 
-        {!isMobile && (
+        {!isMobile && ready && (
           <div className="friends-search-column d-flex">
-            <FriendsSearchPanel
-              onAddFriend={handleAddFriend}
-              onCancelOutgoing={handleCancelOutgoing}
-              onRemoveFriend={removeFriendByUid}
-            />
+            {searchPanel}
           </div>
         )}
       </div>
     </div>
   );
 }
+
+FriendsContent.propTypes = {
+  uid: PropTypes.string.isRequired
+};

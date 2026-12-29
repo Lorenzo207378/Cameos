@@ -1,10 +1,9 @@
 import { defaultDb, defaultFirestoreAdapter } from '../firestoreAdapter.js';
-import { User } from '../../models/User.js';
+import { PREFERENCE_FIELDS, User } from '../../models/User.js';
 import { isSameMediaTarget, normalizeMediaReference } from '../../models/utils/modelUtils.js';
+import { filterAndRankByQuery } from '../../utils/media/search.js';
 
 const USERS_COLLECTION = 'users';
-
-export const PREFERENCE_FIELDS = Object.freeze(['watchlist', 'favorites', 'watched']);
 
 const USER_ALLOWED_FIELDS = [
   'email',
@@ -48,12 +47,13 @@ export class UserBackend {
     const trimmed = (query || '').trim();
     if (!trimmed) return [];
 
-    const lower = trimmed.toLowerCase();
     const raws = await this.adapter.getCollection(this.db, USERS_COLLECTION);
-
-    return raws
-      .filter((raw) => (raw.username || '').toLowerCase().startsWith(lower) || (raw.uid || raw.id) === trimmed)
-      .map((raw) => new User({ ...raw, uid: raw.uid || raw.id }));
+    return filterAndRankByQuery(
+      raws,
+      trimmed,
+      (raw) => [raw.username],
+      (raw) => raw.uid || raw.id
+    ).map((raw) => new User({ ...raw, uid: raw.uid || raw.id }));
   }
 
   /**

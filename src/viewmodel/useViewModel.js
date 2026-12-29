@@ -63,7 +63,7 @@ export function useViewModel(createViewModel, { language = undefined } = {}) {
   }, [vm, state]);
 }
 
-// Registro unico per i ViewModel condivisi tra route sorelle (catalogo, ricerca, profilo proprio, social, recensioni).
+// Registro unico per i ViewModel condivisi tra route sorelle (catalogo, ricerca, profilo proprio, recensioni).
 /** @type {Map<string, import('./base/BaseViewModel.js').BaseViewModel>} */
 const sharedViewModels = new Map();
 
@@ -133,22 +133,23 @@ export function useSearchViewModel({ language = 'it-IT', repositories = undefine
 
 /**
  * @param {Object} [options={}]
- * @param {string} [options.language='it-IT']
+ * @param {string} [options.language]
  * @param {import('../repository/user/UserRepository.js').UserRepository} [options.repository]
  * @param {import('../models/User.js').User|Object|null} [options.initialUser]
  * @param {boolean} [options.shared=false]
  */
 export function useUserViewModel({
-  language = 'it-IT',
+  language = undefined,
   repository = undefined,
   initialUser = undefined,
   shared = false
 } = {}) {
   const bound = useViewModel(
     () => {
+      const options = language ? { language } : undefined;
       const vm = (shared && !repository)
-        ? getSharedInstance('user', () => new UserViewModel(undefined, { language }))
-        : new UserViewModel(repository, { language });
+        ? getSharedInstance('user', () => new UserViewModel(undefined, options))
+        : new UserViewModel(repository, options);
       if (initialUser) {
         vm.syncFromUser(initialUser);
       }
@@ -177,28 +178,20 @@ export function useAuthViewModel({ language = 'it-IT', repository = undefined } 
 
 /**
  * @param {Object} [options={}]
- * @param {string} [options.language='it-IT']
  * @param {import('../repository/social/SocialRepository.js').SocialRepository} [options.repository]
  */
-export function useSocialViewModel({ language = 'it-IT', repository = undefined } = {}) {
-  return useViewModel(
-    () => (repository
-      ? new SocialViewModel(repository, { language })
-      : getSharedInstance('social', () => new SocialViewModel(undefined, { language }))),
-    { language }
-  );
+export function useSocialViewModel({ repository = undefined } = {}) {
+  return useViewModel(() => new SocialViewModel(repository));
 }
 
 /**
  * @param {Object} [options={}]
- * @param {string} [options.language='it-IT']
  * @param {import('../repository/reviews/ReviewRepository.js').ReviewRepository} [options.repository]
  */
-export function useReviewViewModel({ language = 'it-IT', repository = undefined } = {}) {
+export function useReviewViewModel({ repository = undefined } = {}) {
   return useViewModel(
     () => (repository
-      ? new ReviewViewModel(repository, { language })
-      : getSharedInstance('review', () => new ReviewViewModel(undefined, { language }))),
-    { language }
+      ? new ReviewViewModel(repository)
+      : getSharedInstance('review', () => new ReviewViewModel()))
   );
 }

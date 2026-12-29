@@ -2,6 +2,8 @@ import { isValidNumericParam } from '../base/BaseViewModel.js';
 import { MediaCatalogViewModel } from '../base/MediaCatalogViewModel.js';
 import { seriesRepository as defaultSeriesRepository } from '../../repository/series/SeriesRepository.js';
 import { Series } from '../../models/Series.js';
+import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
+import { normalizeLanguage } from '../../utils/language/languages.js';
 import { SERIES_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 import {
   DEFAULT_CAMEO_MIN_POPULARITY,
@@ -185,6 +187,80 @@ export class SeriesViewModel extends MediaCatalogViewModel {
       params: options
     });
   };
+
+  /**
+   * Recupera il summary leggero di una singola serie, stagione o episodio (`isComplete: false` via Repository),
+   * arricchendo stagioni ed episodi con nome e poster della serie padre senza mutare la cache.
+   * @param {*} target
+   * @param {{ language?: string, force?: boolean }} [options={}]
+   * @returns {Promise<Object|null>}
+   */
+  loadSeriesMediaSummary = async (target, { language = this.language, force = false } = {}) => {
+    const { mediaType, mediaId, seasonNumber, episodeNumber } = normalizeMediaReference(target, 'tv');
+    const lang = normalizeLanguage(language);
+    const forceOpt = force ? { force: true } : {};
+
+    if (mediaType === 'tv') {
+      return this.repository.getSeriesDetails({
+        seriesId: mediaId,
+        appendAggregateCredits: false,
+        language: lang,
+        ...forceOpt
+      });
+    }
+
+    const isEpisode = mediaType === 'episode';
+    const entityPromise = isEpisode
+      ? this.repository.getEpisodeDetails({
+          seriesId: mediaId,
+          seasonNumber: seasonNumber ?? undefined,
+          episodeNumber: episodeNumber ?? undefined,
+          appendCredits: false,
+          language: lang,
+          ...forceOpt
+        })
+      : this.repository.getSeasonDetails({
+          seriesId: mediaId,
+          seasonNumber: seasonNumber ?? 1,
+          appendAggregateCredits: false,
+          language: lang,
+          ...forceOpt
+        });
+    const seriesPromise = this.repository
+      .getSeriesDetails({ seriesId: mediaId, appendAggregateCredits: false, language: lang, ...forceOpt })
+      .catch(() => null);
+
+    const [entity, series] = await Promise.all([entityPromise, seriesPromise]);
+    if (!entity || !series) return entity;
+
+    /** @type {Record<string, any>} */
+    const patch = {};
+    const entityData = /** @type {Record<string, any>} */ (entity);
+    if (!entityData.seriesName) patch.seriesName = series.name;
+    const missingArtwork = isEpisode ? (!entityData.stillUrl && !entityData.posterUrl) : !entityData.posterUrl;
+    if (missingArtwork && series.posterUrl) patch.posterUrl = series.posterUrl;
+
+    return Object.keys(patch).length > 0
+      ? Object.assign(Object.create(Object.getPrototypeOf(entity)), entity, patch)
+      : entity;
+  };
+
+  /**
+   * Load paginated lightweight summaries for a list of series, season, or episode references
+   * using the shared `loadPagination` mechanism (`categorySeries[categoryKey]`).
+   * @param {string} categoryKey
+   * @param {Array<*>} refs
+   * @param {import('../base/pagination.js').PaginationParams} [params={}]
+   * @returns {Promise<Array<any>>}
+   */
+  loadSeriesMediaFromRefs = (categoryKey, refs, params = {}) =>
+    this._loadMediaRefsPage({
+      categoryKey,
+      listMapProp: 'categorySeries',
+      refs,
+      loadItem: (target, language, force) => this.loadSeriesMediaSummary(target, { language, force }),
+      params
+    });
 
   /**
    * Load full TV series details by ID

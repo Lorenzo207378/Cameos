@@ -17,6 +17,8 @@ import { useAuthViewModel } from "../viewmodel/useViewModel.js";
  * @property {(user?: import('firebase/auth').User|null) => Promise<void>} deleteUserProfile
  * @property {(updates: Object) => Promise<import('../models/User.js').User>} updateUserProfile
  * @property {(profile: import('../models/User.js').User|null) => void} refreshUserProfile
+ * @property {(userReviews: Array<Object>|null|undefined, removedReviewId?: string|null, uid?: string|null) => void} syncProfileReviews
+ * @property {(uid: string, friends: Array<string>) => void} syncProfileFriends
  * @property {() => Promise<import('../backend/auth/authShared.js').AuthOutcome>} consumeRedirectLogin
  * @property {(username: string) => Promise<import('../backend/auth/authShared.js').AuthOutcome>} validateUsername
  * @property {() => boolean} isSignedIn
@@ -45,6 +47,8 @@ export function AuthProvider({ children = undefined, repository = undefined }) {
     deleteUserProfile,
     updateUserProfile,
     refreshUserProfile,
+    syncProfileReviews,
+    syncProfileFriends,
     consumeRedirectLogin,
     validateUsername,
     isSignedIn,
@@ -62,6 +66,8 @@ export function AuthProvider({ children = undefined, repository = undefined }) {
     deleteUserProfile,
     updateUserProfile,
     refreshUserProfile,
+    syncProfileReviews,
+    syncProfileFriends,
     consumeRedirectLogin,
     validateUsername,
     isSignedIn,
@@ -75,6 +81,8 @@ export function AuthProvider({ children = undefined, repository = undefined }) {
     deleteUserProfile,
     updateUserProfile,
     refreshUserProfile,
+    syncProfileReviews,
+    syncProfileFriends,
     consumeRedirectLogin,
     validateUsername,
     isSignedIn,

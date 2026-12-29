@@ -13,7 +13,7 @@ import MediaPreferencesBar from '../components/media/MediaPreferencesBar.jsx';
 import { DetailBackdrop } from '../components/media/MediaDetailLayout.jsx';
 import PageNotFound from './PageNotFound.jsx';
 import CrewCredits from '../components/media/CrewCredits.jsx';
-import ReviewSection from '../components/ReviewSection.jsx';
+import ReviewSection from '../components/media/ReviewSection.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';

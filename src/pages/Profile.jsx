@@ -5,8 +5,8 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { useNetwork } from '../contexts/NetworkContext.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
-import { useProfileLoader } from '../viewmodel/useProfileLoader.js';
-import { filterByMediaType } from '../viewmodel/user/UserViewModel.js';
+import { useMovieViewModel, useSeriesViewModel, useUserViewModel } from '../viewmodel/useViewModel.js';
+import { filterByMediaType } from '../utils/media/mediaLabels.js';
 import { useElementOuterHeight, useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import LoadingScreen from '../components/LoadingScreen.jsx';
@@ -35,31 +35,29 @@ export default function Profile() {
   const location = useLocation();
   const navigate = useNavigate();
 
+  const isVisitor = Boolean(routeUid && (!user?.uid || routeUid !== user.uid));
+  const targetUid = isVisitor ? routeUid : (user?.uid || null);
+
   const {
-    isVisitor,
-    targetUid,
     currentUser,
-    watchlist,
-    favorites,
-    watched,
-    reviews,
-    friends,
-    resolvedWatchlist,
-    resolvedFavorites,
-    resolvedWatched,
-    resolvedReviews,
-    reviewsLoading,
-    reviewsError,
-    isInitialLoading,
+    loadedUid,
     error: vmError,
-    retry
-  } = useProfileLoader({
-    routeUid,
-    user,
-    userProfile,
-    normalizedLang,
-    includeReviews: !routeUid || routeUid === user?.uid
+    loadUser
+  } = useUserViewModel({
+    initialUser: isVisitor ? null : (userProfile || user),
+    shared: !isVisitor
   });
+  const {
+    categoryMovies,
+    categoryPagination: moviePagination,
+    loadMoviesFromRefs
+  } = useMovieViewModel({ language: normalizedLang });
+  const {
+    categorySeries,
+    categoryPagination: seriesPagination,
+    loadSeriesMediaFromRefs
+  } = useSeriesViewModel({ language: normalizedLang });
+
   const prefetchedVisitor = isVisitor ? (location.state?.visitorUser || null) : null;
   const goBack = useGoBack(isVisitor ? APP_ROUTES.friends : APP_ROUTES.home);
   const mainColumnRef = useRef(/** @type {HTMLDivElement|null} */ (null));
@@ -74,10 +72,63 @@ export default function Profile() {
 
   const [activeSection, setActiveSection] = useState(/** @type {'watchlist'|'favorites'|'watched'} */ ('watchlist'));
   const [isReviewsCollapsed, setIsReviewsCollapsed] = useState(false);
-  const [mediaTypeFilter, setMediaTypeFilter] = useState(/** @type {'all'|'movie'|'tv'|'season'|'episode'} */ ('all'));
+  const [mediaTypeFilter, setMediaTypeFilter] = useState(/** @type {'movie'|'tv'|'season'|'episode'} */ ('movie'));
   const [tabPanelMinHeight, setTabPanelMinHeight] = useState({ height: 0, isMobile });
   const tabPanelRef = useRef(/** @type {HTMLDivElement|null} */ (null));
   const navbarOffset = useElementOuterHeight('.navbar-top-bar', !isMobile);
+
+  const isUserLoading = Boolean(user?.uid && targetUid && loadedUid !== targetUid && !vmError);
+  const activeUser = currentUser?.uid === targetUid ? currentUser : null;
+  const profileData = currentUser || (isVisitor ? (isUserLoading ? prefetchedVisitor : null) : userProfile);
+
+  // Sincronizza il profilo utente ad ogni ingresso nella pagina (online da Firestore, offline da cache per il proprio profilo).
+  useEffect(() => {
+    if (!user?.uid || !targetUid) return;
+    void loadUser(targetUid, { isVisitor, force: true });
+  }, [user?.uid, targetUid, isVisitor, loadUser]);
+
+  const categoryKey = targetUid ? `profile:${targetUid}:${activeSection}:${mediaTypeFilter}` : '';
+  const filteredRawRefs = useMemo(
+    () => filterByMediaType(activeUser?.[activeSection] || EMPTY_LIST, mediaTypeFilter),
+    [activeUser, activeSection, mediaTypeFilter]
+  );
+
+  // Carica la pagina della collezione attiva tramite il ViewModel di dominio competente (Film o Serie/Stagioni/Episodi).
+  useEffect(() => {
+    if (!user?.uid || !targetUid || loadedUid !== targetUid || !activeUser) return;
+    if (mediaTypeFilter === 'movie') {
+      void loadMoviesFromRefs(categoryKey, filteredRawRefs, { page: 1, language: normalizedLang });
+    } else {
+      void loadSeriesMediaFromRefs(categoryKey, filteredRawRefs, { page: 1, language: normalizedLang });
+    }
+  }, [
+    user?.uid, targetUid, loadedUid, activeUser, categoryKey, filteredRawRefs,
+    mediaTypeFilter, normalizedLang, loadMoviesFromRefs, loadSeriesMediaFromRefs
+  ]);
+
+  const handleLoadMore = useCallback(() => {
+    if (!activeUser || !categoryKey) return;
+    if (mediaTypeFilter === 'movie') {
+      void loadMoviesFromRefs(categoryKey, filteredRawRefs, { append: true, language: normalizedLang });
+    } else {
+      void loadSeriesMediaFromRefs(categoryKey, filteredRawRefs, { append: true, language: normalizedLang });
+    }
+  }, [activeUser, categoryKey, filteredRawRefs, mediaTypeFilter, normalizedLang, loadMoviesFromRefs, loadSeriesMediaFromRefs]);
+
+  const handleRetry = useCallback(async () => {
+    if (!user?.uid || !targetUid) return;
+    const loaded = await loadUser(targetUid, { isVisitor, force: true });
+    if (!loaded || !categoryKey) return;
+    const freshRefs = filterByMediaType(loaded[activeSection] || EMPTY_LIST, mediaTypeFilter);
+    if (mediaTypeFilter === 'movie') {
+      await loadMoviesFromRefs(categoryKey, freshRefs, { page: 1, language: normalizedLang, force: true });
+    } else {
+      await loadSeriesMediaFromRefs(categoryKey, freshRefs, { page: 1, language: normalizedLang, force: true });
+    }
+  }, [
+    user?.uid, targetUid, isVisitor, categoryKey, activeSection, mediaTypeFilter,
+    normalizedLang, loadUser, loadMoviesFromRefs, loadSeriesMediaFromRefs
+  ]);
 
   const handleSelectSection = useCallback((nextSection) => {
     const currentHeight = Math.ceil(tabPanelRef.current?.getBoundingClientRect().height || 0);
@@ -91,28 +142,18 @@ export default function Profile() {
   }, [isMobile]);
   const activeTabPanelMinHeight = tabPanelMinHeight.isMobile === isMobile ? tabPanelMinHeight.height : 0;
 
-  const effectiveMediaFilter = isMobile ? 'all' : mediaTypeFilter;
-
-  const profileData = currentUser || (isVisitor ? (isInitialLoading ? prefetchedVisitor : null) : userProfile);
-  const rawWatchlist = isVisitor && !currentUser ? (profileData?.watchlist || EMPTY_LIST) : watchlist;
-  const rawFavorites = isVisitor && !currentUser ? (profileData?.favorites || EMPTY_LIST) : favorites;
-  const rawWatched = isVisitor && !currentUser ? (profileData?.watched || EMPTY_LIST) : watched;
-
   const collectionCounts = useMemo(() => ({
-    watchlist: filterByMediaType(rawWatchlist, effectiveMediaFilter).length,
-    favorites: filterByMediaType(rawFavorites, effectiveMediaFilter).length,
-    watched: filterByMediaType(rawWatched, effectiveMediaFilter).length
-  }), [rawWatchlist, rawFavorites, rawWatched, effectiveMediaFilter]);
+    watchlist: filterByMediaType(profileData?.watchlist || EMPTY_LIST, mediaTypeFilter).length,
+    favorites: filterByMediaType(profileData?.favorites || EMPTY_LIST, mediaTypeFilter).length,
+    watched: filterByMediaType(profileData?.watched || EMPTY_LIST, mediaTypeFilter).length
+  }), [profileData, mediaTypeFilter]);
 
-  const activeResolvedSource = activeSection === 'favorites'
-    ? resolvedFavorites
-    : activeSection === 'watched'
-      ? resolvedWatched
-      : resolvedWatchlist;
-
-  const activeItems = useMemo(
-    () => filterByMediaType(activeResolvedSource, effectiveMediaFilter),
-    [activeResolvedSource, effectiveMediaFilter]
+  const activeItems = (mediaTypeFilter === 'movie' ? categoryMovies[categoryKey] : categorySeries[categoryKey]) || EMPTY_LIST;
+  const collectionPagination = mediaTypeFilter === 'movie'
+    ? moviePagination[categoryKey]
+    : seriesPagination[categoryKey];
+  const isCollectionLoading = isUserLoading || Boolean(
+    collectionCounts[activeSection] > 0 && (!collectionPagination || collectionPagination.loading)
   );
 
   const handleLanguageChange = useCallback((nextLang) => {
@@ -134,8 +175,9 @@ export default function Profile() {
     return <ProfileGuestCard onBack={goBack} />;
   }
 
-  const friendsCount = isVisitor && !currentUser ? (profileData?.friends?.length ?? 0) : friends.length;
-  const reviewsCount = isVisitor && !currentUser ? (profileData?.reviews?.length ?? 0) : reviews.length;
+  const friendsCount = profileData?.friends?.length ?? 0;
+  const userReviews = profileData?.reviews || EMPTY_LIST;
+  const reviewsCount = userReviews.length;
   const visitorUid = isVisitor ? routeUid : undefined;
   const reviewsLink = APP_ROUTES.profileReviewsOf(visitorUid);
 
@@ -151,8 +193,8 @@ export default function Profile() {
     </button>
   );
 
-  if (isVisitor && !isInitialLoading && !profileData) {
-    return <PageNotFound onRetry={vmError ? retry : undefined} />;
+  if (isVisitor && !isUserLoading && !profileData) {
+    return <PageNotFound onRetry={vmError ? handleRetry : undefined} />;
   }
 
   const avatarUrl = isVisitor
@@ -165,7 +207,7 @@ export default function Profile() {
     ? (profileData?.email || '')
     : (profileData?.email || user.email || '');
 
-  const activeTitleLink = APP_ROUTES.profileCollectionOf(activeSection, visitorUid, effectiveMediaFilter);
+  const activeTitleLink = APP_ROUTES.profileCollectionOf(activeSection, visitorUid, mediaTypeFilter);
   const collectionLabels = {
     watchlist: {
       title: t('profile.watchlistTab'),
@@ -186,7 +228,7 @@ export default function Profile() {
       empty: t('profile.noWatched')
     }
   }[activeSection];
-  const activeEmptyLabel = effectiveMediaFilter !== 'all'
+  const activeEmptyLabel = (profileData?.[activeSection]?.length ?? 0) > 0
     ? t('profile.noFilteredMedia')
     : collectionLabels.empty;
 
@@ -260,12 +302,10 @@ export default function Profile() {
               favoritesCount={collectionCounts.favorites}
               watchedCount={collectionCounts.watched}
             />
-            {!isMobile && (
-              <ProfileMediaFilter
-                value={mediaTypeFilter}
-                onChange={setMediaTypeFilter}
-              />
-            )}
+            <ProfileMediaFilter
+              value={mediaTypeFilter}
+              onChange={setMediaTypeFilter}
+            />
           </div>
 
           <div
@@ -280,13 +320,16 @@ export default function Profile() {
               title={collectionLabels.title}
               titleLink={activeTitleLink}
               items={activeItems}
-              loading={isInitialLoading}
-              error={vmError}
+              loading={isCollectionLoading}
+              error={vmError || collectionPagination?.error || null}
               isOffline={isOffline}
               loadingLabel={collectionLabels.loading}
               errorLabel={collectionLabels.error}
               emptyLabel={activeEmptyLabel}
-              onRetry={retry}
+              hasMore={Boolean(collectionPagination?.hasMore)}
+              isLoadingMore={Boolean(collectionPagination?.loadingMore)}
+              onLoadMore={handleLoadMore}
+              onRetry={handleRetry}
             />
           </div>
         </div>
@@ -298,11 +341,10 @@ export default function Profile() {
             inert={isReviewsCollapsed ? true : undefined}
           >
             <ProfileReviewsList
-              reviewItems={resolvedReviews}
-              reviewsCount={reviewsCount}
-              loading={isInitialLoading || reviewsLoading}
-              error={reviewsError}
-              onRetry={retry}
+              reviews={userReviews}
+              loading={isUserLoading}
+              error={vmError}
+              onRetry={handleRetry}
               isCollapsed={isReviewsCollapsed}
               onToggleCollapse={() => setIsReviewsCollapsed(true)}
             />

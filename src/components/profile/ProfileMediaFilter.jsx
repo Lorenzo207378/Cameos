@@ -8,26 +8,29 @@ import '../../css/profile/profileMediaFilter.css';
  * ProfileMediaFilter
  * Dropdown compatto con icona filtro per isolare le liste profilo per tipo di media.
  * @param {Object} props
- * @param {'all'|'movie'|'tv'|'season'|'episode'} [props.value='all']
- * @param {(nextValue: 'all'|'movie'|'tv'|'season'|'episode') => void} props.onChange
+ * @param {'all'|'movie'|'tv'|'season'|'episode'} [props.value]
+ * @param {(nextValue: any) => void} props.onChange
+ * @param {boolean} [props.showAll=false]
  * @returns {import('react').ReactElement}
  */
-export default function ProfileMediaFilter({ value = 'all', onChange }) {
+export default function ProfileMediaFilter({ value = undefined, onChange, showAll = false }) {
   const { t } = useTranslation();
   const prefersReducedMotion = useReducedMotion();
   const { isOpen, toggle, close, containerRef, triggerRef, optionRefs, listboxId } = useDropdownMenu();
 
   /** @type {Array<{ value: 'all'|'movie'|'tv'|'season'|'episode', label: string, icon: string }>} */
-  const options = [
-    { value: 'all', label: t('profile.filterAll'), icon: 'bi-grid' },
+  const baseOptions = [
     { value: 'movie', label: t('profile.filterMovies'), icon: 'bi-film' },
     { value: 'tv', label: t('profile.filterSeries'), icon: 'bi-tv' },
     { value: 'season', label: t('profile.filterSeasons'), icon: 'bi-layers' },
     { value: 'episode', label: t('profile.filterEpisodes'), icon: 'bi-play-btn' }
   ];
+  const options = showAll
+    ? [{ value: /** @type {'all'} */ ('all'), label: t('profile.filterAll'), icon: 'bi-grid' }, ...baseOptions]
+    : baseOptions;
 
   const activeOption = options.find((opt) => opt.value === value) || options[0];
-  const isFiltered = activeOption.value !== 'all';
+  const isFiltered = showAll && activeOption.value !== 'all';
   const activeLabel = activeOption.label;
 
   /** @param {'all'|'movie'|'tv'|'season'|'episode'} nextValue */
@@ -101,5 +104,6 @@ export default function ProfileMediaFilter({ value = 'all', onChange }) {
 
 ProfileMediaFilter.propTypes = {
   value: PropTypes.oneOf(['all', 'movie', 'tv', 'season', 'episode']),
-  onChange: PropTypes.func.isRequired
+  onChange: PropTypes.func.isRequired,
+  showAll: PropTypes.bool
 };

@@ -38,13 +38,13 @@ export class ReviewBackend {
   }
 
   /**
-   * Recupera e ordina dalla più recente le recensioni che corrispondono a un campo Firestore.
-   * @param {string} field
-   * @param {string} value
+   * Tutte le recensioni di un'opera multimediale, ordinate dalla più recente
+   * @param {Object|string|number} targetInput
    * @returns {Promise<Array<Review>>}
    */
-  async _queryReviews(field, value) {
-    const docs = await this.adapter.queryByField(this.db, REVIEWS_COLLECTION, field, value);
+  async getMediaReviews(targetInput) {
+    const target = normalizeMediaReference(targetInput);
+    const docs = await this.adapter.queryByField(this.db, REVIEWS_COLLECTION, 'targetKey', target.targetKey);
     return docs
       .map((data) => new Review(data))
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -101,26 +101,6 @@ export class ReviewBackend {
   }
 
   /**
-   * Tutte le recensioni di un'opera multimediale, ordinate dalla più recente
-   * @param {Object|string|number} targetInput
-   * @returns {Promise<Array<Review>>}
-   */
-  async getMediaReviews(targetInput) {
-    const target = normalizeMediaReference(targetInput);
-    return this._queryReviews('targetKey', target.targetKey);
-  }
-
-  /**
-   * Tutte le recensioni scritte da un utente, ordinate dalla più recente
-   * @param {string} uid
-   * @returns {Promise<Array<Review>>}
-   */
-  async getUserReviews(uid) {
-    if (!uid) throw new Error('uid is required');
-    return this._queryReviews('uid', uid);
-  }
-
-  /**
    * Recupera le statistiche aggregate di un'opera multimediale
    * @param {Object|string|number} targetInput
    * @returns {Promise<MediaStats>}
@@ -156,6 +136,7 @@ export class ReviewBackend {
 
       const review = new Review({
         ...draft,
+        mediaTitle: existing?.mediaTitle || draft.mediaTitle,
         createdAt: existing?.createdAt || draft.createdAt,
         likes: existing?.likes || draft.likes,
         updatedAt: new Date().toISOString()
@@ -164,7 +145,7 @@ export class ReviewBackend {
       const prevRating = Review.isValidRating(existing?.rating) ? Number(existing.rating) : 0;
       const nextRating = Number(review.rating);
       const reviewData = { ...review };
-      const userReviews = [...(userDoc?.reviews || []).filter((r) => r.id !== review.id), reviewData];
+      const userReviews = [reviewData, ...(userDoc?.reviews || []).filter((r) => r.id !== review.id)];
 
       tx.setDocument(REVIEWS_COLLECTION, review.id, reviewData);
       const stats = this._applyStatsUpdate(tx, review, rawStats, (current) => {
@@ -253,19 +234,6 @@ export class ReviewBackend {
 
       return updated;
     });
-  }
-
-  /**
-   * Aggiunge o rimuove il like diretto di un utente all'opera multimediale (media_stats.likedBy)
-   * @param {string} uid
-   * @param {Object|string|number} targetInput
-   * @returns {Promise<MediaStats>}
-   */
-  async toggleMediaLike(uid, targetInput) {
-    if (!uid) throw new Error('uid is required');
-    return this._updateMediaStats(targetInput, (stats) => ({
-      likedBy: toggleListMember(stats.likedBy, uid, !stats.likedBy.includes(uid))
-    }));
   }
 
   /**

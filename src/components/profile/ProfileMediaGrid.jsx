@@ -15,6 +15,9 @@ import MediaCarousel from '../media/MediaCarousel.jsx';
  * @param {string} [props.loadingLabel='']
  * @param {string} [props.errorLabel='']
  * @param {string} [props.emptyLabel='']
+ * @param {boolean} [props.hasMore=false]
+ * @param {boolean} [props.isLoadingMore=false]
+ * @param {() => void} [props.onLoadMore]
  * @param {() => void} [props.onRetry]
  * @returns {import('react').ReactElement}
  */
@@ -28,6 +31,9 @@ export default function ProfileMediaGrid({
   loadingLabel = '',
   errorLabel = '',
   emptyLabel = '',
+  hasMore = false,
+  isLoadingMore = false,
+  onLoadMore = undefined,
   onRetry = undefined
 }) {
   const { t } = useTranslation();
@@ -76,6 +82,9 @@ export default function ProfileMediaGrid({
       rows={2}
       showRating={false}
       showCameos={false}
+      hasMore={hasMore}
+      isLoadingMore={isLoadingMore}
+      onLoadMore={onLoadMore}
     />
   );
 }
@@ -94,5 +103,8 @@ ProfileMediaGrid.propTypes = {
   loadingLabel: PropTypes.string,
   errorLabel: PropTypes.string,
   emptyLabel: PropTypes.string,
+  hasMore: PropTypes.bool,
+  isLoadingMore: PropTypes.bool,
+  onLoadMore: PropTypes.func,
   onRetry: PropTypes.func
 };

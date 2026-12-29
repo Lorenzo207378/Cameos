@@ -40,6 +40,7 @@ export class Review {
     this.mediaId = target.mediaId;
     this.seasonNumber = target.seasonNumber;
     this.episodeNumber = target.episodeNumber;
+    this.mediaTitle = typeof data.mediaTitle === 'string' ? data.mediaTitle.trim() : '';
 
     this.rating = data.rating !== undefined && data.rating !== null ? Number(data.rating) : null;
     this.text = typeof data.text === 'string' ? data.text : '';
