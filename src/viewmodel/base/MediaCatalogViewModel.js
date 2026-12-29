@@ -3,6 +3,7 @@ import { loadCategoryPagination } from './pagination.js';
 import { isSameMediaTarget, normalizeMediaReference } from '../../models/utils/modelUtils.js';
 import { normalizeLanguage } from '../../utils/language/languages.js';
 import { isExcludedMedia } from '../../utils/media/mediaLabels.js';
+import { isNetworkOnline } from '../../utils/network/networkStatus.js';
 
 const MEDIA_REFS_PAGE_SIZE = 20;
 
@@ -117,7 +118,15 @@ export class MediaCatalogViewModel extends BaseViewModel {
     }
 
     const keysSignature = targets.map((target) => target.targetKey).join('|');
-    const listChanged = !params.append && this._loadedRefKeys.get(categoryKey) !== keysSignature;
+    const existingItems = this.state[listMapProp]?.[categoryKey] || [];
+    const hasFailedItems = existingItems.some((item) => Boolean(item?.resolutionError));
+    const shouldRefresh = !params.append && (
+      this._loadedRefKeys.get(categoryKey) !== keysSignature
+      || (hasFailedItems && isNetworkOnline())
+    );
+    if (!params.append) {
+      this._loadedRefKeys.set(categoryKey, keysSignature);
+    }
     const language = normalizeLanguage(params.language || this.language);
     const forceRemote = Boolean(params.force);
 
@@ -130,13 +139,12 @@ export class MediaCatalogViewModel extends BaseViewModel {
         const results = await Promise.all(
           slice.map((target) => this._resolveMediaRef(target, loadItem, language, forceRemote))
         );
-        this._loadedRefKeys.set(categoryKey, keysSignature);
         return {
           results,
           total_pages: Math.max(1, Math.ceil(targets.length / MEDIA_REFS_PAGE_SIZE))
         };
       },
-      params: { ...params, language, force: forceRemote || listChanged }
+      params: { ...params, language, force: forceRemote || shouldRefresh }
     });
   }
 }

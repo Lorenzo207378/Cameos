@@ -65,6 +65,8 @@ export default function ProfileMediaCategory() {
   } = useSeriesViewModel({ language: normalizedLang });
 
   const activeUser = currentUser?.uid === targetUid ? currentUser : null;
+  const isMovieFilter = mediaTypeFilter === 'movie';
+  const loadMedia = isMovieFilter ? loadMoviesFromRefs : loadSeriesMediaFromRefs;
   const categoryKey = collectionKey && targetUid ? `profile:${targetUid}:${collectionKey}:${mediaTypeFilter}` : '';
   const filteredRawRefs = useMemo(
     () => filterByMediaType(collectionKey ? (activeUser?.[collectionKey] || EMPTY_LIST) : EMPTY_LIST, mediaTypeFilter),
@@ -78,21 +80,14 @@ export default function ProfileMediaCategory() {
 
   useEffect(() => {
     if (!collectionKey || !user?.uid || !targetUid || loadedUid !== targetUid || !activeUser) return;
-    if (mediaTypeFilter === 'movie') {
-      void loadMoviesFromRefs(categoryKey, filteredRawRefs, { page: 1, language: normalizedLang });
-    } else {
-      void loadSeriesMediaFromRefs(categoryKey, filteredRawRefs, { page: 1, language: normalizedLang });
-    }
-  }, [
-    collectionKey, user?.uid, targetUid, loadedUid, activeUser, categoryKey, filteredRawRefs,
-    mediaTypeFilter, normalizedLang, loadMoviesFromRefs, loadSeriesMediaFromRefs
-  ]);
+    void loadMedia(categoryKey, filteredRawRefs, { page: 1, language: normalizedLang });
+  }, [collectionKey, user?.uid, targetUid, loadedUid, activeUser, categoryKey, filteredRawRefs, normalizedLang, loadMedia]);
 
-  const mediaItems = (categoryKey
-    ? (mediaTypeFilter === 'movie' ? categoryMovies[categoryKey] : categorySeries[categoryKey])
+  const mediaItems = (activeUser && categoryKey
+    ? (isMovieFilter ? categoryMovies[categoryKey] : categorySeries[categoryKey])
     : EMPTY_LIST) || EMPTY_LIST;
-  const pagination = categoryKey
-    ? (mediaTypeFilter === 'movie' ? moviePagination[categoryKey] : seriesPagination[categoryKey])
+  const pagination = activeUser && categoryKey
+    ? (isMovieFilter ? moviePagination[categoryKey] : seriesPagination[categoryKey])
     : undefined;
   const hasMore = Boolean(pagination?.hasMore);
   const isLoadingMore = Boolean(pagination?.loadingMore);
@@ -118,30 +113,16 @@ export default function ProfileMediaCategory() {
     const params = isWrongLanguage
       ? { page: 1, language: normalizedLang, force: true }
       : { append: true, language: normalizedLang };
-    if (mediaTypeFilter === 'movie') {
-      await loadMoviesFromRefs(categoryKey, filteredRawRefs, params);
-    } else {
-      await loadSeriesMediaFromRefs(categoryKey, filteredRawRefs, params);
-    }
-  }, [
-    collectionKey, activeUser, categoryKey, isLoadingMore, hasMore, isWrongLanguage,
-    filteredRawRefs, mediaTypeFilter, normalizedLang, loadMoviesFromRefs, loadSeriesMediaFromRefs
-  ]);
+    await loadMedia(categoryKey, filteredRawRefs, params);
+  }, [collectionKey, activeUser, categoryKey, isLoadingMore, hasMore, isWrongLanguage, filteredRawRefs, normalizedLang, loadMedia]);
 
   const handleRetry = useCallback(async () => {
     if (!collectionKey || !user?.uid || !targetUid || !categoryKey) return;
     const loaded = await loadUser(targetUid, { isVisitor, force: true });
     if (!loaded) return;
     const freshRefs = filterByMediaType(loaded[collectionKey] || EMPTY_LIST, mediaTypeFilter);
-    if (mediaTypeFilter === 'movie') {
-      await loadMoviesFromRefs(categoryKey, freshRefs, { page: 1, language: normalizedLang, force: true });
-    } else {
-      await loadSeriesMediaFromRefs(categoryKey, freshRefs, { page: 1, language: normalizedLang, force: true });
-    }
-  }, [
-    collectionKey, user?.uid, targetUid, categoryKey, isVisitor, mediaTypeFilter,
-    normalizedLang, loadUser, loadMoviesFromRefs, loadSeriesMediaFromRefs
-  ]);
+    await loadMedia(categoryKey, freshRefs, { page: 1, language: normalizedLang, force: true });
+  }, [collectionKey, user?.uid, targetUid, categoryKey, isVisitor, mediaTypeFilter, normalizedLang, loadUser, loadMedia]);
 
   if (!collectionKey) {
     return <PageNotFound />;

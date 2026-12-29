@@ -155,7 +155,7 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
 
         <ReviewSection
           media={episode}
-          mediaTitle={parentSeriesTitle || episodeTitle}
+          mediaTitle={parentSeriesTitle || episode.seriesName || episodeTitle}
           onRefresh={refreshEpisode}
           collapsible
           title={`${t('reviews.sectionTitle')} - ${episodeTitle} (${formatTranslation(t('detail.seasonLabel'), { number: seasonNumber })}, ${formatTranslation(t('detail.episodeLabel'), { number: episodeNumber })})`}

@@ -11,6 +11,9 @@ import { Season } from '../src/models/Season.js';
 import { Episode } from '../src/models/Episode.js';
 import { PREFERENCE_FIELDS, User } from '../src/models/User.js';
 import { Review } from '../src/models/Review.js';
+import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
+import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
+import { setOnlineOverride } from '../src/utils/network/networkStatus.js';
 import { APP_ROUTES } from '../src/utils/appRoutes.js';
 
 function deferred() {
@@ -176,9 +179,9 @@ test('UserViewModel.loadUser handles offline error + retry recovery and missing 
   assert.equal(missingVm.state.loadedUid, 'ghost', 'Missing visitor must finish loading cleanly');
 });
 
-test('UserRepository.getVisitorProfile and catalog ViewModel summary loaders keep prototypes, cache isolation, and pagination', async () => {
+test('UserRepository.getVisitorProfile and catalog ViewModel summary loaders preserve card data, cache isolation, and pagination', async () => {
   const cachedSeason = new Season({ id: 301, seriesId: 30, seasonNumber: 2, name: 'Stagione 2' });
-  const cachedEpisode = new Episode({ id: 401, seriesId: 30, seasonNumber: 2, episodeNumber: 5, name: 'Ep 5' });
+  const cachedEpisode = new Episode({ id: 401, seriesId: 30, seasonNumber: 2, episodeNumber: 5, name: 'Ep 5', stillUrl: 'https://img/ep5.jpg' });
   const parentSeries = new Series({ id: 30, name: 'Serie Madre', posterUrl: 'https://img/poster-it.jpg' });
 
   const repo = new UserRepository(
@@ -200,15 +203,17 @@ test('UserRepository.getVisitorProfile and catalog ViewModel summary loaders kee
     getSeriesDetails: async (params) => { calls.push(['series', params]); return parentSeries; }
   }), { language: 'it-IT' });
 
-  await movieVm.loadMovieSummary({ mediaType: 'movie', mediaId: 10 }, { language: 'it-IT' });
-  await seriesVm.loadSeriesMediaSummary({ mediaType: 'tv', mediaId: 30 }, { language: 'it-IT' });
-  const resolvedSeason = await seriesVm.loadSeriesMediaSummary({ mediaType: 'season', mediaId: 30, seasonNumber: 2 }, { language: 'it-IT' });
-  assert.ok(resolvedSeason instanceof Season, 'Enriched season must preserve Season prototype');
+  await movieVm.loadMoviesFromRefs('profile:u1:watchlist:movie', [{ mediaType: 'movie', mediaId: 10 }], { language: 'it-IT' });
+  await seriesVm.loadSeriesMediaFromRefs('profile:u1:watchlist:tv', [{ mediaType: 'tv', mediaId: 30 }], { language: 'it-IT' });
+  const [resolvedSeason] = await seriesVm.loadSeriesMediaFromRefs('profile:u1:watchlist:season', [{ mediaType: 'season', mediaId: 30, seasonNumber: 2 }], { language: 'it-IT' });
+  assert.equal(resolvedSeason.posterUrl, parentSeries.posterUrl);
   assert.equal(resolvedSeason.seriesName, 'Serie Madre');
+  assert.equal(cachedSeason.posterUrl, null);
   assert.equal(cachedSeason.seriesName, '', 'Cached Season instance must not be mutated in place');
 
-  const resolvedEpisode = await seriesVm.loadSeriesMediaSummary({ mediaType: 'episode', mediaId: 30, seasonNumber: 2, episodeNumber: 5 }, { language: 'it-IT' });
-  assert.ok(resolvedEpisode instanceof Episode, 'Enriched episode must preserve Episode prototype');
+  const [resolvedEpisode] = await seriesVm.loadSeriesMediaFromRefs('profile:u1:watchlist:episode', [{ mediaType: 'episode', mediaId: 30, seasonNumber: 2, episodeNumber: 5 }], { language: 'it-IT' });
+  assert.equal(resolvedEpisode.stillUrl, cachedEpisode.stillUrl);
+  assert.equal(resolvedEpisode.posterUrl, undefined, 'The series poster must not override the episode still');
   assert.equal(resolvedEpisode.seriesName, 'Serie Madre');
   assert.equal(cachedEpisode.seriesName, '', 'Cached Episode instance must not be mutated in place');
   assert.deepEqual(calls, [
@@ -219,6 +224,67 @@ test('UserRepository.getVisitorProfile and catalog ViewModel summary loaders kee
     ['episode', { seriesId: 30, seasonNumber: 2, episodeNumber: 5, appendCredits: false, language: 'it-IT' }],
     ['series', { seriesId: 30, appendAggregateCredits: false, language: 'it-IT' }]
   ], 'Summary loaders must request lightweight payloads without credits for all entities and parent series');
+
+  // Offline resolutionError must heal on next load when back online; stale responses must not overwrite _loadedRefKeys
+  let failMovie10 = true;
+  const healVm = new MovieViewModel(/** @type {any} */ ({
+    getMovieDetails: async ({ movieId }) => {
+      if (failMovie10) throw new Error('Offline unavailable');
+      return new Movie({ id: movieId, title: 'Recovered Film' });
+    }
+  }), { language: 'it-IT' });
+  try {
+    setOnlineOverride(false);
+    await healVm.loadMoviesFromRefs('profile:u1:watchlist:movie', [{ mediaType: 'movie', mediaId: 10 }], { language: 'it-IT' });
+    assert.ok(healVm.state.categoryMovies['profile:u1:watchlist:movie'][0].resolutionError);
+
+    failMovie10 = false;
+    setOnlineOverride(true);
+    await healVm.loadMoviesFromRefs('profile:u1:watchlist:movie', [{ mediaType: 'movie', mediaId: 10 }], { language: 'it-IT' });
+    assert.equal(healVm.state.categoryMovies['profile:u1:watchlist:movie'][0].title, 'Recovered Film');
+  } finally {
+    setOnlineOverride(null);
+  }
+
+  // Stale slow loadMoviesFromRefs must not overwrite _loadedRefKeys or newer results
+  const slowRef = deferred();
+  let raceBackendCalls = 0;
+  const refRaceVm = new MovieViewModel(/** @type {any} */ ({
+    getMovieDetails: async ({ movieId }) => {
+      raceBackendCalls += 1;
+      if (movieId === 10) return slowRef.promise;
+      return new Movie({ id: movieId, title: `Film ${movieId}` });
+    }
+  }), { language: 'it-IT' });
+  const staleRun = refRaceVm.loadMoviesFromRefs('profile:u1:watchlist:movie', [{ mediaType: 'movie', mediaId: 10 }], { language: 'it-IT' });
+  await refRaceVm.loadMoviesFromRefs('profile:u1:watchlist:movie', [{ mediaType: 'movie', mediaId: 20 }], { language: 'it-IT' });
+  slowRef.resolve(new Movie({ id: 10, title: 'Film 10' }));
+  await staleRun;
+  assert.equal(refRaceVm.state.categoryMovies['profile:u1:watchlist:movie'][0].id, 20);
+  const callsBeforeRecheck = raceBackendCalls;
+  await refRaceVm.loadMoviesFromRefs('profile:u1:watchlist:movie', [{ mediaType: 'movie', mediaId: 20 }], { language: 'it-IT' });
+  assert.equal(raceBackendCalls, callsBeforeRecheck, 'Stale load must not reset _loadedRefKeys and force a duplicate fetch');
+
+  // SeriesRepository.getEpisodeDetails fills episode.seriesName from cached parent series originalName without extra TMDB calls
+  const epStorage = new IndexedDBService();
+  await epStorage.put(STORES.SERIES, {
+    cacheKey: 'series:1396:it-IT',
+    id: 1396,
+    language: 'it-IT',
+    isComplete: false,
+    data: { id: 1396, name: 'Breaking Bad IT', originalName: 'Breaking Bad' }
+  });
+  let seriesBackendCalls = 0;
+  const epRepo = new SeriesRepository(/** @type {any} */ ({
+    getEpisodeDetails: async () => new Episode({ id: 62162, seriesId: 1396, seasonNumber: 5, episodeNumber: 14, name: 'Declino' }),
+    getSeriesDetails: async () => { seriesBackendCalls += 1; return null; }
+  }), epStorage);
+  epRepo.setOnlineOverride(true);
+  const fullEpisode = await epRepo.getEpisodeDetails({ seriesId: 1396, seasonNumber: 5, episodeNumber: 14, language: 'it-IT' });
+  assert.equal(fullEpisode.seriesName, 'Breaking Bad');
+  assert.equal(seriesBackendCalls, 0, 'Local parent series lookup must never issue TMDB calls');
+  const lightEpisode = await epRepo.getEpisodeDetails({ seriesId: 1396, seasonNumber: 5, episodeNumber: 14, appendCredits: false, language: 'it-IT', force: true });
+  assert.equal(lightEpisode.seriesName, '', 'Lightweight episode detail must skip local parent series lookup');
 
   // Pagination: 25 movie refs -> page 1 loads 20, append loads remaining 5, list change recomposes page 1 without forcing remote
   const seenForceFlags = [];

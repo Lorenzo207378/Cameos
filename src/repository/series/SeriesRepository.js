@@ -240,8 +240,9 @@ export class SeriesRepository extends MediaCatalogRepository {
       throw new Error('seriesId, seasonNumber and episodeNumber are required');
     }
     const lang = this.normalizeLanguage(language);
+    const isComplete = params.appendCredits !== false;
 
-    return this._executeMediaDetails(Episode, {
+    const episode = await this._executeMediaDetails(Episode, {
       storeName: STORES.EPISODES,
       entityKey: this._episodeKey(seriesId, seasonNumber, episodeNumber, lang),
       targetKey: `episode:${Number(seriesId)}:${Number(seasonNumber)}:${Number(episodeNumber)}`,
@@ -251,10 +252,22 @@ export class SeriesRepository extends MediaCatalogRepository {
         episodeNumber: Number(episodeNumber)
       },
       language: lang,
-      isComplete: params.appendCredits !== false,
+      isComplete,
       force,
       fetchRemote: () => this.backend.getEpisodeDetails({ ...params, language: lang })
     });
+
+    if (isComplete && episode && !episode.seriesName) {
+      const cachedSeries = await this.storage
+        .get(STORES.SERIES, this._seriesKey(seriesId, lang))
+        .catch(() => null);
+      const cachedSeriesTitle = cachedSeries?.data?.originalName || cachedSeries?.data?.original_name || cachedSeries?.data?.name || '';
+      if (cachedSeriesTitle) {
+        episode.seriesName = cachedSeriesTitle;
+      }
+    }
+
+    return episode;
   }
 }
 

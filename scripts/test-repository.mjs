@@ -473,21 +473,23 @@ async function main() {
   assert.equal(hydratedMovies[0].id, 299534);
 
   const hydratedEpisodes = await seriesVm.loadSeriesMediaFromRefs('profile:uid_test_1:watchlist:episode', episodeWatchlist, { language: 'it-IT' });
-  assert.ok(hydratedEpisodes[0] instanceof Episode, 'Watchlist episode reference must resolve to an Episode');
-  assert.equal(normalizeMediaReference(hydratedEpisodes[0]).mediaType, 'episode');
+  assert.equal(normalizeMediaReference(hydratedEpisodes[0]).targetKey, episodeWatchlist[0].targetKey);
+  assert.equal(hydratedEpisodes[0].name, offlineEpisode.name);
   assert.ok(Boolean(hydratedEpisodes[0].seriesName), 'Resolved episode must carry parent series name');
 
   const favEpisodes = updatedUserAfterPrefs.favorites.filter((ref) => ref.mediaType === 'episode');
   const hydratedFavorites = await seriesVm.loadSeriesMediaFromRefs('profile:uid_test_1:favorites:episode', favEpisodes, { language: 'it-IT' });
-  assert.ok(hydratedFavorites[0] instanceof Episode, 'Favorite episode reference must resolve to an Episode');
-  assert.equal(normalizeMediaReference(hydratedFavorites[0]).mediaType, 'episode');
+  assert.equal(normalizeMediaReference(hydratedFavorites[0]).targetKey, favEpisodes[0].targetKey);
+  assert.equal(hydratedFavorites[0].name, offlineEpisode.name);
 
   const watchedSeasons = updatedUserAfterPrefs.watched.filter((ref) => ref.mediaType === 'season');
   const watchedEpisodes = updatedUserAfterPrefs.watched.filter((ref) => ref.mediaType === 'episode');
   const hydratedWatchedSeasons = await seriesVm.loadSeriesMediaFromRefs('profile:uid_test_1:watched:season', watchedSeasons, { language: 'it-IT' });
   const hydratedWatchedEpisodes = await seriesVm.loadSeriesMediaFromRefs('profile:uid_test_1:watched:episode', watchedEpisodes, { language: 'it-IT' });
-  assert.ok(hydratedWatchedSeasons[0] instanceof Season, 'Resolved season reference must be Season instance');
-  assert.ok(hydratedWatchedEpisodes[0] instanceof Episode, 'Resolved episode reference must be Episode instance');
+  assert.equal(normalizeMediaReference(hydratedWatchedSeasons[0]).targetKey, watchedSeasons[0].targetKey);
+  assert.equal(normalizeMediaReference(hydratedWatchedEpisodes[0]).targetKey, watchedEpisodes[0].targetKey);
+  assert.equal(hydratedWatchedSeasons[0].name, seasonDetails.name);
+  assert.equal(hydratedWatchedEpisodes[0].name, offlineEpisode.name);
 
   const partialSeriesVm = new SeriesViewModel(/** @type {any} */ ({
     getEpisodeDetails: async () => {
@@ -518,10 +520,14 @@ async function main() {
       throw new Error('Parent series unavailable offline');
     }
   }), { language: 'it-IT' });
-  const episodeWithoutSeries = await episodeFallbackVm.loadSeriesMediaSummary(normalizeMediaReference(episodeReference), { language: 'it-IT' });
-  assert.ok(episodeWithoutSeries instanceof Episode, 'Episode must still resolve even when parent series lookup fails');
+  const [episodeWithoutSeries] = await episodeFallbackVm.loadSeriesMediaFromRefs(
+    'profile:uid_fallback:watchlist:episode',
+    [episodeReference],
+    { language: 'it-IT' }
+  );
+  assert.equal(episodeWithoutSeries.id, 777, 'Episode must still resolve even when parent series lookup fails');
   assert.equal(episodeWithoutSeries.name, 'Fallback Episode');
-  console.log('Riferimenti leggeri salvati e risolti on-demand in oggetti Movie, Series, Season ed Episode.');
+  console.log('Riferimenti leggeri salvati e risolti nelle card del profilo.');
 
   // Social Network: Friend Requests (Pending collection, duplicate check, accept, reject)
   const sentReq = await socialRepo.sendFriendRequest('uid_test_1', 'uid_friend_2');

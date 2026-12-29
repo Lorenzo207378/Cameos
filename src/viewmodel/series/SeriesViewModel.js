@@ -2,8 +2,6 @@ import { isValidNumericParam } from '../base/BaseViewModel.js';
 import { MediaCatalogViewModel } from '../base/MediaCatalogViewModel.js';
 import { seriesRepository as defaultSeriesRepository } from '../../repository/series/SeriesRepository.js';
 import { Series } from '../../models/Series.js';
-import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
-import { normalizeLanguage } from '../../utils/language/languages.js';
 import { SERIES_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 import {
   DEFAULT_CAMEO_MIN_POPULARITY,
@@ -191,58 +189,35 @@ export class SeriesViewModel extends MediaCatalogViewModel {
   /**
    * Recupera il summary leggero di una singola serie, stagione o episodio (`isComplete: false` via Repository),
    * arricchendo stagioni ed episodi con nome e poster della serie padre senza mutare la cache.
-   * @param {*} target
-   * @param {{ language?: string, force?: boolean }} [options={}]
+   * @param {Object} target - Normalized media reference
+   * @param {string} language - Normalized language tag
+   * @param {boolean} force
    * @returns {Promise<Object|null>}
    */
-  loadSeriesMediaSummary = async (target, { language = this.language, force = false } = {}) => {
-    const { mediaType, mediaId, seasonNumber, episodeNumber } = normalizeMediaReference(target, 'tv');
-    const lang = normalizeLanguage(language);
-    const forceOpt = force ? { force: true } : {};
+  _loadSeriesMediaSummary = async (target, language, force) => {
+    const { mediaType, mediaId, seasonNumber, episodeNumber } = target;
+    const params = { seriesId: mediaId, language, ...(force ? { force } : {}) };
+    const seriesParams = { ...params, appendAggregateCredits: false };
 
-    if (mediaType === 'tv') {
-      return this.repository.getSeriesDetails({
-        seriesId: mediaId,
-        appendAggregateCredits: false,
-        language: lang,
-        ...forceOpt
-      });
-    }
+    if (mediaType === 'tv') return this.repository.getSeriesDetails(seriesParams);
 
-    const isEpisode = mediaType === 'episode';
-    const entityPromise = isEpisode
-      ? this.repository.getEpisodeDetails({
-          seriesId: mediaId,
-          seasonNumber: seasonNumber ?? undefined,
-          episodeNumber: episodeNumber ?? undefined,
-          appendCredits: false,
-          language: lang,
-          ...forceOpt
-        })
-      : this.repository.getSeasonDetails({
-          seriesId: mediaId,
-          seasonNumber: seasonNumber ?? 1,
-          appendAggregateCredits: false,
-          language: lang,
-          ...forceOpt
-        });
-    const seriesPromise = this.repository
-      .getSeriesDetails({ seriesId: mediaId, appendAggregateCredits: false, language: lang, ...forceOpt })
-      .catch(() => null);
+    const itemRequest = mediaType === 'episode'
+      ? await this.repository.getEpisodeDetails({...params, seasonNumber, episodeNumber, appendCredits: false})
+      : await this.repository.getSeasonDetails({...seriesParams, seasonNumber});
 
-    const [entity, series] = await Promise.all([entityPromise, seriesPromise]);
-    if (!entity || !series) return entity;
+    const [item, series] = await Promise.all([
+      itemRequest,
+      this.repository.getSeriesDetails(seriesParams).catch(() => null)
+    ]);
+    if (!item || !series) return item;
 
-    /** @type {Record<string, any>} */
+    const artwork = 'stillUrl' in item ? item.stillUrl : item.posterUrl;
     const patch = {};
-    const entityData = /** @type {Record<string, any>} */ (entity);
-    if (!entityData.seriesName) patch.seriesName = series.name;
-    const missingArtwork = isEpisode ? (!entityData.stillUrl && !entityData.posterUrl) : !entityData.posterUrl;
-    if (missingArtwork && series.posterUrl) patch.posterUrl = series.posterUrl;
+    if (!item.seriesName && series.name) patch.seriesName = series.name;
+    if (!artwork && series.posterUrl) patch.posterUrl = series.posterUrl;
 
-    return Object.keys(patch).length > 0
-      ? Object.assign(Object.create(Object.getPrototypeOf(entity)), entity, patch)
-      : entity;
+    if (!Object.keys(patch).length) return item;
+    return { ...item, ...patch };
   };
 
   /**
@@ -258,7 +233,7 @@ export class SeriesViewModel extends MediaCatalogViewModel {
       categoryKey,
       listMapProp: 'categorySeries',
       refs,
-      loadItem: (target, language, force) => this.loadSeriesMediaSummary(target, { language, force }),
+      loadItem: this._loadSeriesMediaSummary,
       params
     });
 

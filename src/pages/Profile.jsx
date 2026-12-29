@@ -87,6 +87,8 @@ export default function Profile() {
     void loadUser(targetUid, { isVisitor, force: true });
   }, [user?.uid, targetUid, isVisitor, loadUser]);
 
+  const isMovieFilter = mediaTypeFilter === 'movie';
+  const loadMedia = isMovieFilter ? loadMoviesFromRefs : loadSeriesMediaFromRefs;
   const categoryKey = targetUid ? `profile:${targetUid}:${activeSection}:${mediaTypeFilter}` : '';
   const filteredRawRefs = useMemo(
     () => filterByMediaType(activeUser?.[activeSection] || EMPTY_LIST, mediaTypeFilter),
@@ -96,39 +98,21 @@ export default function Profile() {
   // Carica la pagina della collezione attiva tramite il ViewModel di dominio competente (Film o Serie/Stagioni/Episodi).
   useEffect(() => {
     if (!user?.uid || !targetUid || loadedUid !== targetUid || !activeUser) return;
-    if (mediaTypeFilter === 'movie') {
-      void loadMoviesFromRefs(categoryKey, filteredRawRefs, { page: 1, language: normalizedLang });
-    } else {
-      void loadSeriesMediaFromRefs(categoryKey, filteredRawRefs, { page: 1, language: normalizedLang });
-    }
-  }, [
-    user?.uid, targetUid, loadedUid, activeUser, categoryKey, filteredRawRefs,
-    mediaTypeFilter, normalizedLang, loadMoviesFromRefs, loadSeriesMediaFromRefs
-  ]);
+    void loadMedia(categoryKey, filteredRawRefs, { page: 1, language: normalizedLang });
+  }, [user?.uid, targetUid, loadedUid, activeUser, categoryKey, filteredRawRefs, normalizedLang, loadMedia]);
 
   const handleLoadMore = useCallback(() => {
     if (!activeUser || !categoryKey) return;
-    if (mediaTypeFilter === 'movie') {
-      void loadMoviesFromRefs(categoryKey, filteredRawRefs, { append: true, language: normalizedLang });
-    } else {
-      void loadSeriesMediaFromRefs(categoryKey, filteredRawRefs, { append: true, language: normalizedLang });
-    }
-  }, [activeUser, categoryKey, filteredRawRefs, mediaTypeFilter, normalizedLang, loadMoviesFromRefs, loadSeriesMediaFromRefs]);
+    void loadMedia(categoryKey, filteredRawRefs, { append: true, language: normalizedLang });
+  }, [activeUser, categoryKey, filteredRawRefs, normalizedLang, loadMedia]);
 
   const handleRetry = useCallback(async () => {
     if (!user?.uid || !targetUid) return;
     const loaded = await loadUser(targetUid, { isVisitor, force: true });
     if (!loaded || !categoryKey) return;
     const freshRefs = filterByMediaType(loaded[activeSection] || EMPTY_LIST, mediaTypeFilter);
-    if (mediaTypeFilter === 'movie') {
-      await loadMoviesFromRefs(categoryKey, freshRefs, { page: 1, language: normalizedLang, force: true });
-    } else {
-      await loadSeriesMediaFromRefs(categoryKey, freshRefs, { page: 1, language: normalizedLang, force: true });
-    }
-  }, [
-    user?.uid, targetUid, isVisitor, categoryKey, activeSection, mediaTypeFilter,
-    normalizedLang, loadUser, loadMoviesFromRefs, loadSeriesMediaFromRefs
-  ]);
+    await loadMedia(categoryKey, freshRefs, { page: 1, language: normalizedLang, force: true });
+  }, [user?.uid, targetUid, isVisitor, categoryKey, activeSection, mediaTypeFilter, normalizedLang, loadUser, loadMedia]);
 
   const handleSelectSection = useCallback((nextSection) => {
     const currentHeight = Math.ceil(tabPanelRef.current?.getBoundingClientRect().height || 0);
@@ -148,12 +132,14 @@ export default function Profile() {
     watched: filterByMediaType(profileData?.watched || EMPTY_LIST, mediaTypeFilter).length
   }), [profileData, mediaTypeFilter]);
 
-  const activeItems = (mediaTypeFilter === 'movie' ? categoryMovies[categoryKey] : categorySeries[categoryKey]) || EMPTY_LIST;
-  const collectionPagination = mediaTypeFilter === 'movie'
-    ? moviePagination[categoryKey]
-    : seriesPagination[categoryKey];
+  const activeItems = (activeUser && categoryKey
+    ? (isMovieFilter ? categoryMovies[categoryKey] : categorySeries[categoryKey])
+    : EMPTY_LIST) || EMPTY_LIST;
+  const collectionPagination = activeUser && categoryKey
+    ? (isMovieFilter ? moviePagination[categoryKey] : seriesPagination[categoryKey])
+    : undefined;
   const isCollectionLoading = isUserLoading || Boolean(
-    collectionCounts[activeSection] > 0 && (!collectionPagination || collectionPagination.loading)
+    !vmError && loadedUid === targetUid && collectionCounts[activeSection] > 0 && (!collectionPagination || collectionPagination.loading)
   );
 
   const handleLanguageChange = useCallback((nextLang) => {
