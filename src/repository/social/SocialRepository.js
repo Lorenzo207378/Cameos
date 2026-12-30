@@ -137,15 +137,15 @@ export class SocialRepository extends BaseRepository {
   /**
    * Rimuove un'amicizia esistente da entrambi gli utenti
    * @param {string} uid
-   * @param {string|Object} friendOrUid
+   * @param {string} friendUid
    * @returns {Promise<Array<string>>}
    */
-  removeFriend(uid, friendOrUid) {
+  removeFriend(uid, friendUid) {
     return this._runOnline(
       `friends:remove:${uid}`,
       'rimuovere amici',
       async () => {
-        const updatedFriends = await this.backend.removeFriendship(uid, friendOrUid);
+        const updatedFriends = await this.backend.removeFriendship(uid, friendUid);
         await this._syncLocalSelfFriends(uid, updatedFriends);
         return updatedFriends;
       }

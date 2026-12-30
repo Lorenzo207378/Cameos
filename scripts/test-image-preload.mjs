@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTmdbSrcSet, getDetailBackdropSize } from '../src/utils/dom/imageUtils.js';
-import { getProfileSrc, IMAGE_PLACEHOLDERS } from '../src/models/utils/modelUtils.js';
+import { buildTmdbSrcSet, getDetailBackdropSize, getProfileSrc, IMAGE_PLACEHOLDERS } from '../src/utils/dom/imageUtils.js';
 
 test('profile images preserve raw path, string URL and model getter fallbacks', () => {
   assert.equal(getProfileSrc({ profileUrl: null, profile_path: '/raw.jpg' }), 'https://image.tmdb.org/t/p/w185/raw.jpg');

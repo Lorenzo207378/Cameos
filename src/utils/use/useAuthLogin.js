@@ -148,15 +148,14 @@ export function useAuthLogin() {
       const outcome = await login(rememberMe);
       if (!mountedRef.current || outcome.redirected) return;
 
-      clearPopupRecoveryTimer();
-      const isCurrentAttempt = popupAttemptIdRef.current === attemptId;
-      if (isCurrentAttempt) popupAttemptIdRef.current = 0;
+      const isCurrentAttempt = attemptCounterRef.current === attemptId;
+      if (!isCurrentAttempt) return;
 
-      if (outcome.status !== "error" || isCurrentAttempt) {
-        applyOutcome(outcome);
-      }
+      clearPopupRecoveryTimer();
+      if (popupAttemptIdRef.current === attemptId) popupAttemptIdRef.current = 0;
+      applyOutcome(outcome);
     } finally {
-      if (mountedRef.current && popupAttemptIdRef.current === 0) {
+      if (mountedRef.current && attemptCounterRef.current === attemptId && popupAttemptIdRef.current === 0) {
         setIsSubmitting(false);
       }
     }

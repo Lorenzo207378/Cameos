@@ -5,9 +5,8 @@ import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useDevice } from '../../contexts/DeviceContext.jsx';
 import MediaPreferencesBar from '../media/MediaPreferencesBar.jsx';
 import { formatDate } from '../../utils/formatters/itemFormatters.js';
-import { buildTmdbSrcSet } from '../../utils/dom/imageUtils.js';
+import { buildTmdbSrcSet, IMAGE_PLACEHOLDERS } from '../../utils/dom/imageUtils.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
-import { IMAGE_PLACEHOLDERS } from '../../models/utils/modelUtils.js';
 import '../../css/common/mediaIconButton.css';
 import '../../css/tv/tvSeasonsSection.css';
 

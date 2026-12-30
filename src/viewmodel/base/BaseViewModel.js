@@ -1,4 +1,5 @@
 import { normalizeLanguage } from '../../utils/language/languages.js';
+import { parseMediaInteger } from '../../utils/media/mediaReference.js';
 
 /**
  * Validate that a numeric route/entity identifier is a finite integer (> 0 by default, or >= 0 with allowZero).
@@ -7,12 +8,7 @@ import { normalizeLanguage } from '../../utils/language/languages.js';
  * @returns {boolean}
  */
 export function isValidNumericParam(value, { allowZero = false } = {}) {
-  if (value === null || value === undefined || value === '') return false;
-  const trimmed = typeof value === 'string' ? value.trim() : value;
-  if (trimmed === '') return false;
-  const num = Number(trimmed);
-  if (!Number.isInteger(num)) return false;
-  return allowZero ? num >= 0 : num > 0;
+  return parseMediaInteger(value, allowZero ? 0 : 1) !== null;
 }
 
 /**

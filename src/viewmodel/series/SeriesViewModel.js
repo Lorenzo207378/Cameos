@@ -492,7 +492,7 @@ export class SeriesViewModel extends MediaCatalogViewModel {
    */
   getEpisodeCastAndCameos = (episode, { minPopularity = DEFAULT_CAMEO_MIN_POPULARITY } = {}) => {
     if (!episode) return { cast: [], cameos: [] };
-    const cameos = extractCameosFromGuestStars(episode.guestStars, minPopularity).filter((star) => star.isCameoHighlight);
+    const cameos = extractCameosFromGuestStars(episode.guestStars, minPopularity);
     return { cast: excludeCameosFromCast(episode.cast, cameos), cameos };
   };
 }

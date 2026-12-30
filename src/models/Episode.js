@@ -1,7 +1,7 @@
 import { DEFAULT_LANGUAGE_KEY } from '../utils/language/languages.js';
-import { Cameo } from './Cameo.js';
 import { Trailer } from './Trailer.js';
-import { IMAGE_PLACEHOLDERS, resolveImageUrl } from './utils/modelUtils.js';
+import { IMAGE_PLACEHOLDERS, normalizeImageUrl, resolveImageUrl } from '../utils/dom/imageUtils.js';
+import { normalizeMediaMetrics } from '../utils/media/mediaReference.js';
 import { formatRuntime } from '../utils/formatters/itemFormatters.js';
 import { dedupeCast, selectCrewByRole } from '../utils/formatters/personFormatters.js';
 
@@ -20,6 +20,10 @@ export class Episode {
   overview;
   /** @type {string|null} */
   stillUrl;
+  /** @type {number} */
+  voteAverage;
+  /** @type {number} */
+  voteCount;
 
   /**
    * @param {Object} [data={}]
@@ -48,7 +52,6 @@ export class Episode {
    * @param {Array<Object>} [data.cast]
    * @param {Array<Object>} [data.guestStars]
    * @param {Array<Object>} [data.guest_stars]
-   * @param {Array<Object>} [data.cameos]
    * @param {Object} [data.credits]
    * @param {Array<Object>|Object} [data.trailers]
    * @param {Array<Object>|{ results?: Array<Object> }} [data.videos]
@@ -67,12 +70,10 @@ export class Episode {
     this.overview = String(data.overview || '');
     this.airDate = data.airDate || data.air_date || null;
     this.runtime = data.runtime ?? null;
-    this.stillUrl = (typeof data.stillUrl === 'string' && data.stillUrl) || (data.still_path ? `https://image.tmdb.org/t/p/w300${data.still_path}` : null);
-    this.voteAverage = Number(data.voteAverage ?? data.vote_average) || 0;
-    this.voteCount = Number(data.voteCount ?? data.vote_count) || 0;
+    this.stillUrl = normalizeImageUrl(data.stillUrl, data.still_path, 'w300');
+    ({ voteAverage: this.voteAverage, voteCount: this.voteCount } = normalizeMediaMetrics(data));
     this.crew = data.crew || data.credits?.crew || [];
     this.guestStars = data.guestStars || data.guest_stars || data.credits?.guest_stars || [];
-    this.cameos = (data.cameos || []).map((c) => (c instanceof Cameo ? c : new Cameo(c)));
 
     const regularCast = data.cast || data.credits?.cast || [];
     const validCast = [...regularCast, ...this.guestStars].filter((actor) => Boolean(actor?.id));

@@ -19,7 +19,6 @@ function buildFilmographyCard(item, roleLabels, t, formatTranslation) {
   const media = {
     ...item,
     name: item.name || item.title || t('slider.unknownTitle'),
-    posterUrl: item.posterUrl || item.poster_path,
     episodeCount: hasCreativeRoles ? item.episodeCount : undefined
   };
 

@@ -6,7 +6,6 @@ import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
 import { PersonViewModel } from '../src/viewmodel/person/PersonViewModel.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
 import {
-  MAIN_CAST_CUTOFF,
   excludeCameosFromCast,
   extractCameosFromMovieCast,
   extractCameosFromGuestStars
@@ -306,7 +305,7 @@ test('MovieRepository.getMovieDetails preserves complete cache offline on force:
 });
 
 test('Option 1A: extractCameosFromMovieCast derives cameos synchronously without extra network calls', () => {
-  const mainCast = Array.from({ length: MAIN_CAST_CUTOFF }, (_, idx) => ({
+  const mainCast = Array.from({ length: 8 }, (_, idx) => ({
     id: idx + 1,
     name: `Lead ${idx + 1}`,
     character: idx === 0 ? 'Himself' : `Protagonist ${idx + 1}`,
@@ -330,8 +329,7 @@ test('Option 1A: extractCameosFromMovieCast derives cameos synchronously without
   assert.equal(derived.length, 2);
   assert.ok(derived.every((item) => item instanceof Cameo));
   assert.deepEqual(derived.map((item) => item.id), [101, 100]);
-  assert.equal(derived[0].cameoBadge, 'Special Guest Star');
-  assert.equal(derived[1].cameoBadge, 'Cameo');
+  assert.equal(derived[1].isUncredited, true);
   assert.equal(derived[0].mediaTitle, 'Epic Movie');
 
   // Unified default threshold (DEFAULT_CAMEO_MIN_POPULARITY = 2) includes popularity >= 2 and excludes < 2

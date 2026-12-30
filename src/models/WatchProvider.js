@@ -1,3 +1,5 @@
+import { buildTmdbImageUrl } from '../utils/dom/imageUtils.js';
+
 /**
  * WatchProvider
  * Domain model representing a streaming/watch provider (e.g. Netflix, Prime Video, Apple TV).
@@ -8,21 +10,17 @@ export class WatchProvider {
    * @param {Object} [data={}]
    * @param {number|string|null} [data.provider_id]
    * @param {number|string|null} [data.providerId]
-   * @param {number|string|null} [data.id]
    * @param {string|null} [data.provider_name]
    * @param {string|null} [data.providerName]
-   * @param {string|null} [data.name]
    * @param {string|null} [data.logo_path]
    * @param {string|null} [data.logoPath]
    * @param {string|null} [data.logoUrl]
-   * @param {string|null} [data.category]
    */
   constructor(data = {}) {
-    this.providerId = data.provider_id ?? data.providerId ?? data.id ?? null;
-    this.providerName = data.provider_name ?? data.providerName ?? data.name ?? '';
+    this.providerId = data.provider_id ?? data.providerId ?? null;
+    this.providerName = data.provider_name ?? data.providerName ?? '';
     this.logoPath = data.logo_path ?? data.logoPath ?? null;
     this.logoUrl = typeof data.logoUrl === 'string' ? data.logoUrl : null;
-    this.category = data.category ?? null;
   }
 
   /**
@@ -43,13 +41,7 @@ export class WatchProvider {
    * @returns {string|null}
    */
   getLogoUrl() {
-    if (this.logoUrl) return this.logoUrl;
-    if (this.logoPath) {
-      return this.logoPath.startsWith('http')
-        ? this.logoPath
-        : `https://image.tmdb.org/t/p/w185${this.logoPath}`;
-    }
-    return null;
+    return this.logoUrl || buildTmdbImageUrl(this.logoPath, 'w185');
   }
 
   /**
@@ -84,7 +76,7 @@ export class WatchProvider {
     const dedupe = (list) => [...new Map(list.map((item) => [item.providerId, item])).values()];
     const pick = (...categories) => dedupe(
       categories.flatMap((category) => (Array.isArray(raw[category]) ? raw[category] : [])
-        .map((item) => (item instanceof WatchProvider ? item : new WatchProvider({ ...item, category: item?.category || category })))
+        .map((item) => (item instanceof WatchProvider ? item : new WatchProvider(item)))
         .filter((provider) => !provider.isExcluded))
     );
 

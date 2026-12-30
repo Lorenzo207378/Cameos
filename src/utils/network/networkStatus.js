@@ -89,7 +89,7 @@ export function subscribeNetworkStatus(listener) {
  * Get the current global online/offline override (`null` means browser state controls connectivity).
  * @returns {boolean|null}
  */
-export function getOnlineOverride() {
+function getOnlineOverride() {
   return globalOnlineOverride;
 }
 
@@ -102,7 +102,7 @@ export function setOnlineOverride(isOnline) {
   notifyListeners();
 }
 
-if (typeof window !== 'undefined') {
+if (import.meta.env?.DEV && typeof window !== 'undefined') {
   /** @type {Window & { setCameosOffline?: (offline: boolean|null) => { isOnlineOverride: boolean|null } }} */ (window).setCameosOffline = (offline) => {
     setOnlineOverride(offline === null ? null : !offline);
     return { isOnlineOverride: getOnlineOverride() };

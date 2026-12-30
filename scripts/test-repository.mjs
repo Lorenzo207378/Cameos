@@ -31,7 +31,7 @@ import { Cameo } from '../src/models/Cameo.js';
 import { FriendRequest } from '../src/models/FriendRequest.js';
 import { Review } from '../src/models/Review.js';
 import { MediaStats } from '../src/models/MediaStats.js';
-import { normalizeMediaReference } from '../src/models/utils/modelUtils.js';
+import { normalizeMediaReference } from '../src/utils/media/mediaReference.js';
 
 /**
  * Lightweight W3C-compliant IDBFactory mock to test the native IndexedDB code path
@@ -317,7 +317,7 @@ async function main() {
   const offlineCameos = extractAllActorCareerCameos(offlinePerson);
   assert.ok(Array.isArray(offlineCameos) && offlineCameos.length > 0, 'Offline extractAllActorCareerCameos must derive cameos from cached Person');
   assert.ok(offlineCameos[0] instanceof Cameo, 'Offline extractAllActorCareerCameos[0] must be Cameo');
-  console.log(`Offline Cameos derivati (Opzione 1A): ${offlineCameos[0].mediaTitle} (${offlineCameos[0].cameoBadge})`);
+  console.log(`Offline Cameos derivati (Opzione 1A): ${offlineCameos[0].mediaTitle} (${offlineCameos[0].character})`);
 
   // 4. API ERROR FALLBACK TEST (ONLINE BUT NETWORK FAILS)
   divider('4. FALLBACK SU ERRORE DI RETE: Connessione attiva ma chiamata API fallisce');
@@ -424,18 +424,20 @@ async function main() {
 
   // Lightweight Media Preferences (only IDs/keys stored in User, no full Movie/Series objects)
   await userRepo.updateUser('uid_test_1', { language: 'it-IT' });
-  await userRepo.changePreference('uid_test_1', 'watchlist', movieDetails, true);
-  const seasonReference = { mediaType: 'season', seriesId: 1418, seasonNumber: 3 };
+  const movieTarget = normalizeMediaReference(movieDetails);
+  const seriesTarget = normalizeMediaReference(seriesDetails);
+  await userRepo.changePreference('uid_test_1', 'watchlist', movieTarget, true);
+  const seasonReference = normalizeMediaReference({ mediaType: 'season', seriesId: 1418, seasonNumber: 3 });
   await userRepo.changePreference('uid_test_1', 'watchlist', seasonReference, true);
-  await userRepo.changePreference('uid_test_1', 'favorites', seriesDetails, true);
+  await userRepo.changePreference('uid_test_1', 'favorites', seriesTarget, true);
   await userRepo.changePreference('uid_test_1', 'favorites', seasonReference, true);
   await userRepo.changePreference('uid_test_1', 'watched', seasonReference, true);
-  const episodeReference = {
+  const episodeReference = normalizeMediaReference({
     mediaType: 'episode',
     seriesId: 1418,
     seasonNumber: 3,
     episodeNumber: 16
-  };
+  });
   await userRepo.changePreference('uid_test_1', 'watchlist', episodeReference, true);
   await userRepo.changePreference('uid_test_1', 'favorites', episodeReference, true);
   const updatedUserAfterPrefs = await userRepo.changePreference('uid_test_1', 'watched', episodeReference, true);
@@ -678,7 +680,7 @@ async function main() {
   assert.equal(autologinOfflineUser.username, 'lorenzo_cameos');
 
   await assert.rejects(
-    () => userRepo.changePreference('uid_test_1', 'watchlist', { id: 550, mediaType: 'movie' }, true),
+    () => userRepo.changePreference('uid_test_1', 'watchlist', normalizeMediaReference({ id: 550, mediaType: 'movie' }), true),
     /offline/i,
     'Offline preference write must reject'
   );

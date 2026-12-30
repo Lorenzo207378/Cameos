@@ -5,7 +5,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useDevice } from '../../contexts/DeviceContext.jsx';
 import { useNetwork } from '../../contexts/NetworkContext.jsx';
 import { useUserViewModel } from '../../viewmodel/useViewModel.js';
-import { normalizeMediaReference, isSameMediaTarget } from '../../models/utils/modelUtils.js';
+import { normalizeMediaReference } from '../../utils/media/mediaReference.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import ClickSpark from '../reactbits/ClickSpark/ClickSpark.jsx';
@@ -142,7 +142,7 @@ export default function MediaPreferencesBar({
             /** @returns {import('react').JSX.Element} */
             (item) => {
               const active = Boolean(
-                user?.uid && targetInfo && currentUser?.[item.field]?.some((entry) => isSameMediaTarget(entry, targetInfo))
+                user?.uid && targetKey && currentUser?.[item.field]?.some((entry) => entry.targetKey === targetKey)
               );
               const label = item.getLabel(t, active);
               const topClass = layoutMode === 'triangle' && item.field === 'favorites' ? ' media-pref-square-btn--top' : '';
@@ -209,8 +209,7 @@ export default function MediaPreferencesBar({
 MediaPreferencesBar.propTypes = {
   target: PropTypes.oneOfType([
     PropTypes.object,
-    PropTypes.string,
-    PropTypes.number
+    PropTypes.string
   ]).isRequired,
   variant: PropTypes.oneOf(['default', 'icons-plain', 'stacked', 'triangle']),
   children: PropTypes.node

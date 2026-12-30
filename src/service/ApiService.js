@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { DEFAULT_IMAGE_BASE_URL } from '../utils/dom/imageUtils.js';
 import { DEFAULT_LANGUAGE, resolveLangKey } from '../utils/language/languages.js';
 import {
   cloneApiPayload,
@@ -17,7 +18,6 @@ import {
  */
 
 const DEFAULT_BASE_URL = 'https://api.themoviedb.org/3';
-const DEFAULT_IMAGE_BASE_URL = 'https://image.tmdb.org/t/p';
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 /**

@@ -2,10 +2,10 @@ import { formatStatusLabel, getLocalizedGenres } from '../utils/media/mediaLabel
 import { DEFAULT_LANGUAGE_KEY } from '../utils/language/languages.js';
 import { formatMillions, formatRuntime } from '../utils/formatters/itemFormatters.js';
 import { dedupeCast, selectCrewByRole } from '../utils/formatters/personFormatters.js';
-import { Cameo } from './Cameo.js';
 import { WatchProvider } from './WatchProvider.js';
 import { Trailer } from './Trailer.js';
-import { IMAGE_PLACEHOLDERS, normalizeMediaArtwork, normalizeMediaMetrics, resolveImageUrl, isMediaUpcoming } from './utils/modelUtils.js';
+import { IMAGE_PLACEHOLDERS, normalizeMediaArtwork, resolveImageUrl } from '../utils/dom/imageUtils.js';
+import { normalizeMediaMetrics, isMediaUpcoming } from '../utils/media/mediaReference.js';
 
 /**
  * Movie
@@ -44,7 +44,6 @@ export class Movie {
    * @param {import('./Review.js').Review[]|null} [data.reviews]
    * @param {boolean} [data.video=false]
    * @param {string|null} [data.title]
-   * @param {string|null} [data.name]
    * @param {string|null} [data.originalTitle]
    * @param {string|null} [data.original_title]
    * @param {string|null} [data.overview]
@@ -70,7 +69,6 @@ export class Movie {
    * @param {Array<Object>} [data.cast]
    * @param {Object|null} [data.credits]
    * @param {Array<Object>} [data.crew]
-   * @param {Array<Object>} [data.cameos]
    * @param {string|null} [data.posterUrl]
    * @param {string|null} [data.backdropUrl]
    * @param {string|null} [data.poster_path]
@@ -88,7 +86,7 @@ export class Movie {
     if (data.reviews !== undefined) this.reviews = data.reviews;
     this.video = data.video === true;
 
-    this.title = String(data.title || data.name || '');
+    this.title = String(data.title || '');
     this.originalTitle = data.originalTitle || data.original_title || '';
     this.overview = String(data.overview || '');
     this.tagline = String(data.tagline || '');
@@ -112,10 +110,6 @@ export class Movie {
 
     this.cast = dedupeCast(data.cast || data.credits?.cast || []);
     this.crew = data.crew || data.credits?.crew || [];
-
-    this.cameos = (data.cameos || []).map((c) =>
-      c instanceof Cameo ? c : new Cameo({ ...c, mediaId: this.id, mediaType: 'movie', mediaTitle: c.mediaTitle || this.title })
-    );
 
     this.watchProviders = WatchProvider.fromPayload(data.watchProviders || data['watch/providers']?.results);
     this.trailers = Trailer.fromVideos(data.trailers || data.videos);

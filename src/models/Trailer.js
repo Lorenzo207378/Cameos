@@ -1,18 +1,12 @@
 import { DEFAULT_LANGUAGE_KEY, SUPPORTED_LANGUAGE_KEYS, resolveLangKey } from '../utils/language/languages.js';
 
-const VIDEO_URL_BUILDERS = Object.freeze({
-  YouTube: (key) => ({
-    directUrl: `https://www.youtube.com/watch?v=${key}`,
-    embedUrl: `https://www.youtube.com/embed/${key}?rel=0`
-  }),
-  Vimeo: (key) => ({
-    directUrl: `https://vimeo.com/${key}`,
-    embedUrl: `https://player.vimeo.com/video/${key}`
-  })
+const EMBED_URL_BUILDERS = Object.freeze({
+  YouTube: (key) => `https://www.youtube.com/embed/${key}?rel=0`,
+  Vimeo: (key) => `https://player.vimeo.com/video/${key}`
 });
 
-export const SUPPORTED_TRAILER_SITES = Object.freeze(Object.keys(VIDEO_URL_BUILDERS));
-export const SUPPORTED_TRAILER_TYPES = Object.freeze(['Trailer', 'Teaser']);
+const SUPPORTED_TRAILER_SITES = Object.freeze(Object.keys(EMBED_URL_BUILDERS));
+const SUPPORTED_TRAILER_TYPES = Object.freeze(['Trailer', 'Teaser']);
 
 /**
  * Trailer
@@ -31,7 +25,6 @@ export class Trailer {
    * @param {string|null} [data.iso_639_1]
    * @param {string|null} [data.publishedAt]
    * @param {string|null} [data.published_at]
-   * @param {string} [data.directUrl]
    * @param {string} [data.embedUrl]
    */
   constructor(data = {}) {
@@ -43,10 +36,7 @@ export class Trailer {
     this.official = Boolean(data.official);
     this.language = data.language || data.iso_639_1 || null;
     this.publishedAt = data.publishedAt || data.published_at || null;
-
-    const urls = VIDEO_URL_BUILDERS[this.site]?.(this.key);
-    this.directUrl = data.directUrl || urls?.directUrl || '';
-    this.embedUrl = data.embedUrl || urls?.embedUrl || '';
+    this.embedUrl = data.embedUrl || EMBED_URL_BUILDERS[this.site]?.(this.key) || '';
   }
 
   /**

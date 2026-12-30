@@ -2,7 +2,7 @@ import { BaseRepository, STORES } from '../base/BaseRepository.js';
 import { reviewBackend as defaultReviewBackend } from '../../backend/reviews/ReviewBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
 import { MediaStats } from '../../models/MediaStats.js';
-import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
+import { normalizeMediaReference } from '../../utils/media/mediaReference.js';
 
 const SESSION_USER_KEY = 'session:current_user';
 const reviewKey = (reviewId) => `review:${reviewId}`;
@@ -123,7 +123,7 @@ export class ReviewRepository extends BaseRepository {
 
   /**
    * Recupera le statistiche della community di un'opera (Network-First + IndexedDB Fallback).
-   * @param {Object|string|number} targetInput
+   * @param {Object|string} targetInput
    * @returns {Promise<MediaStats>}
    */
   async getMediaStats(targetInput) {
@@ -143,14 +143,14 @@ export class ReviewRepository extends BaseRepository {
   /**
    * Sincronizza i contatori delle preferenze (watchlist, favorites, watched).
    * @param {string} uid
-   * @param {Object|string|number} targetInput
+   * @param {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }} target
    * @param {string} listName
    * @param {boolean} isAdded
    * @returns {Promise<MediaStats|null>}
    */
-  async syncMediaPreference(uid, targetInput, listName, isAdded) {
+  async syncMediaPreference(uid, target, listName, isAdded) {
     if (!this.isOnline()) return null;
-    const stats = await this.backend.syncMediaPreference(uid, targetInput, listName, isAdded);
+    const stats = await this.backend.syncMediaPreference(uid, target, listName, isAdded);
     await this._cacheBestEffort(`syncMediaPreference:${stats.targetKey}`, () => this._cacheStats(stats));
     return stats;
   }

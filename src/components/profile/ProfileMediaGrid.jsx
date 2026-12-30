@@ -81,7 +81,6 @@ export default function ProfileMediaGrid({
       type="mixed"
       rows={2}
       showRating={false}
-      showCameos={false}
       hasMore={hasMore}
       isLoadingMore={isLoadingMore}
       onLoadMore={onLoadMore}

@@ -3,7 +3,6 @@ import { userBackend as defaultUserBackend } from '../../backend/user/UserBacken
 import { reviewRepository as defaultReviewRepository } from '../reviews/ReviewRepository.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
 import { PREFERENCE_FIELDS, User } from '../../models/User.js';
-import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
 const SESSION_USER_KEY = 'session:current_user';
 
@@ -230,18 +229,20 @@ export class UserRepository extends BaseRepository {
    * Solo online: aggiorna Firestore in transazione, poi cache locale e contatori `media_stats`.
    * @param {string} uid
    * @param {'watchlist'|'favorites'|'watched'} listName
-   * @param {*} item
+   * @param {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }} target
    * @param {boolean} isAdded
    * @returns {Promise<User>}
    */
-  async changePreference(uid, listName, item, isAdded) {
+  async changePreference(uid, listName, target, isAdded) {
     if (!uid) throw new Error('uid is required');
     if (!PREFERENCE_FIELDS.includes(listName)) {
       throw new Error(`Unknown preference list "${listName}"`);
     }
+    if (!target?.targetKey) {
+      throw new Error('target reference is required');
+    }
     this._requireOnline('modificare le preferenze');
 
-    const target = normalizeMediaReference(item);
     const updatedUser = await this.backend.updatePreference(uid, listName, target, isAdded);
     this._writeEpoch += 1;
     await this._cacheUserBestEffort(updatedUser);

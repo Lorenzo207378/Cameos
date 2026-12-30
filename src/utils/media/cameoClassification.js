@@ -1,16 +1,15 @@
 import { Cameo } from '../../models/Cameo.js';
-import { UNCREDITED_REGEX, stripUncredited } from '../../models/utils/modelUtils.js';
-import { dedupeCast, mergeCharacterRoles } from '../formatters/personFormatters.js';
+import { dedupeCast, UNCREDITED_REGEX, stripUncredited } from '../formatters/personFormatters.js';
+import { normalizeImageUrl } from '../dom/imageUtils.js';
 import { isExcludedMedia } from './mediaLabels.js';
 
-export const MAIN_CAST_CUTOFF = 8;
-export const MAX_SERIES_CAMEO_EPISODES = 2;
+const MAIN_CAST_CUTOFF = 8;
+const MAX_SERIES_CAMEO_EPISODES = 2;
 export const DEFAULT_CAMEO_MIN_POPULARITY = 2;
 
 const CAMEO_ROLE_REGEX = Object.freeze({
-  cameo: /\b(self|himself|herself|se stesso|se stessa|cameo|uncredited|non accreditato)\b/i,
-  self: /\b(self|himself|herself|se stesso|se stessa)\b/i,
-  voice: /\b(voice|voce)\b/i
+  cameo: /\bcameo\b/i,
+  self: /\b(self|himself|herself|se stesso|se stessa)\b/i
 });
 
 /**
@@ -27,15 +26,15 @@ export function excludeCameosFromCast(cast, cameos) {
 }
 
 function analyzeCameoRole(actorName = '', characterName = '') {
-  const charName = characterName || '';
-  const charLower = charName.trim().toLowerCase();
+  const rawRole = characterName || '';
   const actorLower = (actorName || '').trim().toLowerCase();
+  const isSelfByName = Boolean(actorLower) && rawRole
+    .split('/')
+    .some((segment) => stripUncredited(segment).replace(/\([^)]*\)/g, '').trim().toLowerCase() === actorLower);
 
   return {
-    charName,
-    isExplicitCameo: CAMEO_ROLE_REGEX.cameo.test(charName),
-    isSelf: CAMEO_ROLE_REGEX.self.test(charName) || Boolean(actorLower && charLower.includes(actorLower)),
-    isVoice: CAMEO_ROLE_REGEX.voice.test(charName)
+    isExplicitCameo: CAMEO_ROLE_REGEX.cameo.test(rawRole) || UNCREDITED_REGEX.test(rawRole),
+    isSelf: CAMEO_ROLE_REGEX.self.test(rawRole) || isSelfByName
   };
 }
 
@@ -43,15 +42,8 @@ function sortCameosByPopularity(list) {
   return list.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
 }
 
-function resolveCameoBadge(isSelf, isExplicitCameo, isFamousGuest, defaultFamousBadge = 'Special Guest Star') {
-  if (isSelf) return 'Cameo (Se stesso)';
-  if (isExplicitCameo) return 'Cameo';
-  if (isFamousGuest) return defaultFamousBadge;
-  return null;
-}
-
 /**
- * Classify cameos from an episode's guest stars array into highlighted Cameo models.
+ * Classify cameos from an episode's guest stars array into Cameo models.
  * @param {Array<Object>} [guestStars=[]]
  * @param {number} [minPopularity=DEFAULT_CAMEO_MIN_POPULARITY]
  * @returns {Array<Cameo>}
@@ -59,20 +51,16 @@ function resolveCameoBadge(isSelf, isExplicitCameo, isFamousGuest, defaultFamous
 export function extractCameosFromGuestStars(guestStars = [], minPopularity = DEFAULT_CAMEO_MIN_POPULARITY) {
   if (!Array.isArray(guestStars)) return [];
 
-  const mapped = dedupeCast(guestStars).map((actor) => {
-    const { charName, isExplicitCameo, isSelf, isVoice } = analyzeCameoRole(actor.name, actor.character);
+  /** @type {Array<Cameo>} */
+  const cameos = [];
+  for (const actor of dedupeCast(guestStars)) {
+    const { isExplicitCameo, isSelf } = analyzeCameoRole(actor.name, actor.character);
     const isFamous = (Number(actor.popularity) || 0) >= minPopularity;
+    if (!isExplicitCameo && !isSelf && !isFamous) continue;
+    cameos.push(new Cameo(actor));
+  }
 
-    return new Cameo({
-      ...actor,
-      isCameoHighlight: isExplicitCameo || isSelf || isFamous,
-      cameoBadge: resolveCameoBadge(isSelf, isExplicitCameo, isFamous, 'Special Guest Star'),
-      isVoiceActor: isVoice,
-      character: charName
-    });
-  });
-
-  return sortCameosByPopularity(mapped);
+  return sortCameosByPopularity(cameos);
 }
 
 /**
@@ -91,27 +79,24 @@ export function extractCameosFromMovieCast(
 
   const cast = Array.isArray(movie.cast) ? movie.cast : [];
   const mediaTitle = movie.title || '';
+  /** @type {Array<Cameo>} */
+  const highlighted = [];
 
-  const highlighted = sortCameosByPopularity(
-    cast
-      .map((actor) => {
-        const { charName, isExplicitCameo, isSelf, isVoice } = analyzeCameoRole(actor.name, actor.character);
-        const isFamousGuest = (actor.order || 0) >= MAIN_CAST_CUTOFF && (Number(actor.popularity) || 0) >= minPopularity;
-
-        return new Cameo({
-          ...actor,
-          mediaId: movie.id,
-          mediaType: 'movie',
-          mediaTitle,
-          isCameoHighlight: isExplicitCameo || isSelf || isFamousGuest,
-          cameoBadge: resolveCameoBadge(isSelf, isExplicitCameo, isFamousGuest, 'Special Guest Star'),
-          isVoiceActor: isVoice,
-          character: charName
-        });
+  for (const actor of cast) {
+    const { isExplicitCameo, isSelf } = analyzeCameoRole(actor.name, actor.character);
+    const isFamousGuest = (actor.order || 0) >= MAIN_CAST_CUTOFF && (Number(actor.popularity) || 0) >= minPopularity;
+    if (!isExplicitCameo && !isSelf && !isFamousGuest) continue;
+    highlighted.push(
+      new Cameo({
+        ...actor,
+        mediaId: movie.id,
+        mediaType: 'movie',
+        mediaTitle
       })
-      .filter((star) => star.isCameoHighlight)
-  );
+    );
+  }
 
+  sortCameosByPopularity(highlighted);
   return excludeMainCast
     ? /** @type {Array<Cameo>} */ (excludeCameosFromCast(highlighted, cast.slice(0, MAIN_CAST_CUTOFF)))
     : highlighted;
@@ -160,13 +145,9 @@ export function extractCameosFromSeriesCast(
         name: actor.name,
         profileUrl: actor.profileUrl,
         popularity: actor.popularity,
-        totalEpisodeCount: episodeCount,
         episodeCount,
-        character: mergeCharacterRoles(...rawRoles.map((role) => stripUncredited(role))),
-        isUncredited: rawRoles.length > 0 && rawRoles.every((role) => UNCREDITED_REGEX.test(role)),
+        character: rawRoles.join(' / '),
         roles: actor.roles || [],
-        cameoBadge: resolveCameoBadge(isSelf, isExplicitCameo, true, 'Special Guest Star'),
-        isCameoHighlight: true,
         mediaId,
         mediaType: 'tv',
         mediaTitle
@@ -180,18 +161,13 @@ export function extractCameosFromSeriesCast(
 /**
  * Classify career cameos for an actor from normalized `Person.movieCredits` or `Person.tvCredits`.
  * Item-level entries retain raw TMDB snake_case fields (`episode_count`, `release_date`, `first_air_date`, `vote_average`, `genre_ids`).
- * @param {import('../../models/Person.js').Person|Object|null} person
- * @param {Object} [options={}]
- * @param {'movie'|'tv'} [options.mediaType='tv']
- * @param {number} [options.minPopularity=DEFAULT_CAMEO_MIN_POPULARITY]
+ * @param {import('../../models/Person.js').Person|Object} person
+ * @param {Object} options
+ * @param {'movie'|'tv'} options.mediaType
+ * @param {number} options.minPopularity
  * @returns {Array<Cameo>}
  */
-export function extractActorCareerCameos(
-  person,
-  { mediaType = 'tv', minPopularity = DEFAULT_CAMEO_MIN_POPULARITY } = {}
-) {
-  if (!person) return [];
-
+function extractActorCareerCameos(person, { mediaType, minPopularity }) {
   const isMovie = mediaType === 'movie';
   const creditsContainer = isMovie ? person.movieCredits : person.tvCredits;
   const personName = person.name || '';
@@ -202,7 +178,7 @@ export function extractActorCareerCameos(
   const cameos = [];
 
   for (const credit of uniqueCredits) {
-    const { charName, isExplicitCameo, isSelf } = analyzeCameoRole(personName, credit.character);
+    const { isExplicitCameo, isSelf } = analyzeCameoRole(personName, credit.character);
     const episodeCount = Number(credit.episodeCount ?? credit.episode_count) || 0;
     const isGuest = isMovie
       ? (credit.order || 0) >= MAIN_CAST_CUTOFF && isFamousPerson
@@ -219,22 +195,19 @@ export function extractActorCareerCameos(
         title,
         mediaTitle: title,
         name: personName,
-        character: charName,
+        character: credit.character,
         ...(isMovie
           ? { order: credit.order, releaseDate: credit.releaseDate || credit.release_date }
           : { episodeCount, firstAirDate: credit.firstAirDate || credit.first_air_date }),
-        posterUrl: credit.posterUrl,
-        backdropUrl: credit.backdropUrl,
+        posterUrl: normalizeImageUrl(credit.posterUrl, credit.poster_path, 'w500'),
         voteAverage: credit.voteAverage ?? credit.vote_average,
         popularity: credit.popularity,
-        cameoBadge: resolveCameoBadge(isSelf, isExplicitCameo, true, 'Guest Star'),
-        isCameoHighlight: true,
         genreIds: credit.genre_ids || credit.genreIds || []
       })
     );
   }
 
-  return sortCameosByPopularity(cameos);
+  return cameos;
 }
 
 /**

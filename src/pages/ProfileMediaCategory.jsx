@@ -164,7 +164,6 @@ export default function ProfileMediaCategory() {
       items={mediaItems}
       type="mixed"
       showRating={false}
-      showCameos={false}
       hasMore={hasMore}
       isLoadingMore={isLoadingMore}
       error={vmError || pagination?.error || null}

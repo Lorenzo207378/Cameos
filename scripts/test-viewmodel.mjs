@@ -31,6 +31,7 @@ import { Episode } from '../src/models/Episode.js';
 import { Movie } from '../src/models/Movie.js';
 import { Person } from '../src/models/Person.js';
 import { Cameo } from '../src/models/Cameo.js';
+import { normalizeMediaReference } from '../src/utils/media/mediaReference.js';
 
 function divider(title) {
   console.log('\n' + '='.repeat(70));
@@ -176,10 +177,10 @@ async function main() {
   userVm.setLanguage('en');
   assert.equal(userVm.state.language, 'en-US', 'Language must normalize and update to en-US');
 
-  await userVm.togglePreference('watchlist', { id: 299534, mediaType: 'movie' });
+  await userVm.togglePreference('watchlist', normalizeMediaReference({ id: 299534, mediaType: 'movie' }));
   assert.equal(userVm.state.currentUser?.watchlist.length, 1, 'togglePreference watchlist (add) must add item');
 
-  await userVm.togglePreference('favorites', { id: 1418, mediaType: 'tv' });
+  await userVm.togglePreference('favorites', normalizeMediaReference({ id: 1418, mediaType: 'tv' }));
   assert.equal(userVm.state.currentUser?.favorites.length, 1, 'togglePreference favorites (add) must add item');
 
   const resolvedMovies = await refMovieVm.loadMoviesFromRefs('profile:uid_vm_1:watchlist:movie', userVm.state.currentUser?.watchlist || [], { language: 'it-IT' });

@@ -106,27 +106,20 @@ export const APP_ROUTES = {
     }),
 
   /**
-   * @param {'movie'|'tv'|'movies'|'series'|string} mediaType
+   * @param {'movie'|'tv'|string} mediaType
    * @param {string} category
    * @returns {string}
    */
   category: (mediaType, category) =>
     generatePath(
-      mediaType === 'movie' || mediaType === 'movies'
+      mediaType === 'movie'
         ? ROUTE_PATTERNS.moviesCategory
         : ROUTE_PATTERNS.seriesCategory,
       { category }
     ),
 
-  /**
-   * @param {string|number} id
-   * @param {string|null} [credits]
-   * @returns {string}
-   */
-  person: (id, credits = undefined) => {
-    const path = generatePath(ROUTE_PATTERNS.personDetail, { id: String(id) });
-    return credits ? `${path}?${new URLSearchParams({ credits })}` : path;
-  },
+  /** @param {string|number} id @returns {string} */
+  person: (id) => generatePath(ROUTE_PATTERNS.personDetail, { id: String(id) }),
 
   /**
    * @param {string} [query='']
@@ -148,13 +141,12 @@ export const APP_ROUTES = {
 
 
   /**
-   * @param {string} sectionKey
+   * @param {string} collection
    * @param {string|null} [uid]
    * @param {'all'|'movie'|'tv'|'season'|'episode'} [mediaTypeFilter='all']
    * @returns {string}
    */
-  profileCollectionOf: (sectionKey, uid = undefined, mediaTypeFilter = 'all') => {
-    const collection = sectionKey === 'favourites' ? 'favorites' : sectionKey;
+  profileCollectionOf: (collection, uid = undefined, mediaTypeFilter = 'all') => {
     const basePath = uid
       ? generatePath(ROUTE_PATTERNS.profileCollectionUser, { uid, collection })
       : generatePath(ROUTE_PATTERNS.profileCollection, { collection });

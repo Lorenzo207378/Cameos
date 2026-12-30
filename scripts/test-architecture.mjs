@@ -10,7 +10,6 @@ import {
   DEFAULT_CAMEO_MIN_POPULARITY,
   extractCameosFromMovieCast,
   extractCameosFromSeriesCast,
-  extractActorCareerCameos,
   extractAllActorCareerCameos
 } from '../src/utils/media/cameoClassification.js';
 import { Movie } from '../src/models/Movie.js';
@@ -28,6 +27,7 @@ import { UserRepository } from '../src/repository/user/UserRepository.js';
 import { SocialRepository } from '../src/repository/social/SocialRepository.js';
 import { ReviewRepository } from '../src/repository/reviews/ReviewRepository.js';
 import { User } from '../src/models/User.js';
+import { normalizeMediaReference } from '../src/utils/media/mediaReference.js';
 
 function deferred() {
   let resolve;
@@ -247,9 +247,9 @@ test('career cameos preserve movie billing thresholds, TV episode limits, explic
       { id: 8, name: 'Unknown duration', episode_count: 0 }
     ] }
   });
-  const movies = extractActorCareerCameos(person, { mediaType: 'movie' });
-  const series = extractActorCareerCameos(person, { mediaType: 'tv' });
   const combined = extractAllActorCareerCameos(person);
+  const movies = combined.filter((item) => item.mediaType === 'movie');
+  const series = combined.filter((item) => item.mediaType === 'tv');
   assert.deepEqual(movies.map((item) => item.id), [3, 2]);
   assert.deepEqual(series.map((item) => item.id), [7, 6]);
   assert.deepEqual(combined.map((item) => item.id), [7, 3, 2, 6]);
@@ -284,10 +284,8 @@ test('career cameos and media cameos enforce symmetric popularity threshold and 
     ] }
   });
 
-  const highMovies = extractActorCareerCameos(highPopPerson, { mediaType: 'movie' });
-  const highSeries = extractActorCareerCameos(highPopPerson, { mediaType: 'tv' });
-  const lowMovies = extractActorCareerCameos(lowPopPerson, { mediaType: 'movie' });
-  const lowSeries = extractActorCareerCameos(lowPopPerson, { mediaType: 'tv' });
+  const highCameos = extractAllActorCareerCameos(highPopPerson);
+  const lowCameos = extractAllActorCareerCameos(lowPopPerson);
 
   const mediaMovie = extractCameosFromMovieCast(new Movie({
     id: 500,
@@ -320,15 +318,13 @@ test('career cameos and media cameos enforce symmetric popularity threshold and 
   }));
 
   // High-popularity actor matches symmetrically on both Person and Media sides
-  assert.deepEqual(highMovies.map((item) => item.id), [500]);
+  assert.deepEqual(highCameos.map((item) => [item.mediaType, item.id]), [['movie', 500], ['tv', 89247]]);
   assert.deepEqual(mediaMovie.map((item) => item.id), [11824]);
-  assert.deepEqual(highSeries.map((item) => item.id), [89247]);
   assert.deepEqual(mediaSeries.map((item) => item.id), [11824]);
 
   // Low-popularity actor is excluded on both sides for non-explicit minor/short roles,
   // while explicit self roles pass on both sides regardless of popularity or episode count
-  assert.deepEqual(lowMovies.map((item) => item.id), [501]);
-  assert.deepEqual(lowSeries.map((item) => item.id), [89248]);
+  assert.deepEqual(lowCameos.map((item) => [item.mediaType, item.id]), [['tv', 89248], ['movie', 501]]);
   assert.deepEqual(metaSeries.map((item) => item.id), [20001]);
 });
 
@@ -526,7 +522,7 @@ test('offline session preserves ownership while profile writes require connectiv
   assert.equal(await repository.getSessionUser('bob'), null);
   await assert.rejects(repository.saveUser({ uid: 'alice', email: 'a@b.it' }), /offline/i);
   await assert.rejects(repository.updateUser('alice', { language: 'en-US' }), /offline/i);
-  await assert.rejects(repository.changePreference('alice', 'watchlist', { mediaType: 'movie', mediaId: 550 }, true), /offline/i);
+  await assert.rejects(repository.changePreference('alice', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 550 }), true), /offline/i);
   assert.equal((await storage.get(STORES.USERS, 'user:alice')).data.language, 'it-IT');
   assert.deepEqual((await storage.get(STORES.USERS, 'user:alice')).data.watchlist, []);
   assert.equal(documents.get('users/alice').language, 'it-IT');
@@ -541,8 +537,8 @@ test('UserBackend protects language, trims username, keeps concurrent preference
   assert.equal(documents.get('users/u1').username, 'Alice2');
 
   await Promise.all([
-    userBackend.updatePreference('u1', 'watchlist', { mediaType: 'movie', mediaId: 10 }, true),
-    userBackend.updatePreference('u1', 'watchlist', { mediaType: 'movie', mediaId: 20 }, true)
+    userBackend.updatePreference('u1', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 10 }), true),
+    userBackend.updatePreference('u1', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 20 }), true)
   ]);
   assert.deepEqual(documents.get('users/u1').watchlist.map((item) => item.targetKey), ['movie:10', 'movie:20']);
 
@@ -552,7 +548,7 @@ test('UserBackend protects language, trims username, keeps concurrent preference
   assert.equal(documents.get('users/u1').language, 'fr-FR');
 
   await assert.rejects(userBackend.updateUser('ghost', { language: 'en-US' }), /User profile not found/);
-  await assert.rejects(userBackend.updatePreference('ghost', 'watchlist', { mediaType: 'movie', mediaId: 10 }, true), /User profile not found/);
+  await assert.rejects(userBackend.updatePreference('ghost', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 10 }), true), /User profile not found/);
   assert.equal(documents.has('users/ghost'), false);
 
   const brokenBackend = new UserBackend({}, { getCollection: undefined });
@@ -579,8 +575,8 @@ test('UserRepository dedupes getUser, syncs media_stats on preference updates an
   assert.equal(second?.username, 'Alice');
 
   await Promise.all([
-    repository.changePreference('alice', 'watchlist', { mediaType: 'movie', mediaId: 550 }, true),
-    repository.changePreference('alice', 'watchlist', { mediaType: 'movie', mediaId: 680 }, true)
+    repository.changePreference('alice', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 550 }), true),
+    repository.changePreference('alice', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 680 }), true)
   ]);
   assert.deepEqual(documents.get('users/alice').watchlist.map((i) => i.targetKey), ['movie:550', 'movie:680']);
   assert.deepEqual(documents.get('media_stats/movie:550').watchlistedBy, ['alice']);
@@ -630,7 +626,7 @@ test('UserRepository handles IDB failure best-effort, ignores stale getUser over
   const raceRepo = new UserRepository(/** @type {any} */ (racingBackend), storage, { reviewRepository: reviewRepo });
   raceRepo.setOnlineOverride(true);
   const pendingRead = raceRepo.getUser('alice');
-  await raceRepo.changePreference('alice', 'watchlist', { mediaType: 'movie', mediaId: 550 }, true);
+  await raceRepo.changePreference('alice', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 550 }), true);
   releaseRead();
   await pendingRead;
   assert.deepEqual((await storage.get(STORES.USERS, 'user:alice')).data.watchlist.map((i) => i.targetKey), ['movie:550']);
@@ -647,7 +643,7 @@ test('UserRepository handles IDB failure best-effort, ignores stale getUser over
   };
   const resilientRepo = new UserRepository(userBackend, /** @type {any} */ (failingStorage), { reviewRepository: reviewRepo });
   resilientRepo.setOnlineOverride(true);
-  const updated = await resilientRepo.changePreference('alice', 'watchlist', { mediaType: 'movie', mediaId: 680 }, true);
+  const updated = await resilientRepo.changePreference('alice', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 680 }), true);
   assert.deepEqual(updated.watchlist.map((i) => i.targetKey), ['movie:550', 'movie:680']);
   assert.deepEqual(documents.get('media_stats/movie:680').watchlistedBy, ['alice']);
   const savedProfile = await resilientRepo.updateUser('alice', { language: 'en-US' });
@@ -694,12 +690,28 @@ test('review persistence stores full review objects, ratings, likes and serializ
   assert.deepEqual(removed.stats?.likedBy, ['alice']);
 });
 
-test('review writes validate rating, accept the series alias and never recreate deleted users', async () => {
+test('media stats reuse the requested target and preserve stored ratings on a preference update', async () => {
+  const { reviews, documents } = socialFixture();
+  const target = normalizeMediaReference('episode:1418:0:1');
+  const key = `media_stats/${target.targetKey}`;
+  documents.set(key, { ratingCount: 2, ratingSum: 7, watchlistedBy: ['bob'] });
+
+  const before = await reviews.getMediaStats(target.targetKey);
+  const stats = await reviews.syncMediaPreference('alice', target, 'watchlist', true);
+  assert.equal(before.targetKey, target.targetKey);
+  assert.deepEqual(before.watchlistedBy, ['bob']);
+  assert.deepEqual(stats.watchlistedBy, ['bob', 'alice']);
+  assert.equal(stats.averageRating, 3.5);
+  assert.deepEqual(documents.get(key), { ...stats, ...target });
+});
+
+test('review writes validate rating, reject non-canonical media types and never recreate deleted users', async () => {
   const { reviews, counters, documents } = socialFixture();
   const input = { uid: 'alice', mediaId: 42 };
   await assert.rejects(reviews.saveReview({ ...input, rating: 6 }), /rating from 1 to 5/);
   assert.equal(counters.reads, 0);
-  const { review } = await reviews.saveReview({ ...input, mediaType: 'series', rating: 4 });
+  await assert.rejects(reviews.saveReview({ ...input, mediaType: 'series', rating: 4 }), /Unsupported media type/);
+  const { review } = await reviews.saveReview({ ...input, mediaType: 'tv', rating: 4 });
   assert.equal(review.targetKey, 'tv:42');
   assert.equal(documents.has('users/alice'), false);
 });

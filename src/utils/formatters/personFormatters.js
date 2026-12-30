@@ -1,3 +1,15 @@
+export const UNCREDITED_REGEX = /\b(uncredited|non accreditato)\b/i;
+const UNCREDITED_CLEAN_REGEX = /\s*\(\s*(uncredited|non accreditato)\s*\)|\b(uncredited|non accreditato)\b/gi;
+
+/**
+ * Strips uncredited notations from a character or role string.
+ * @param {string} [role='']
+ * @returns {string}
+ */
+export function stripUncredited(role = '') {
+  return String(role || '').replace(UNCREDITED_CLEAN_REGEX, '').replace(/[\s\-/]+$/, '').trim();
+}
+
 /** @param {Record<string, any>|null|undefined} person */
 function normalizeActorName(person) {
   return (person?.name || person?.original_name || '').trim().toLowerCase();
@@ -70,7 +82,7 @@ export function mergeCastEntry(existing, next) {
  * @returns {Array<Record<string, any>>}
  */
 export function dedupeCast(list) {
-  if (!Array.isArray(list) || list.length <= 1) return Array.isArray(list) ? list : [];
+  if (!Array.isArray(list)) return [];
 
   /** @type {Map<string, Record<string, any>>} */
   const byKey = new Map();

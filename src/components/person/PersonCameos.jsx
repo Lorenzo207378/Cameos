@@ -18,7 +18,7 @@ export default function PersonCameos({ cameos = [] }) {
   if (!cameos || cameos.length === 0) return null;
 
   const cameoCards = cameos.map((cameo) => {
-    const mediaTitle = cameo.mediaTitle || cameo.title || '';
+    const mediaTitle = cameo.mediaTitle || '';
     return {
       type: /** @type {'movie'|'tv'} */ (cameo.mediaType === 'tv' ? 'tv' : 'movie'),
       media: {

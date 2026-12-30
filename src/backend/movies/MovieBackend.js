@@ -2,6 +2,7 @@ import { apiService as defaultApiService } from '../../service/ApiService.js';
 import { Movie } from '../../models/Movie.js';
 import { MOVIE_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
 import { MediaCatalogBackend } from '../base/MediaCatalogBackend.js';
+import { mediaKey } from '../../utils/media/mediaReference.js';
 
 /**
  * MovieBackend
@@ -83,7 +84,7 @@ export class MovieBackend extends MediaCatalogBackend {
         append_to_response: appendCredits ? 'credits,watch/providers,videos,recommendations,similar' : '',
         language
       }),
-      appendCredits ? this._getCommunityData(`movie:${movieId}`) : null
+      appendCredits ? this._getCommunityData(mediaKey('movie', movieId)) : null
     ]);
 
     return new Movie({ ...data, ...community });

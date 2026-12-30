@@ -1,8 +1,7 @@
 import { DEFAULT_LANGUAGE_KEY } from '../utils/language/languages.js';
 import { Episode } from './Episode.js';
-import { Cameo } from './Cameo.js';
 import { Trailer } from './Trailer.js';
-import { IMAGE_PLACEHOLDERS, resolveImageUrl } from './utils/modelUtils.js';
+import { IMAGE_PLACEHOLDERS, normalizeImageUrl, resolveImageUrl } from '../utils/dom/imageUtils.js';
 
 /**
  * Season
@@ -26,7 +25,6 @@ export class Season {
    * @param {import('./MediaStats.js').MediaStats|null} [data.stats]
    * @param {import('./Review.js').Review[]|null} [data.reviews]
    * @param {number|string|null} [data.seriesId]
-   * @param {number|string|null} [data.series_id]
    * @param {string|null} [data.seriesName]
    * @param {number|string|null} [data.seasonNumber]
    * @param {number|null} [data.season_number]
@@ -41,7 +39,6 @@ export class Season {
    * @param {number|null} [data.episodeCount]
    * @param {number|null} [data.episode_count]
    * @param {Array<Object>} [data.episodes]
-   * @param {Array<Object>} [data.cameos]
    * @param {Array<Object>|Object} [data.trailers]
    * @param {Array<Object>|{ results?: Array<Object> }} [data.videos]
    */
@@ -50,14 +47,14 @@ export class Season {
     this.mediaType = 'season';
     if (data.stats !== undefined) this.stats = data.stats;
     if (data.reviews !== undefined) this.reviews = data.reviews;
-    this.seriesId = data.seriesId || data.series_id || null;
+    this.seriesId = data.seriesId ?? null;
     this.seasonNumber = data.seasonNumber ?? data.season_number ?? 0;
 
     this.seriesName = String(data.seriesName || '');
     this.name = String(data.name || '');
     this.overview = String(data.overview || '');
     this.airDate = data.airDate || data.air_date || null;
-    this.posterUrl = (typeof data.posterUrl === 'string' && data.posterUrl) || (data.poster_path ? `https://image.tmdb.org/t/p/w500${data.poster_path}` : null);
+    this.posterUrl = normalizeImageUrl(data.posterUrl, data.poster_path, 'w500');
     this.voteAverage = Number(data.voteAverage ?? data.vote_average) || 0;
     this.episodeCount = data.episodeCount ?? data.episode_count ?? (data.episodes?.length || 0);
 
@@ -71,7 +68,6 @@ export class Season {
           seasonNumber: this.seasonNumber
         })
     );
-    this.cameos = (data.cameos || []).map((c) => (c instanceof Cameo ? c : new Cameo(c)));
     this.trailers = Trailer.fromVideos(data.trailers || data.videos);
   }
 

@@ -1,7 +1,7 @@
 import { defaultDb, defaultFirestoreAdapter } from '../firestoreAdapter.js';
 import { FriendRequest } from '../../models/FriendRequest.js';
 import { User } from '../../models/User.js';
-import { extractFriendUid, uniqueStrings } from '../../models/utils/modelUtils.js';
+import { uniqueStrings } from '../../utils/formatters/itemFormatters.js';
 
 const FRIEND_REQUESTS_COLLECTION = 'friend_requests';
 const USERS_COLLECTION = 'users';
@@ -73,8 +73,8 @@ export class SocialBackend {
    * @returns {Promise<FriendRequest>}
    */
   async sendFriendRequest(fromUid, toUid) {
-    const from = extractFriendUid(fromUid);
-    const to = extractFriendUid(toUid);
+    const from = String(fromUid || '').trim();
+    const to = String(toUid || '').trim();
     if (!from || !to) throw new Error('fromUid and toUid are required');
     if (from === to) throw new Error('Cannot send a friend request to yourself');
 
@@ -199,21 +199,21 @@ export class SocialBackend {
   /**
    * Rimuove atomicamente un'amicizia esistente da entrambi gli utenti esistenti.
    * @param {string} uid
-   * @param {string|Object} friendOrUid
+   * @param {string} friendUid
    * @returns {Promise<Array<string>>} Nuova lista amici di `uid`
    */
-  async removeFriendship(uid, friendOrUid) {
-    const friendUid = extractFriendUid(friendOrUid);
-    if (!uid || !friendUid) throw new Error('uid and friendUid are required');
+  async removeFriendship(uid, friendUid) {
+    const normalizedFriendUid = String(friendUid || '').trim();
+    if (!uid || !normalizedFriendUid) throw new Error('uid and friendUid are required');
 
     return this.adapter.runTransaction(this.db, async (tx) => {
       const [userDoc, friendDoc] = await Promise.all([
         tx.getDocument(USERS_COLLECTION, uid),
-        tx.getDocument(USERS_COLLECTION, friendUid)
+        tx.getDocument(USERS_COLLECTION, normalizedFriendUid)
       ]);
 
       /** @type {string[]} */
-      const updatedUserFriends = (userDoc?.friends || []).filter((id) => id !== friendUid);
+      const updatedUserFriends = (userDoc?.friends || []).filter((id) => id !== normalizedFriendUid);
       const updatedFriendFriends = (friendDoc?.friends || []).filter((id) => id !== uid);
       const updatedAt = this.adapter.timestamp();
 
@@ -221,7 +221,7 @@ export class SocialBackend {
         tx.setDocument(USERS_COLLECTION, uid, { friends: updatedUserFriends, updatedAt }, { merge: true });
       }
       if (friendDoc) {
-        tx.setDocument(USERS_COLLECTION, friendUid, { friends: updatedFriendFriends, updatedAt }, { merge: true });
+        tx.setDocument(USERS_COLLECTION, normalizedFriendUid, { friends: updatedFriendFriends, updatedAt }, { merge: true });
       }
 
       return updatedUserFriends;

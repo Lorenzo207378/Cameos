@@ -1,7 +1,7 @@
 import { useLayoutEffect, useEffect, useCallback, useId, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
-import { useNavigate } from 'react-router-dom';
 
 const openDialogs = new Set();
 let bodyOverflow = '';
@@ -94,14 +94,22 @@ export function useScrollToTop(trigger, isReady = true) {
  * @returns {{
  *   onTouchStart: (event: import('react').TouchEvent) => void,
  *   onTouchMove: (event: import('react').TouchEvent) => void,
- *   onTouchEnd: () => void
+ *   onTouchEnd: () => void,
+ *   onTouchCancel: () => void
  * }}
  */
 export function useHorizontalSwipe({ onSwipeLeft = undefined, onSwipeRight = undefined, threshold = 35 } = {}) {
-  const gestureRef = useRef({ startX: 0, startY: 0, deltaX: 0, deltaY: 0 });
+  const gestureRef = useRef(/** @type {{ startX: number, startY: number, deltaX: number, deltaY: number }|null} */ (null));
+
+  const cancelGesture = () => {
+    gestureRef.current = null;
+  };
 
   const onTouchStart = (event) => {
-    if (event.touches.length !== 1) return;
+    if (event.touches.length !== 1) {
+      cancelGesture();
+      return;
+    }
     gestureRef.current = {
       startX: event.touches[0].clientX,
       startY: event.touches[0].clientY,
@@ -111,22 +119,27 @@ export function useHorizontalSwipe({ onSwipeLeft = undefined, onSwipeRight = und
   };
 
   const onTouchMove = (event) => {
-    if (event.touches.length !== 1) return;
+    if (event.touches.length !== 1) {
+      cancelGesture();
+      return;
+    }
+    if (!gestureRef.current) return;
     gestureRef.current.deltaX = event.touches[0].clientX - gestureRef.current.startX;
     gestureRef.current.deltaY = event.touches[0].clientY - gestureRef.current.startY;
   };
 
   const onTouchEnd = () => {
-    const { deltaX, deltaY } = gestureRef.current;
-    gestureRef.current.deltaX = 0;
-    gestureRef.current.deltaY = 0;
+    const gesture = gestureRef.current;
+    cancelGesture();
+    if (!gesture) return;
+    const { deltaX, deltaY } = gesture;
     if (Math.abs(deltaX) > threshold && Math.abs(deltaX) > Math.abs(deltaY) * 1.1) {
       if (deltaX < 0) onSwipeLeft?.();
       else onSwipeRight?.();
     }
   };
 
-  return { onTouchStart, onTouchMove, onTouchEnd };
+  return { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel: cancelGesture };
 }
 
 /**
@@ -179,9 +192,11 @@ export function useDropdownMenu() {
   useEffect(() => {
     if (!isOpen || typeof document === 'undefined') return undefined;
 
-    /** @param {MouseEvent|TouchEvent} event */
-    const handleOutsideClick = (event) => {
-      if (containerRef.current && event.target instanceof Node && !containerRef.current.contains(event.target)) {
+    const container = containerRef.current;
+
+    /** @param {MouseEvent|TouchEvent|FocusEvent} event */
+    const handleOutsideInteraction = (event) => {
+      if (container && event.target instanceof Node && !container.contains(event.target)) {
         setIsOpen(false);
       }
     };
@@ -213,14 +228,16 @@ export function useDropdownMenu() {
       }
     };
 
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('touchstart', handleOutsideClick);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleOutsideInteraction);
+    document.addEventListener('touchstart', handleOutsideInteraction);
+    document.addEventListener('focusin', handleOutsideInteraction);
+    container?.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('touchstart', handleOutsideClick);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleOutsideInteraction);
+      document.removeEventListener('touchstart', handleOutsideInteraction);
+      document.removeEventListener('focusin', handleOutsideInteraction);
+      container?.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
 

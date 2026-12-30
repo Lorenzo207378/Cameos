@@ -28,6 +28,7 @@ import {
 
 import { Movie } from '../src/models/Movie.js';
 import { User } from '../src/models/User.js';
+import { normalizeMediaReference } from '../src/utils/media/mediaReference.js';
 
 function divider(title) {
   console.log('\n' + '='.repeat(75));
@@ -221,7 +222,7 @@ async function main() {
   const cachedUser = await userRepo.getUser('sync_user');
   assert.equal(cachedUser?.uid, 'sync_user', 'La lettura offline deve servire la cache IndexedDB');
   await assert.rejects(
-    () => userRepo.changePreference('sync_user', 'watchlist', { id: 550, mediaType: 'movie' }, true),
+    () => userRepo.changePreference('sync_user', 'watchlist', normalizeMediaReference({ id: 550, mediaType: 'movie' }), true),
     /offline/i,
     'Le scritture preferenze offline devono essere rifiutate'
   );
@@ -324,16 +325,14 @@ async function main() {
 
   // 2.3 Contratto Camei (Episodio e Film)
   const cameoEpisodeDetails = await seriesRepo.getEpisodeDetails({ seriesId: 1418, seasonNumber: 3, episodeNumber: 16, language: 'it-IT' });
-  const episodeCameos = extractCameosFromGuestStars(cameoEpisodeDetails.guestStars).filter((star) => star.isCameoHighlight);
+  const episodeCameos = extractCameosFromGuestStars(cameoEpisodeDetails.guestStars);
   const movieCameos = extractCameosFromMovieCast(movieDetails, { excludeMainCast: false });
 
   printContract('Cameo (Singolo Cameo in Episodio TV)', {
     id: episodeCameos[0]?.id,
     name: episodeCameos[0]?.name,
     character: episodeCameos[0]?.character,
-    cameoBadge: episodeCameos[0]?.cameoBadge,
-    isCameoHighlight: episodeCameos[0]?.isCameoHighlight,
-    isVoiceActor: episodeCameos[0]?.isVoiceActor,
+    isUncredited: episodeCameos[0]?.isUncredited,
     profileUrl: episodeCameos[0]?.getProfileUrl()
   });
 
@@ -342,7 +341,6 @@ async function main() {
     sampleCameo: {
       name: movieCameos[0]?.name,
       character: movieCameos[0]?.character,
-      cameoBadge: movieCameos[0]?.cameoBadge,
       order: movieCameos[0]?.order
     }
   });

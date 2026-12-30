@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { IMAGE_PLACEHOLDERS } from '../models/utils/modelUtils.js';
+import { buildTmdbImageUrl, IMAGE_PLACEHOLDERS } from '../utils/dom/imageUtils.js';
 import { DEFAULT_LANGUAGE, normalizeLanguage, resolveLangKey } from '../utils/language/languages.js';
 
 /**
@@ -174,20 +174,6 @@ export function cloneApiPayload(data) {
 }
 
 /**
- * Converte un path relativo TMDB (es. '/abc.jpg') in URL completo con fallback al placeholder.
- * @param {import('./ApiService.js').ApiService} apiService
- * @param {string|null|undefined} path
- * @param {string} [size='w500']
- * @param {string} [placeholder=IMAGE_PLACEHOLDERS.POSTER]
- * @returns {string}
- */
-function buildImageUrl(apiService, path, size = 'w500', placeholder = IMAGE_PLACEHOLDERS.POSTER) {
-  if (!path) return placeholder;
-  if (typeof path === 'string' && path.startsWith('https://')) return path;
-  return `${apiService.imageBaseUrl}/${size}${path}`;
-}
-
-/**
  * Sceglie il path immagine piu' adatto da una galleria TMDB (`posters`, `backdrops`, `logos`)
  * per la lingua attiva, con fallback al path principale o a una variante senza testo.
  * @param {import('./ApiService.js').ApiService} apiService
@@ -206,7 +192,7 @@ function pickGalleryImageUrl(apiService, items, defaultPath, langKey, size, pref
     ? list.find((img) => img.iso_639_1 === null)?.file_path
     : null;
   const selectedPath = localizedPath || defaultPath || textlessPath || list[0]?.file_path;
-  return buildImageUrl(apiService, selectedPath, size, placeholder);
+  return buildTmdbImageUrl(selectedPath, size, apiService.imageBaseUrl) ?? placeholder;
 }
 
 /**
@@ -247,7 +233,7 @@ export function enrichWithImageUrls(apiService, data, language = apiService.defa
 
   for (const field of IMAGE_FIELDS) {
     if (field.pathKey in data && !data[field.targetKey]) {
-      data[field.targetKey] = buildImageUrl(apiService, data[field.pathKey], field.size, field.placeholder);
+      data[field.targetKey] = buildTmdbImageUrl(data[field.pathKey], field.size, apiService.imageBaseUrl) ?? field.placeholder;
     }
     delete data[field.pathKey];
   }

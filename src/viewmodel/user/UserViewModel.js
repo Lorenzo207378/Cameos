@@ -1,7 +1,6 @@
 import { BaseViewModel } from '../base/BaseViewModel.js';
 import { userRepository as defaultUserRepository } from '../../repository/user/UserRepository.js';
 import { PREFERENCE_FIELDS } from '../../models/User.js';
-import { isSameMediaTarget, normalizeMediaReference } from '../../models/utils/modelUtils.js';
 
 /**
  * Restituisce true se `next` ha un `updatedAt` strettamente precedente a `prev`.
@@ -133,10 +132,10 @@ export class UserViewModel extends BaseViewModel {
    * con `operationKey` isolata per target, aggiornando lo stato solo dopo conferma remota.
    * Restituisce `{ user: null, error: null }` se l'operazione è stata superata o appartiene a un altro account.
    * @param {'watchlist'|'favorites'|'watched'} listKey
-   * @param {*} item
+   * @param {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }} target
    * @returns {Promise<{ user: import('../../models/User.js').User|null, error: string|null }>}
    */
-  togglePreference = async (listKey, item) => {
+  togglePreference = async (listKey, target) => {
     const currentUser = this.state.currentUser;
     const uid = currentUser?.uid ?? null;
     if (!uid) return { user: null, error: 'Nessun utente attivo' };
@@ -144,16 +143,12 @@ export class UserViewModel extends BaseViewModel {
     if (!PREFERENCE_FIELDS.includes(listKey)) {
       return { user: null, error: `Lista preferenze non valida: ${listKey}` };
     }
-
-    let target;
-    try {
-      target = normalizeMediaReference(item);
-    } catch (err) {
-      return { user: null, error: err instanceof Error ? err.message : String(err) };
+    if (!target?.targetKey) {
+      return { user: null, error: 'Riferimento media non valido' };
     }
 
     const currentList = currentUser?.[listKey] || [];
-    const isAdded = !currentList.some((entry) => isSameMediaTarget(entry, target));
+    const isAdded = !currentList.some((entry) => entry.targetKey === target.targetKey);
     const opKey = `pref:${listKey}:${target.targetKey}`;
     const expectedSeq = (this._requestCounters.get(opKey) || 0) + 1;
     let opError = null;

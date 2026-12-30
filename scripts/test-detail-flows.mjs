@@ -63,7 +63,7 @@ test('episode route selection follows viewmodel identity and full repository det
   const backend = { getEpisodeDetails: async params => {
     calls++;
     return new Episode({ id: 10, ...params, name: 'Full episode', runtime: 45,
-      cast: [{ id: 3, name: 'Cast' }], cameos: [{ id: 4, name: 'Guest' }] });
+      cast: [{ id: 3, name: 'Cast' }], guestStars: [{ id: 4, name: 'Guest' }] });
   } };
   const repository = new SeriesRepository(backend, new IndexedDBService());
   const vm = new SeriesViewModel(repository);
@@ -71,8 +71,8 @@ test('episode route selection follows viewmodel identity and full repository det
   await vm.loadEpisodeDetails(1, 0, 1, true);
   const episode = vm.getEpisodeForRoute('1', '0', '1');
   assert.equal(episode.runtime, 45);
-  assert.equal(episode.cast.length, 1);
-  assert.equal(episode.cameos.length, 1);
+  assert.equal(episode.cast.length, 2);
+  assert.equal(episode.guestStars.length, 1);
   assert.equal(vm.getEpisodeForRoute(2, 0, 1), null);
   assert.equal(vm.getEpisodeForRoute(1, 1, 1), null);
   assert.equal(vm.getEpisodeForRoute(1, 0, 2), null);
@@ -80,7 +80,7 @@ test('episode route selection follows viewmodel identity and full repository det
   assert.equal(calls, 1, 'the existing repository TTL avoids refetching a recently expanded episode');
   repository.setOnlineOverride(false);
   await vm.loadEpisodeDetails(1, 0, 1, true);
-  assert.equal(vm.getEpisodeForRoute(1, 0, 1).cameos[0].name, 'Guest');
+  assert.equal(vm.getEpisodeForRoute(1, 0, 1).guestStars[0].name, 'Guest');
   assert.equal(calls, 1);
 });
 

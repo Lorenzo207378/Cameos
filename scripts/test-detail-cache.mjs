@@ -51,7 +51,7 @@ for(const kind of ['movie','series','season','episode','person']) {
    calls++;
    const full=p[flag]!==false;
    return new model({id:1,...params,name:full?'Full':'Basic',title:full?'Full':'Basic',status:'Released',runtime:90,
-    cast:full?[actor]:[],cameos:full?[{...actor,id:8}]:[],movie_credits:full?{cast:[actor],crew:[]}:null});
+    cast:full?[actor]:[],episodes:full?[{id:8,episode_number:1,name:'Full episode'}]:[],movie_credits:full?{cast:[actor],crew:[]}:null});
   }};
   const repo=kind==='movie'?new MovieRepository(backend,storage):kind==='person'?new PersonRepository(backend,storage):new SeriesRepository(backend,storage);
 
@@ -62,7 +62,7 @@ for(const kind of ['movie','series','season','episode','person']) {
   assert.equal(calls,1);
   assert.equal((await storage.getAll(store)).length,1);
   if(kind==='person')assert.deepEqual(reused.movieCredits,full.movieCredits);
-  else if(kind==='season')assert.equal(reused.cameos[0].name,'Full credits');
+  else if(kind==='season')assert.equal(reused.episodes[0].name,'Full episode');
   else assert.equal(reused.cast[0].name,'Full credits');
 
   // 2. Expired full record is replaced by a fresh basic fetch on the same single key; next basic hits cache.
@@ -85,7 +85,7 @@ for(const kind of ['movie','series','season','episode','person']) {
   assert.equal(afterUpgrade.length,1);
   assert.equal(afterUpgrade[0].isComplete,true);
   if(kind==='person')assert.deepEqual(upgraded.movieCredits,full.movieCredits);
-  else if(kind==='season')assert.equal(upgraded.cameos[0].name,'Full credits');
+  else if(kind==='season')assert.equal(upgraded.episodes[0].name,'Full episode');
   else assert.equal(upgraded.cast[0].name,'Full credits');
 
   // 4. Cross-language isolation: en-US cache must never satisfy it-IT basic request.
@@ -97,7 +97,7 @@ for(const kind of ['movie','series','season','episode','person']) {
   repo.setOnlineOverride(false);
   const offline=await repo[method](params);
   if(kind==='person')assert.deepEqual(offline.movieCredits,full.movieCredits);
-  else if(kind==='season')assert.equal(offline.cameos[0].name,'Full credits');
+  else if(kind==='season')assert.equal(offline.episodes[0].name,'Full episode');
   else assert.equal(offline.cast[0].name,'Full credits');
   assert.equal(calls,4);
  });

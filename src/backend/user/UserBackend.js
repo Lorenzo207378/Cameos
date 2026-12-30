@@ -1,6 +1,5 @@
 import { defaultDb, defaultFirestoreAdapter } from '../firestoreAdapter.js';
 import { PREFERENCE_FIELDS, User } from '../../models/User.js';
-import { isSameMediaTarget, normalizeMediaReference } from '../../models/utils/modelUtils.js';
 import { filterAndRankByQuery } from '../../utils/media/search.js';
 
 const USERS_COLLECTION = 'users';
@@ -156,17 +155,18 @@ export class UserBackend {
    * Aggiunge o rimuove atomicamente un riferimento media da una lista di preferenze utente.
    * @param {string} uid
    * @param {'watchlist'|'favorites'|'watched'} listName
-   * @param {*} item
+   * @param {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }} target
    * @param {boolean} isAdded
    * @returns {Promise<User>}
    */
-  async updatePreference(uid, listName, item, isAdded) {
+  async updatePreference(uid, listName, target, isAdded) {
     if (!uid) throw new Error('uid is required');
     if (!PREFERENCE_FIELDS.includes(listName)) {
       throw new Error(`Unknown preference list "${listName}"`);
     }
-
-    const target = normalizeMediaReference(item);
+    if (!target?.targetKey) {
+      throw new Error('target reference is required');
+    }
 
     return this.adapter.runTransaction(this.db, async (tx) => {
       const existing = await tx.getDocument(USERS_COLLECTION, uid);
@@ -176,7 +176,7 @@ export class UserBackend {
       const nowServer = this.adapter.timestamp();
 
       const currentList = Array.isArray(existing[listName]) ? existing[listName] : [];
-      const filtered = currentList.filter((entry) => !isSameMediaTarget(entry, target));
+      const filtered = currentList.filter((entry) => entry.targetKey !== target.targetKey);
       const nextList = isAdded ? [...filtered, target] : filtered;
 
       const updatedUser = new User({

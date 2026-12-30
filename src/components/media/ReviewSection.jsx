@@ -6,7 +6,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useNetwork } from '../../contexts/NetworkContext.jsx';
 import { useReviewViewModel } from '../../viewmodel/useViewModel.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { normalizeMediaReference } from '../../models/utils/modelUtils.js';
+import { normalizeMediaReference } from '../../utils/media/mediaReference.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import { formatDate } from '../../utils/formatters/itemFormatters.js';
 import CountUp from '../reactbits/CountUp/CountUp.jsx';

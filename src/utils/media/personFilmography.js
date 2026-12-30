@@ -1,5 +1,6 @@
 import { isExcludedMedia } from './mediaLabels.js';
-import { isMediaUpcoming, normalizeMediaMetrics } from '../../models/utils/modelUtils.js';
+import { isMediaUpcoming, mediaKey, normalizeMediaMetrics } from './mediaReference.js';
+import { normalizeImageUrl } from '../dom/imageUtils.js';
 import { getCrewRoleKeys, mergeCastEntry } from '../formatters/personFormatters.js';
 import { extractAllActorCareerCameos } from './cameoClassification.js';
 
@@ -20,19 +21,9 @@ function mapFilmographyCredit(item, mediaType) {
     mediaType,
     releaseDate,
     firstAirDate,
-    posterUrl: item.posterUrl || null,
+    posterUrl: normalizeImageUrl(item.posterUrl, item.poster_path, 'w500'),
     upcoming: isMediaUpcoming(item)
   };
-}
-
-/**
- * Build a stable media identity key combining media type and numeric TMDB ID.
- * @param {Record<string, any>} item
- * @param {number|string} [id=item.id]
- * @returns {string}
- */
-function mediaKey(item, id = item.id) {
-  return `${item.mediaType}:${Number(id)}`;
 }
 
 /**
@@ -42,12 +33,12 @@ function mediaKey(item, id = item.id) {
  * @returns {Array<Record<string, any>>}
  */
 function selectActingCredits(cast, cameos) {
-  const cameoKeys = new Set(cameos.map((cameo) => mediaKey(cameo, cameo.mediaId)));
+  const cameoKeys = new Set(cameos.map((cameo) => mediaKey(cameo.mediaType, cameo.mediaId)));
   /** @type {Map<string, Record<string, any>>} */
   const actingCredits = new Map();
 
   for (const credit of cast) {
-    const key = mediaKey(credit);
+    const key = mediaKey(credit.mediaType, credit.id);
     if (cameoKeys.has(key)) continue;
     const existing = actingCredits.get(key);
     actingCredits.set(key, existing ? mergeCastEntry(existing, credit) : credit);
@@ -70,7 +61,7 @@ function selectCreativeCredits(crew) {
     const roleKeys = getCrewRoleKeys(credit);
     if (!roleKeys.length) continue;
 
-    const key = mediaKey(credit);
+    const key = mediaKey(credit.mediaType, credit.id);
     const existing = creativeCredits.get(key);
     const count = Number(credit.episodeCount ?? credit.episode_count) || 0;
     /** @type {Record<string, number>} */
@@ -82,16 +73,13 @@ function selectCreativeCredits(crew) {
     const mergedRoleKeys = existing
       ? [...new Set([...existing.creditRoleKeys, ...roleKeys])]
       : roleKeys;
-    const positiveCounts = Object.values(roleCounts).filter((n) => n > 0);
-    const hasDistinctRoleCounts = mergedRoleKeys.length > 1 && new Set(positiveCounts).size > 1;
-    const mergedEpisodeCount = !hasDistinctRoleCounts && positiveCounts.length > 0
-      ? Math.max(...positiveCounts)
-      : undefined;
+    const counts = Object.values(roleCounts);
+    const mergedEpisodeCount = new Set(counts).size === 1 ? counts[0] : undefined;
 
     creativeCredits.set(key, {
       ...(existing || credit),
       creditRoleKeys: mergedRoleKeys,
-      ...(Object.keys(roleCounts).length ? { creditRoleCounts: roleCounts } : {}),
+      ...(counts.length ? { creditRoleCounts: roleCounts } : {}),
       episodeCount: mergedEpisodeCount
     });
   }

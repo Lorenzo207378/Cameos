@@ -6,7 +6,7 @@ import { WatchProvider } from '../src/models/WatchProvider.js';
 
 for (const Model of [Movie, Series]) {
   test(`${Model.name}: watchProviders uses direct dot access and no getter`, () => {
-    const existing = new WatchProvider({ id: 1, name: 'Netflix' });
+    const existing = new WatchProvider({ providerId: 1, providerName: 'Netflix' });
     const raw = { provider_id: 2, provider_name: 'Amazon Video', logo_path: '/store.png' };
     const blocked = [
       { provider_id: 3, provider_name: 'Prime Video with Ads' },
@@ -50,13 +50,16 @@ for (const Model of [Movie, Series]) {
 test('Series: cast assignment is direct without complex mapping', () => {
   const castFromDirect = [{ id: 10, name: 'Direct Actor', character: 'Direct Char' }];
   const s1 = new Series({ cast: castFromDirect });
-  assert.equal(s1.cast, castFromDirect);
+  assert.deepEqual(s1.cast, castFromDirect);
+  assert.equal(s1.cast[0], castFromDirect[0]);
 
   const castFromCredits = [{ id: 20, name: 'Credits Actor', character: 'Credits Char' }];
   const s2 = new Series({ credits: { cast: castFromCredits } });
-  assert.equal(s2.cast, castFromCredits);
+  assert.deepEqual(s2.cast, castFromCredits);
+  assert.equal(s2.cast[0], castFromCredits[0]);
 
   const castFromAggregate = [{ id: 30, name: 'Aggregate Actor', roles: [{ character: 'Role 1' }] }];
   const s3 = new Series({ aggregate_credits: { cast: castFromAggregate } });
-  assert.equal(s3.cast, castFromAggregate);
+  assert.deepEqual(s3.cast, castFromAggregate);
+  assert.equal(s3.cast[0], castFromAggregate[0]);
 });

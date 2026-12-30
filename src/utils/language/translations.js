@@ -1,4 +1,4 @@
-import { DEFAULT_LANGUAGE_KEY, resolveLangKey } from './languages.js';
+import { getSavedLanguage, resolveLangKey } from './languages.js';
 
 /**
  * Dizionario completo delle stringhe dell'applicazione in Italiano (it) e Inglese (en).
@@ -39,19 +39,14 @@ export const translations = {
             brand: 'Cameos',
             main: 'Navigazione principale',
             media: 'Media',
-            changeLanguage: 'Cambia lingua',
-            switchToEnglish: 'Passa all\'Inglese',
-            switchToItalian: 'Passa all\'Italiano',
             movies: 'Film',
             tvSeries: 'Serie TV',
-            profile: 'Profilo',
             friends: 'Amici',
             searchPlaceholder: 'Cerca film o serie...',
             searchPlaceholderDesktop: 'Cerca film o serie TV...',
             searchAriaLabel: 'Cerca film o serie TV',
             login: 'Log In',
             logout: 'Logout',
-            signUp: 'Registrati',
             user: 'Utente'
         },
 
@@ -62,7 +57,6 @@ export const translations = {
             seasonsCountSingle: '{count} Stagione',
             seasonsShort: '{count} Stag.',
             episodesShort: '{count} ep.',
-            cameoDetected: 'Cameo detected',
             unknownTitle: 'Titolo',
             fullDetails: 'Dettagli Completi',
             clickToView: 'Clicca per visualizzare',
@@ -115,7 +109,6 @@ export const translations = {
 
         // Caroselli & Sezioni Home / Pagine Cataloghi
         carousels: {
-            showAllMovies: 'Mostra tutti i film',
             upcomingTitle: 'Titoli in Arrivo & Prossime Uscite',
             upcomingSub: 'Anteprime & Film Più Attesi nel Futuro',
             tvUpcomingTitle: 'Prossime Uscite & Nuove Stagioni',
@@ -160,13 +153,6 @@ export const translations = {
             soapSub: 'Passioni, Segreti & Drammi Quotidiani',
             talkTitle: 'Talk Show & Interviste',
             talkSub: 'Ospiti, Dibattiti & Late Night',
-            guestStarsTag: 'Guest Star & Crossover',
-            cameoTvTitle: 'Camei e Star nelle Serie TV',
-            viewAllCameos: 'Vedi tutti i camei ({count})',
-            viewAll: 'Vedi tutti ({count})',
-            fansVoice: 'La Voce dei Fan',
-            reviewsAndRatings: 'Recensioni e Valutazioni dal Pubblico',
-            writeReview: 'Scrivi una Recensione',
             scrollLeft: 'Scorri a sinistra',
             scrollRight: 'Scorri a destra'
         },
@@ -178,10 +164,6 @@ export const translations = {
             tvType: 'Serie TV',
             detailsUnavailable: 'Dettagli non disponibili',
             cameoBadge: 'Cameo',
-            specialCameo: 'Cameo Speciale',
-            easterEgg: 'Easter Egg',
-            inTheRoleOf: 'Nel ruolo di:',
-            appearance: 'Apparizione:',
             uncredited: 'uncredited',
             upcoming: 'In arrivo'
         },
@@ -190,19 +172,15 @@ export const translations = {
         cast: {
             title: 'Cast Principale',
             titleSimple: 'Cast',
-            subtitle: 'Interpreti e Personaggi',
             scrollPrevious: 'Scorri indietro cast',
-            scrollNext: 'Scorri avanti cast',
-            noCastMembers: 'Nessun membro del cast registrato.'
+            scrollNext: 'Scorri avanti cast'
         },
 
         // Cameos Carousel
         cameos: {
             title: 'Camei Presenti',
-            subtitle: 'Apparizioni Speciali e Curiosità',
             scrollPrevious: 'Scorri indietro camei',
-            scrollNext: 'Scorri avanti camei',
-            noCameos: 'Nessun cameo speciale segnalato per questa opera.'
+            scrollNext: 'Scorri avanti camei'
         },
 
         // Pagine di Dettaglio (MovieDetail, TVSeriesDetail, SeasonDetail, PersonDetail)
@@ -210,34 +188,21 @@ export const translations = {
             goBack: 'Torna indietro',
             relatedMedia: 'Potrebbe interessarti anche',
             alsoKnownAs: 'Noto anche come',
-            backToSeries: 'Torna alla serie',
-            seriesIdLabel: 'Serie ID: {id}',
-            seasonOverviewFallback: 'Tutti gli episodi e i camei speciali della stagione {number} di {name}.',
-            seasonCameosTitle: 'Camei & Guest Star in questa Stagione',
-            fullEpisodeList: 'Elenco Completo',
             episodePlotLoading: 'Trama dettagliata dell\'episodio in caricamento...',
             loadingEpisodes: 'Caricamento episodi in corso...',
-            runtimeMinutes: 'Durata: {runtime} min',
-            guestStarCameoLabel: 'Guest Star / Cameo:',
-            rating: 'Valutazione',
             votes: 'voti',
             voteSingle: 'voto',
             directing: 'Regia',
-            directors: 'Registi',
             writing: 'Sceneggiatura',
             creation: 'Creazione',
-            writers: 'Sceneggiatori',
             directorsAndWriters: 'Registi & Sceneggiatori',
             creator: 'Creato da',
             creators: 'Creatori',
-            genre: 'Genere',
             statsAndDetails: 'Statistiche & Dettagli',
             technicalSheet: 'Scheda Tecnica Ufficiale',
             originalTitle: 'Titolo Originale',
             releaseDate: 'Data di uscita',
-            firstAirDate: 'Prima TV',
             airingPeriod: 'Periodo di messa in onda',
-            lastAirDate: 'Ultima TV',
             runtime: 'Durata',
             seasons: 'Stagioni',
             season: 'Stagione',
@@ -246,19 +211,16 @@ export const translations = {
             originalLanguage: 'Lingua originale',
             production: 'Produzione',
             platforms: 'Piattaforme',
-            providersTitle: 'Dove Guardarlo',
-            providersSubtitle: 'Disponibilità streaming in Italia',
             subscription: 'In Abbonamento',
             freeStream: 'Gratuito',
             rent: 'Noleggio',
             buy: 'Acquisto',
             noProvidersAvailable: 'Nessuna piattaforma streaming disponibile in Italia per questo titolo.',
-            justWatchNotice: 'Dati forniti da JustWatch',
-            viewAllOptions: 'Vedi tutte le opzioni',
             status: 'Stato',
             budget: 'Budget',
             revenue: 'Incassi',
             notDisclosed: 'Non dichiarato',
+            million: 'Milione',
             millions: 'Milioni',
             synopsisTitle: 'Trama',
             showLess: 'Mostra meno',
@@ -267,12 +229,9 @@ export const translations = {
             expand: 'Espandi',
             overviewUnavailable: 'Trama non disponibile al momento.',
             cameosSectionTitle: 'Camei Presenti',
-            noCameosReported: 'Nessun cameo speciale segnalato per questa opera.',
-            submitCameo: 'Segnala un Cameo',
             seasonsGuideTitle: 'Stagioni & Episodi',
             seasonLabel: 'Stagione {number}',
             episodeLabel: 'Episodio {number}',
-            minutes: 'Minuti',
             minShort: 'm',
             hoursShort: 'h',
             airedOn: 'Trasmesso il',
@@ -281,11 +240,9 @@ export const translations = {
             episodeDetails: 'Dettagli Episodio',
             biographyTitle: 'Biografia',
             bioUnavailable: 'Biografia al momento non disponibile.',
-            placeOfBirth: 'Luogo di nascita',
             dateOfBirth: 'Data di nascita',
             alive: 'In Vita',
             deceased: 'Deceduto ({year})',
-            knownFor: 'Conosciuto per',
             memorableCameos: 'Camei',
             filmography: 'Filmografia',
             directingAndWriting: 'Regia e Sceneggiatura',
@@ -300,20 +257,12 @@ export const translations = {
 
         // Barra delle Preferenze (MediaPreferencesBar)
         preferences: {
-            like: 'Like',
-            removeFavorites: 'Rimuovi dai Preferiti',
-            removeWatchlist: 'Rimuovi dalla Watchlist',
-            watchedShort: 'Visto',
-            markWatchedShort: 'Segna visto',
-            liked: 'Mi piace',
             addWatchlist: 'Salva in Watchlist',
             inWatchlist: 'In Watchlist',
             addFavorites: 'Aggiungi ai Preferiti',
             inFavorites: 'Nei Preferiti',
             markWatched: 'Segna come Visto',
             watched: 'Già Visto',
-            writeReview: 'Scrivi Recensione',
-            loginPrompt: 'Effettua il login per sincronizzare le tue preferenze su cloud. Vuoi accedere ora?',
             loginNotice: 'Accedi per sincronizzare le tue preferenze su cloud.',
             loginAction: 'Accedi ora',
             syncError: 'Impossibile salvare la preferenza. Riprova.',
@@ -323,7 +272,6 @@ export const translations = {
         // Sezione Recensioni (ReviewSection)
         reviews: {
             sectionTitle: 'Recensioni della Community',
-            seasonReviewsTitle: 'Recensioni per Stagione {number}',
             writeReviewBtn: 'Scrivi una Recensione',
             noReviewsNotice: "Nessuna recensione presente per quest'opera. Sii il primo a commentare!",
             modalTitle: 'Scrivi una Recensione',
@@ -332,15 +280,11 @@ export const translations = {
             halfStarHint: 'clicca una volta per il voto intero o una seconda volta per il mezzo voto, oppure usa le frecce',
             ratingRequired: 'Seleziona un voto da 1 a 5 stelle',
             yourComment: 'Il tuo Commento',
-            commentPlaceholder: 'Condividi le tue opinioni su trama, regia e i camei presenti...',
             commentOptionalPlaceholder: 'Il commento è facoltativo',
             loginToRate: 'Accedi per votare',
-            charMinNotice: 'Scrivi almeno 5 caratteri per inviare la recensione',
             cancelBtn: 'Annulla',
             publishBtn: 'Pubblica Recensione',
             publishing: 'Pubblicazione in corso...',
-            anonymousUser: 'Utente Anonimo',
-            reviewerBadge: 'Recensore Cameos',
             edit: 'Modifica',
             delete: 'Elimina',
             deleteConfirm: 'Confermi di voler eliminare la recensione?',
@@ -355,7 +299,6 @@ export const translations = {
         // Pagina Social & Amici (Friends)
         social: {
             friendsTab: 'I Tuoi Amici',
-            newFriendBadge: 'Nuovo Amico',
             acceptedRequestMsg: 'Hai accettato la richiesta di {name}!',
             rejectedRequestMsg: 'Richiesta rifiutata.',
             cancelledRequestMsg: 'Richiesta annullata.',
@@ -363,8 +306,6 @@ export const translations = {
             friendFallback: 'amico',
             receivedRequestsTab: 'Richieste Ricevute',
             sentRequestsTab: 'Richieste Inviate',
-            addFriendCardTitle: 'Aggiungi Amico',
-            addFriendInputPlaceholder: 'Cerca username...',
             sendRequestBtn: 'Invia Richiesta',
             noFriends: 'Nessun amico trovato',
             noFriendsSub: 'Aggiungi i tuoi amici tramite Username per condividere scoperte ed easter egg!',
@@ -373,12 +314,8 @@ export const translations = {
             acceptBtn: 'Accetta',
             declineBtn: 'Rifiuta',
             cancelRequestBtn: 'Annulla richiesta',
-            mutualCameos: 'Camei in comune: {count}',
             sentOn: 'Inviata: {date}',
-            alreadyFriendError: 'Questo utente fa già parte della tua lista amici!',
-            requestAlreadySentError: 'Hai già inviato una richiesta a questo utente!',
             requestSentSuccess: 'Richiesta di amicizia inviata con successo!',
-            cannotAddSelfError: 'Non puoi inviare una richiesta a te stesso.',
             removeFriend: 'Rimuovi Amico',
             removeFriendConfirm: 'Vuoi rimuovere {name} dalla tua lista amici?',
             viewFriendProfile: 'Apri profilo di {name}',
@@ -386,11 +323,8 @@ export const translations = {
             filterFriendsPlaceholder: 'Filtra i tuoi amici...',
             noFilteredFriends: 'Nessun amico corrisponde al filtro.',
             incomingRequestBadge: 'Richiesta ricevuta',
-            searchUsersButton: 'Cerca',
             focusSearchCta: 'Cerca utenti su Cameos',
             searchUsersHeading: 'Cerca utenti',
-            searchUsersPlaceholder: 'Qui esegui la ricerca degli utenti',
-            premiereInviteBadge: 'INVITO',
             offlineNotice: 'Connettività assente: la visualizzazione degli amici, la ricerca utenti e le richieste di amicizia ricevute e inviate non sono disponibili offline.'
         },
 
@@ -401,39 +335,21 @@ export const translations = {
             loadingFavorites: 'Caricamento preferiti…',
             favoritesError: 'Errore nel caricamento dei preferiti.',
             noFavorites: 'Nessun contenuto nei preferiti.',
-            loadingVoted: 'Caricamento voti…',
-            votedError: 'Errore nel caricamento dei voti.',
-            noVoted: 'Nessun voto registrato.',
-            votedSeries: 'Serie votate',
-            votedEpisodes: 'Episodi votati',
-            noVotedSeries: 'Nessuna serie votata.',
-            noVotedEpisodes: 'Nessun episodio votato.',
             loadingWatchlist: 'Caricamento watchlist…',
             watchlistError: 'Errore nel caricamento della watchlist.',
             noWatchlist: 'Nessun contenuto nella watchlist.',
             notLoggedInTitle: 'Profilo Utente',
             notLoggedInText: 'Non hai effettuato l' + "'" + 'accesso. Accedi o registrati per visualizzare il tuo profilo.',
             loginBtn: 'Log In',
-            signupBtn: 'Registrati',
-            friendsCount: 'Amici: {count}',
-            watchlistCount: 'Watchlist: {count}',
-            favoritesCount: 'Preferiti: {count}',
-            watchedCount: 'Visti: {count}',
-            reviewsCount: 'Recensioni: {count}',
             watchlistTab: 'Watchlist',
             favoritesTab: 'Preferiti',
             watchedTab: 'Watched',
-            votedTab: 'Votati',
             loadingWatched: 'Caricamento visti…',
             watchedError: 'Errore nel caricamento dei visti.',
             noWatched: 'Nessun contenuto visto.',
             languageSettings: 'Lingua',
-            selectLanguage: 'Seleziona Lingua',
             italianLang: 'Italiano (IT)',
             englishLang: 'Inglese (EN)',
-            visitorBadge: 'Modalità visitatore',
-            friendsTopPrefix: 'Hai',
-            friendsTopSuffix: 'amici',
             reviewsHeading: 'Recensioni',
             openReviewsCta: 'Le tue recensioni',
             noReviewsYet: 'Nessuna recensione pubblicata.',
@@ -448,26 +364,12 @@ export const translations = {
 
         // Autenticazione (Authentication)
         auth: {
-            loginTitle: 'Accedi a Cameos',
-            signupTitle: 'Crea un Account',
-            usernameRequiredTitle: 'Completa il Tuo Profilo',
+            loginTitle: 'Accedi a',
             usernamePrompt: 'Scegli uno username per iniziare a condividere camei ed easter egg con la community.',
-            emailLabel: 'Email',
-            emailPlaceholder: 'nome@esempio.it',
-            passwordLabel: 'Password',
-            passwordPlaceholder: 'Inserisci la tua password',
-            usernameLabel: 'Username',
             usernamePlaceholder: 'Scegli il tuo username',
             rememberMe: 'Ricordami',
-            loginSubmit: 'Accedi',
-            signupSubmit: 'Registrati',
             saveAndContinue: 'Salva ed entra',
-            orWith: 'Oppure con',
             loginWithGoogle: 'Accedi con Google',
-            noAccountPrompt: 'Non hai ancora un account?',
-            hasAccountPrompt: 'Hai già un account?',
-            goToSignup: 'Registrati ora',
-            goToLogin: 'Accedi qui',
             googleSuccess: 'Accesso con Google completato!',
             googleUsernameNeeded: 'Accesso Google riuscito! Inserisci uno username valido per completare la configurazione.',
             loginFailed: 'Errore durante il login. Controlla le credenziali.',
@@ -485,62 +387,24 @@ export const translations = {
             role: 'Ruolo',
             seeMore: 'altro',
             seeLess: 'meno',
-            noOverview: 'Nessuna descrizione disponibile.',
-            rating: 'Voto',
-            resultsCount: 'risultati',
             loading: 'Caricamento in corso...',
             loadingMore: 'Caricamento in corso...',
             loadMore: 'Load More',
             noMoreItems: 'Tutti i film sono stati caricati',
-            back: 'Indietro',
-            backToFilms: 'Torna ai Film',
-            backToSeries: 'Torna alle Serie',
-            allCategoryFilms: 'Tutti i film della categoria',
-            allCategorySeries: 'Tutte le serie della categoria',
             mediaCount: '{count} {media}',
             error: 'Si è verificato un errore',
             retry: 'Riprova',
             noResults: 'Nessun risultato trovato',
-            save: 'Salva',
-            cancel: 'Annulla',
-            confirm: 'Conferma',
             close: 'Chiudi',
-            delete: 'Elimina',
-            edit: 'Modifica',
-            unknown: 'Sconosciuto',
-            notAvailable: 'Non disponibile',
-            offlineNotice: 'Sei offline. Alcune informazioni potrebbero essere memorizzate localmente.'
+            notAvailable: 'Non disponibile'
         },
 
         // Pagina 404 / Route non trovata
         notFound: {
-            badge: 'Errore 404',
             title: 'Pagina non trovata',
             description: 'L\'indirizzo richiesto non esiste, è stato spostato oppure non è valido.',
             errorDescription: 'Impossibile caricare i dati richiesti. Verifica la connessione e riprova.',
             backHome: 'Torna alla Home'
-        },
-
-        // Sezione TV e Catalogo
-        tv: {
-            tmdbCatalog: 'Catalogo TMDB',
-            series: 'Serie TV',
-            searchPlaceholder: 'Cerca una serie TV…',
-            allGenres: 'Tutti i generi',
-            modesCatalog: 'Catalogo',
-            modesTrending: 'Tendenze',
-            modesSearch: 'Ricerca',
-            loadingEpisode: 'Caricamento episodio…',
-            loadingDetails: 'Caricamento dettagli…',
-            loginRequiredFavorites: 'Devi essere registrato per aggiungere questa serie ai preferiti.',
-            loginRequiredWatchlist: 'Devi essere registrato per aggiungere questa serie alla watchlist.',
-            loginRequiredVote: 'Devi essere registrato per assegnare un voto alla serie.',
-            yourVote: 'Il tuo voto:',
-            noSeasons: 'Nessuna stagione disponibile.'
-        },
-
-        meta: {
-            langCode: 'it'
         }
     },
 
@@ -579,19 +443,14 @@ export const translations = {
             brand: 'Cameos',
             main: 'Main navigation',
             media: 'Media',
-            changeLanguage: 'Change language',
-            switchToEnglish: 'Switch to English',
-            switchToItalian: 'Switch to Italian',
             movies: 'Movies',
             tvSeries: 'TV Series',
-            profile: 'Profile',
             friends: 'Friends',
             searchPlaceholder: 'Search media or series...',
             searchPlaceholderDesktop: 'Search media or TV series...',
             searchAriaLabel: 'Search media or TV series',
             login: 'Log In',
             logout: 'Logout',
-            signUp: 'Sign Up',
             user: 'User'
         },
 
@@ -602,7 +461,6 @@ export const translations = {
             seasonsCountSingle: '{count} Season',
             seasonsShort: '{count} S.',
             episodesShort: '{count} ep.',
-            cameoDetected: 'Cameo detected',
             unknownTitle: 'Title',
             fullDetails: 'Full Details',
             clickToView: 'Click to view',
@@ -655,7 +513,6 @@ export const translations = {
 
         // Carousels & Catalog Sections
         carousels: {
-            showAllMovies: 'Show all movies',
             upcomingTitle: 'Coming Soon & Future Releases',
             upcomingSub: 'Anticipated Premieres & Upcoming Blockbusters',
             tvUpcomingTitle: 'Upcoming Series & New Seasons',
@@ -700,13 +557,6 @@ export const translations = {
             soapSub: 'Passions, Secrets & Daily Dramas',
             talkTitle: 'Talk Shows & Interviews',
             talkSub: 'Guests, Panels & Late Night',
-            guestStarsTag: 'Guest Stars & Crossovers',
-            cameoTvTitle: 'Cameos and Stars in TV Series',
-            viewAllCameos: 'View all cameos ({count})',
-            viewAll: 'View all ({count})',
-            fansVoice: "Fans' Voice",
-            reviewsAndRatings: 'Reviews and Audience Ratings',
-            writeReview: 'Write a Review',
             scrollLeft: 'Scroll left',
             scrollRight: 'Scroll right'
         },
@@ -718,10 +568,6 @@ export const translations = {
             tvType: 'TV Series',
             detailsUnavailable: 'Details unavailable',
             cameoBadge: 'Cameo',
-            specialCameo: 'Special Cameo',
-            easterEgg: 'Easter Egg',
-            inTheRoleOf: 'In the role of:',
-            appearance: 'Appearance:',
             uncredited: 'uncredited',
             upcoming: 'Coming soon'
         },
@@ -730,19 +576,15 @@ export const translations = {
         cast: {
             title: 'Main Cast',
             titleSimple: 'Cast',
-            subtitle: 'Cast & Characters',
             scrollPrevious: 'Scroll cast backward',
-            scrollNext: 'Scroll cast forward',
-            noCastMembers: 'No cast members registered.'
+            scrollNext: 'Scroll cast forward'
         },
 
         // Cameos Carousel
         cameos: {
             title: 'Cameos Present',
-            subtitle: 'Special Appearances & Trivia',
             scrollPrevious: 'Scroll previous cameos',
-            scrollNext: 'Scroll next cameos',
-            noCameos: 'No special cameos reported for this title.'
+            scrollNext: 'Scroll next cameos'
         },
 
         // Detail Pages
@@ -750,34 +592,21 @@ export const translations = {
             goBack: 'Go back',
             relatedMedia: 'You might also like',
             alsoKnownAs: 'Also known as',
-            backToSeries: 'Back to series',
-            seriesIdLabel: 'Series ID: {id}',
-            seasonOverviewFallback: 'All episodes and special cameos of season {number} of {name}.',
-            seasonCameosTitle: 'Cameos & Guest Stars in this Season',
-            fullEpisodeList: 'Full List',
             episodePlotLoading: 'Detailed episode plot loading...',
             loadingEpisodes: 'Loading episodes...',
-            runtimeMinutes: 'Runtime: {runtime} min',
-            guestStarCameoLabel: 'Guest Star / Cameo:',
-            rating: 'Rating',
             votes: 'votes',
             voteSingle: 'vote',
             directing: 'Director',
-            directors: 'Directors',
             writing: 'Screenplay',
             creation: 'Creation',
-            writers: 'Screenwriters',
             directorsAndWriters: 'Directors & Writers',
             creator: 'Created by',
             creators: 'Creators',
-            genre: 'Genre',
             statsAndDetails: 'Stats & Details',
             technicalSheet: 'Official Technical Sheet',
             originalTitle: 'Original Title',
             releaseDate: 'Release date',
-            firstAirDate: 'First Aired',
             airingPeriod: 'Airing period',
-            lastAirDate: 'Last Aired',
             runtime: 'Runtime',
             seasons: 'Seasons',
             season: 'Season',
@@ -786,19 +615,16 @@ export const translations = {
             originalLanguage: 'Original language',
             production: 'Production',
             platforms: 'Platforms',
-            providersTitle: 'Where to Watch',
-            providersSubtitle: 'Streaming availability in Italy',
             subscription: 'Subscription',
             freeStream: 'Free',
             rent: 'Rent',
             buy: 'Buy',
             noProvidersAvailable: 'No streaming platforms currently available in Italy for this title.',
-            justWatchNotice: 'Data provided by JustWatch',
-            viewAllOptions: 'View all options',
             status: 'Status',
             budget: 'Budget',
             revenue: 'Revenue',
             notDisclosed: 'Not disclosed',
+            million: 'Million',
             millions: 'Million',
             synopsisTitle: 'Overview',
             showLess: 'Show less',
@@ -807,12 +633,9 @@ export const translations = {
             expand: 'Expand',
             overviewUnavailable: 'Overview not currently available.',
             cameosSectionTitle: 'Cameos & Easter Eggs in this Title',
-            noCameosReported: 'No special cameos reported for this title.',
-            submitCameo: 'Submit a Cameo',
             seasonsGuideTitle: 'Seasons & Episodes',
             seasonLabel: 'Season {number}',
             episodeLabel: 'Episode {number}',
-            minutes: 'Minutes',
             minShort: 'm',
             hoursShort: 'h',
             airedOn: 'Aired on',
@@ -821,11 +644,9 @@ export const translations = {
             episodeDetails: 'Episode Details',
             biographyTitle: 'Biography',
             bioUnavailable: 'Biography not currently available.',
-            placeOfBirth: 'Place of birth',
             dateOfBirth: 'Date of birth',
             alive: 'Alive',
             deceased: 'Deceased ({year})',
-            knownFor: 'Known for',
             memorableCameos: 'Cameos',
             filmography: 'Filmography',
             directingAndWriting: 'Directing & Writing',
@@ -840,20 +661,12 @@ export const translations = {
 
         // Preferences Bar
         preferences: {
-            like: 'Like',
-            removeFavorites: 'Remove from Favorites',
-            removeWatchlist: 'Remove from Watchlist',
-            watchedShort: 'Watched',
-            markWatchedShort: 'Mark watched',
-            liked: 'Liked',
             addWatchlist: 'Add to Watchlist',
             inWatchlist: 'In Watchlist',
             addFavorites: 'Add to Favorites',
             inFavorites: 'In Favorites',
             markWatched: 'Mark as Watched',
             watched: 'Watched',
-            writeReview: 'Write Review',
-            loginPrompt: 'Please log in to sync your preferences to the cloud. Do you want to sign in now?',
             loginNotice: 'Sign in to sync your preferences to the cloud.',
             loginAction: 'Sign in',
             syncError: 'Could not save your preference. Please try again.',
@@ -863,7 +676,6 @@ export const translations = {
         // Reviews Section
         reviews: {
             sectionTitle: 'Community Reviews',
-            seasonReviewsTitle: 'Reviews for Season {number}',
             writeReviewBtn: 'Write a Review',
             noReviewsNotice: 'No reviews for this title yet. Be the first to comment!',
             modalTitle: 'Write a Review',
@@ -872,15 +684,11 @@ export const translations = {
             halfStarHint: 'click once for a full star or twice for a half star, or use arrow keys',
             ratingRequired: 'Select a rating from 1 to 5 stars',
             yourComment: 'Your Comment',
-            commentPlaceholder: 'Share your thoughts on plot, directing, and featured cameos...',
             commentOptionalPlaceholder: 'Comment (optional)',
             loginToRate: 'Sign in to rate',
-            charMinNotice: 'Write at least 5 characters to submit your review',
             cancelBtn: 'Cancel',
             publishBtn: 'Post Review',
             publishing: 'Posting review...',
-            anonymousUser: 'Anonymous User',
-            reviewerBadge: 'Cameos Reviewer',
             edit: 'Edit',
             delete: 'Delete',
             deleteConfirm: 'Are you sure you want to delete this review?',
@@ -895,7 +703,6 @@ export const translations = {
         // Social & Friends
         social: {
             friendsTab: 'Your Friends',
-            newFriendBadge: 'New Friend',
             acceptedRequestMsg: 'You accepted {name}\'s request!',
             rejectedRequestMsg: 'Request declined.',
             cancelledRequestMsg: 'Request cancelled.',
@@ -903,8 +710,6 @@ export const translations = {
             friendFallback: 'friend',
             receivedRequestsTab: 'Received Requests',
             sentRequestsTab: 'Sent Requests',
-            addFriendCardTitle: 'Add Friend',
-            addFriendInputPlaceholder: 'Search username or UID...',
             sendRequestBtn: 'Send Request',
             noFriends: 'No friends found',
             noFriendsSub: 'Add friends via UID or Username to share discoveries and easter eggs!',
@@ -913,12 +718,8 @@ export const translations = {
             acceptBtn: 'Accept',
             declineBtn: 'Decline',
             cancelRequestBtn: 'Cancel request',
-            mutualCameos: 'Mutual cameos: {count}',
             sentOn: 'Sent: {date}',
-            alreadyFriendError: 'This user is already on your friends list!',
-            requestAlreadySentError: 'You have already sent a request to this user!',
             requestSentSuccess: 'Friend request sent successfully!',
-            cannotAddSelfError: 'You cannot send a friend request to yourself.',
             removeFriend: 'Remove Friend',
             removeFriendConfirm: 'Are you sure you want to remove {name} from your friends list?',
             viewFriendProfile: 'Open {name}\'s profile',
@@ -926,11 +727,8 @@ export const translations = {
             filterFriendsPlaceholder: 'Filter your friends...',
             noFilteredFriends: 'No friends match your filter.',
             incomingRequestBadge: 'Request received',
-            searchUsersButton: 'Search',
             focusSearchCta: 'Search users on Cameos',
             searchUsersHeading: 'Search users',
-            searchUsersPlaceholder: 'Search users here',
-            premiereInviteBadge: 'INVITE',
             offlineNotice: 'No internet connection: viewing friends, searching users, and incoming/outgoing friend requests are unavailable offline.'
         },
 
@@ -941,39 +739,21 @@ export const translations = {
             loadingFavorites: 'Loading favorites…',
             favoritesError: 'Error loading favorites.',
             noFavorites: 'No media in favorites.',
-            loadingVoted: 'Loading votes…',
-            votedError: 'Error loading votes.',
-            noVoted: 'No votes recorded.',
-            votedSeries: 'Voted series',
-            votedEpisodes: 'Voted episodes',
-            noVotedSeries: 'No series voted.',
-            noVotedEpisodes: 'No episodes voted.',
             loadingWatchlist: 'Loading watchlist…',
             watchlistError: 'Error loading watchlist.',
             noWatchlist: 'No media in watchlist.',
             notLoggedInTitle: 'User Profile',
             notLoggedInText: 'You are not logged in. Please log in or register to view your profile.',
             loginBtn: 'Log In',
-            signupBtn: 'Sign Up',
-            friendsCount: 'Friends: {count}',
-            watchlistCount: 'Watchlist: {count}',
-            favoritesCount: 'Favorites: {count}',
-            watchedCount: 'Watched: {count}',
-            reviewsCount: 'Reviews: {count}',
             watchlistTab: 'Watchlist',
             favoritesTab: 'Favorites',
             watchedTab: 'Watched',
-            votedTab: 'Voted',
             loadingWatched: 'Loading watched…',
             watchedError: 'Error loading watched.',
             noWatched: 'No watched media.',
             languageSettings: 'Language',
-            selectLanguage: 'Select Language',
             italianLang: 'Italian (IT)',
             englishLang: 'English (EN)',
-            visitorBadge: 'Visitor mode',
-            friendsTopPrefix: 'You have',
-            friendsTopSuffix: 'friends',
             reviewsHeading: 'Reviews',
             openReviewsCta: 'Your reviews',
             noReviewsYet: 'No reviews published yet.',
@@ -988,26 +768,12 @@ export const translations = {
 
         // Authentication Page
         auth: {
-            loginTitle: 'Log In to Cameos',
-            signupTitle: 'Create an Account',
-            usernameRequiredTitle: 'Complete Your Profile',
+            loginTitle: 'Log In to',
             usernamePrompt: 'Choose a username to start sharing cameos and easter eggs with the community.',
-            emailLabel: 'Email',
-            emailPlaceholder: 'name@example.com',
-            passwordLabel: 'Password',
-            passwordPlaceholder: 'Enter your password',
-            usernameLabel: 'Username',
             usernamePlaceholder: 'Choose your username',
             rememberMe: 'Remember me',
-            loginSubmit: 'Log In',
-            signupSubmit: 'Sign Up',
             saveAndContinue: 'Save and continue',
-            orWith: 'Or with',
             loginWithGoogle: 'Log In with Google',
-            noAccountPrompt: "Don't have an account?",
-            hasAccountPrompt: 'Already have an account?',
-            goToSignup: 'Sign up now',
-            goToLogin: 'Log in here',
             googleSuccess: 'Google login successful!',
             googleUsernameNeeded: 'Google login completed! Please enter a valid username to finish setup.',
             loginFailed: 'Login failed. Please check your credentials.',
@@ -1025,67 +791,27 @@ export const translations = {
             role: 'Role',
             seeMore: 'more',
             seeLess: 'less',
-            noOverview: 'No description available.',
-            rating: 'Rating',
-            resultsCount: 'results',
             loading: 'Loading...',
             loadingMore: 'Loading...',
             loadMore: 'Load More',
             noMoreItems: 'All media have been loaded',
-            back: 'Back',
-            backToFilms: 'Back to Movies',
-            allCategoryFilms: 'All category movies',
-            allCategorySeries: 'All category series',
-            backToSeries: 'Back to Series',
             mediaCount: '{count} {media}',
             error: 'An error occurred',
             retry: 'Retry',
             noResults: 'No results found',
-            save: 'Save',
-            cancel: 'Cancel',
-            confirm: 'Confirm',
             close: 'Close',
-            delete: 'Delete',
-            edit: 'Edit',
-            unknown: 'Unknown',
-            notAvailable: 'Not available',
-            offlineNotice: 'You are offline. Some content might be served from local storage.'
+            notAvailable: 'Not available'
         },
 
         // 404 / Page not found
         notFound: {
-            badge: 'Error 404',
             title: 'Page not found',
             description: 'The requested address does not exist, has been moved, or is invalid.',
             errorDescription: 'Unable to load the requested data. Check your connection and try again.',
             backHome: 'Back to Home'
-        },
-
-        // TV and Catalog section
-        tv: {
-            tmdbCatalog: 'TMDB Catalog',
-            series: 'TV Series',
-            searchPlaceholder: 'Search TV series…',
-            allGenres: 'All genres',
-            modesCatalog: 'Catalog',
-            modesTrending: 'Trending',
-            modesSearch: 'Search',
-            loadingEpisode: 'Loading episode…',
-            loadingDetails: 'Loading details…',
-            loginRequiredFavorites: 'You must be registered to add this series to favorites.',
-            loginRequiredWatchlist: 'You must be registered to add this series to watchlist.',
-            loginRequiredVote: 'You must be registered to rate this series.',
-            yourVote: 'Your rating:',
-            noSeasons: 'No seasons available.'
-        },
-
-        meta: {
-            langCode: 'en'
         }
     }
 };
-
-const STORAGE_LANG_KEY = 'cameos_language';
 
 /**
  * Risolve una chiave con notazione a punto all'interno di un singolo dizionario lingua.
@@ -1118,38 +844,6 @@ export function formatTranslation(text, params = {}) {
     return text.replace(/\{(\w+)}/g, (placeholder, key) =>
         Object.hasOwn(params, key) ? String(params[key] ?? '') : placeholder
     );
-}
-
-/**
- * Legge la lingua attiva salvata localmente o dal browser ('it' | 'en').
- * @returns {'it'|'en'}
- */
-export function getSavedLanguage() {
-    if (typeof window === 'undefined') return /** @type {'it'|'en'} */ (DEFAULT_LANGUAGE_KEY);
-    try {
-        const saved = localStorage.getItem(STORAGE_LANG_KEY);
-        if (saved) return resolveLangKey(saved);
-        return resolveLangKey(navigator.language || DEFAULT_LANGUAGE_KEY);
-    } catch {
-        return /** @type {'it'|'en'} */ (DEFAULT_LANGUAGE_KEY);
-    }
-}
-
-/**
- * Normalizza e persiste la lingua attiva in localStorage, restituendo la chiave risolta ('it' | 'en').
- * @param {string} lang
- * @returns {'it'|'en'}
- */
-export function saveLanguage(lang) {
-    const resolved = resolveLangKey(lang);
-    try {
-        if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(STORAGE_LANG_KEY, resolved);
-        }
-    } catch {
-        // storage non disponibile
-    }
-    return resolved;
 }
 
 /**

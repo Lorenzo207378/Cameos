@@ -1,7 +1,5 @@
 import { translate } from '../language/translations.js';
 
-export const MEDIA_TYPES = Object.freeze(['movie', 'tv', 'season', 'episode']);
-
 const GENRE_KEY_MAP = Object.freeze({
   28: 'action',
   12: 'adventure',
@@ -34,23 +32,15 @@ const GENRE_KEY_MAP = Object.freeze({
 
 const STATUS_KEY_MAP = Object.freeze({
   released: 'released',
-  rilasciato: 'released',
   'returning series': 'returningSeries',
-  'in corso': 'returningSeries',
   ended: 'ended',
-  conclusa: 'ended',
   pilot: 'pilot',
-  pilota: 'pilot',
   'in production': 'inProduction',
-  'in produzione': 'inProduction',
   'post production': 'postProduction',
   'post-production': 'postProduction',
-  'post-produzione': 'postProduction',
   planned: 'planned',
-  pianificato: 'planned',
   canceled: 'canceled',
-  cancelled: 'canceled',
-  cancellato: 'canceled'
+  cancelled: 'canceled'
 });
 
 /**
@@ -85,8 +75,8 @@ export function getLocalizedGenres(genres, lang = undefined) {
  * Strips non-narrative content (making-of, retrospectives, talk/reality/news) to keep scripted fiction.
  */
 export const TALK_SHOW_GENRE_ID = 10767;
-export const EXCLUDED_MOVIE_GENRE_IDS = Object.freeze([99]);
-export const EXCLUDED_TV_GENRE_IDS = Object.freeze([99, TALK_SHOW_GENRE_ID, 10764, 10763]);
+const EXCLUDED_MOVIE_GENRE_IDS = Object.freeze([99]);
+const EXCLUDED_TV_GENRE_IDS = Object.freeze([99, TALK_SHOW_GENRE_ID, 10764, 10763]);
 
 const EXCLUDED_GENRES = Object.freeze(new Set([...EXCLUDED_MOVIE_GENRE_IDS, ...EXCLUDED_TV_GENRE_IDS]));
 
@@ -115,7 +105,7 @@ export function getExcludedGenresParam(mediaType, allowGenres = undefined) {
   return (allowed ? baseIds.filter((id) => !allowed.has(id)) : baseIds).join(',');
 }
 
-const NON_NARRATIVE_TITLE_REGEX = /(\boscars?\b|\bemmys?\b|\bgolden globes?\b|\bgrammys?\b|\bacademy awards?\b|\bfilm festival\b|\bcritics choice|\bteen choice|\bmtv movie|\bceremony\b)/i;
+const NON_NARRATIVE_TITLE_REGEX = /(\boscars\b|\boscar\s+(awards?|ceremony|night|special)\b|\bemmys\b|\bemmy\s+(awards?|ceremony|night|special)\b|\bgolden\s+globes?\b|\bgrammys\b|\bgrammy\s+(awards?|ceremony|night|special)\b|\bacademy\s+awards?\b|\bfilm\s+festival\b|\bcritics\s+choice\b|\bteen\s+choice\b|\bmtv\s+movie\b|\b(awards?|opening|closing)\s+ceremony\b)/i;
 const NON_NARRATIVE_ROLE_REGEX = /(archive footage|repertorio|self\s*-\s*(guest|panelist|host|presenter))/i;
 
 /** TMDb explicitly marks standalone video content with this boolean, independent of title or language. */
@@ -160,17 +150,15 @@ export function isExcludedMedia(item, allowGenres = undefined) {
 }
 
 /**
- * Filter a list of media references, domain models, or `{ media, review }` entries by media type.
- * @template T
+ * Filter a list of media references or domain models by canonical `mediaType`.
+ * @template {{ mediaType?: string }} T
  * @param {Array<T>} items
  * @param {'all'|'movie'|'tv'|'season'|'episode'} filter
  * @returns {Array<T>}
  */
 export function filterByMediaType(items, filter) {
-  if (!Array.isArray(items) || filter === 'all') return Array.isArray(items) ? items : [];
-  return items.filter((item) => {
-    if (!item) return false;
-    const entry = /** @type {any} */ (item);
-    return (entry.review?.mediaType || entry.media?.mediaType || entry.mediaType || 'movie') === filter;
-  });
+  if (!Array.isArray(items)) return [];
+  return filter === 'all'
+    ? items
+    : items.filter((item) => item?.mediaType === filter);
 }

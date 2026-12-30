@@ -1,4 +1,4 @@
-import { normalizeTimestamp } from './utils/modelUtils.js';
+import { normalizeTimestamp } from '../utils/formatters/itemFormatters.js';
 
 /**
  * FriendRequest

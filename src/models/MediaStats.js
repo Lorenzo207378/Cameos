@@ -1,4 +1,5 @@
-import { normalizeMediaReference, normalizeTimestamp, uniqueStrings } from './utils/modelUtils.js';
+import { normalizeMediaReference } from '../utils/media/mediaReference.js';
+import { normalizeTimestamp, uniqueStrings } from '../utils/formatters/itemFormatters.js';
 
 /**
  * MediaStats
@@ -8,10 +9,9 @@ import { normalizeMediaReference, normalizeTimestamp, uniqueStrings } from './ut
 export class MediaStats {
   /**
    * @param {Object} [data={}]
+   * @param {ReturnType<typeof normalizeMediaReference>} [target] Canonical reference already resolved by the caller.
    */
-  constructor(data = {}) {
-    const target = normalizeMediaReference(data);
-
+  constructor(data = {}, target = normalizeMediaReference(data)) {
     this.id = target.targetKey;
     this.targetKey = target.targetKey;
     this.mediaType = target.mediaType;

@@ -1,4 +1,4 @@
-import { IMAGE_PLACEHOLDERS, resolveImageUrl } from './utils/modelUtils.js';
+import { IMAGE_PLACEHOLDERS, normalizeImageUrl, resolveImageUrl } from '../utils/dom/imageUtils.js';
 
 /**
  * Person
@@ -18,7 +18,7 @@ export class Person {
     this.placeOfBirth = data.placeOfBirth || data.place_of_birth || null;
     this.knownForDepartment = data.knownForDepartment || data.known_for_department || '';
     this.popularity = Number(data.popularity) || 0;
-    this.profileUrl = (typeof data.profileUrl === 'string' && data.profileUrl) || (data.profile_path ? `https://image.tmdb.org/t/p/w185${data.profile_path}` : null);
+    this.profileUrl = normalizeImageUrl(data.profileUrl, data.profile_path, 'w185');
 
     this.tvCredits = data.tvCredits || data.tv_credits || null;
     this.movieCredits = data.movieCredits || data.movie_credits || null;

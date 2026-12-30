@@ -15,6 +15,7 @@ import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { setOnlineOverride } from '../src/utils/network/networkStatus.js';
 import { APP_ROUTES } from '../src/utils/appRoutes.js';
+import { normalizeMediaReference } from '../src/utils/media/mediaReference.js';
 
 function deferred() {
   let resolve;
@@ -53,13 +54,14 @@ test('Domain models expose canonical mediaType, Review stores mediaTitle, and fi
   ];
   assert.equal(filterByMediaType(rawRefs, 'episode').length, 1);
   assert.equal(filterByMediaType(rawRefs, 'season').length, 0);
+  assert.deepEqual(filterByMediaType(/** @type {any} */ (null), 'movie'), []);
 
-  const reviewEntries = [
-    { media: series, review: { mediaType: 'episode', mediaId: 20, seasonNumber: 1, episodeNumber: 2 } },
-    { media: movie, review: { mediaType: 'movie', mediaId: 10 } }
+  const reviews = [
+    review,
+    new Review({ targetKey: 'movie:10', uid: 'u1', rating: 4, mediaTitle: 'Film' })
   ];
-  assert.equal(filterByMediaType(reviewEntries, 'episode').length, 1);
-  assert.equal(filterByMediaType(reviewEntries, 'tv').length, 0);
+  assert.equal(filterByMediaType(reviews, 'episode').length, 1);
+  assert.equal(filterByMediaType(reviews, 'tv').length, 0);
 });
 
 test('PREFERENCE_FIELDS and APP_ROUTES.profileCollectionOf enforce canonical slugs and optional ?type=', () => {
@@ -69,7 +71,7 @@ test('PREFERENCE_FIELDS and APP_ROUTES.profileCollectionOf enforce canonical slu
   assert.equal(PREFERENCE_FIELDS.includes(/** @type {any} */ ('constructor')), false);
 
   assert.equal(APP_ROUTES.profileCollectionOf('watchlist'), '/Cameos/profile/collection/watchlist');
-  assert.equal(APP_ROUTES.profileCollectionOf('favourites'), '/Cameos/profile/collection/favorites');
+  assert.equal(APP_ROUTES.profileCollectionOf('favorites'), '/Cameos/profile/collection/favorites');
   assert.equal(APP_ROUTES.profileCollectionOf('watchlist', undefined, 'all'), '/Cameos/profile/collection/watchlist');
   assert.equal(APP_ROUTES.profileCollectionOf('watchlist', undefined, 'episode'), '/Cameos/profile/collection/watchlist?type=episode');
   assert.equal(APP_ROUTES.profileCollectionOf('watched', 'u_friend', 'season'), '/Cameos/profile/u_friend/collection/watched?type=season');
@@ -341,8 +343,8 @@ test('UserViewModel.togglePreference: server-confirmed updates, per-target error
   vm.setState({ loadedUid: 'u1' });
 
   // 1. Concurrent toggles on two different episodes: state stays unchanged until remote confirms
-  const ep1 = { mediaType: 'episode', seriesId: 10, seasonNumber: 1, episodeNumber: 1 };
-  const ep2 = { mediaType: 'episode', seriesId: 10, seasonNumber: 1, episodeNumber: 2 };
+  const ep1 = normalizeMediaReference({ mediaType: 'episode', seriesId: 10, seasonNumber: 1, episodeNumber: 1 });
+  const ep2 = normalizeMediaReference({ mediaType: 'episode', seriesId: 10, seasonNumber: 1, episodeNumber: 2 });
   const g1 = deferred();
   const g2 = deferred();
   gates.set('add:episode:10:1:1', g1);

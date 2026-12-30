@@ -57,18 +57,16 @@ async function main() {
   console.log(`Camei rilevati in "${endgame.title}": ${movieCameos.length}. Esempi:`, movieCameos.slice(0, 4).map(c => ({
     nome: c.name,
     personaggio: c.character,
-    badge: c.cameoBadge,
     order: c.order
   })));
 
   // 4. Cameo Scope in TV (derivazione guest stars in cameoClassification)
   divider('4. SCOPE CAMEOS IN TV: Stan Lee in The Big Bang Theory');
   const episodeDetails = await seriesBackend.getEpisodeDetails({ seriesId: tbbt.id, seasonNumber: 3, episodeNumber: 16 });
-  const episodeCameos = extractCameosFromGuestStars(episodeDetails.guestStars).filter((c) => c.isCameoHighlight);
+  const episodeCameos = extractCameosFromGuestStars(episodeDetails.guestStars);
   console.log(`Camei rilevati in S03E16:`, episodeCameos.map((c) => ({
     nome: c.name,
-    personaggio: c.character,
-    badge: c.cameoBadge
+    personaggio: c.character
   })));
 
   // 5. Person Scope: Stan Lee con TV e Film
@@ -79,9 +77,8 @@ async function main() {
 
   const careerCameosStan = extractAllActorCareerCameos(profile);
   console.log(`Camei di carriera di Stan Lee (Opzione 1A): ${careerCameosStan.length} titoli. Primi 4:`, careerCameosStan.slice(0, 4).map(m => ({
-    titolo: m.title,
-    ruolo: m.character,
-    badge: m.cameoBadge
+    titolo: m.mediaTitle,
+    ruolo: m.character
   })));
 
   divider('TEST TV E FILM COMPLETATI CON SUCCESSO');

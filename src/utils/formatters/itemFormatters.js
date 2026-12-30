@@ -1,6 +1,7 @@
+import { getSavedLanguage, resolveLangKey } from '../language/languages.js';
 import { translate } from '../language/translations.js';
 
-const CALENDAR_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}/;
+const CALENDAR_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /** @param {string|Date|number} value */
 function parseCalendarDate(value) {
@@ -20,7 +21,7 @@ function parseCalendarDate(value) {
 export function formatNumber(value, language = 'it-IT') {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
 
-  const isItalian = String(language || 'it-IT').trim().toLowerCase().split('-')[0] === 'it';
+  const isItalian = resolveLangKey(language) === 'it';
   const locale = isItalian ? 'it-IT' : 'en-US';
   const magnitude = Math.abs(value);
   if (magnitude < 1000) return value.toLocaleString(locale);
@@ -38,10 +39,40 @@ export function formatNumber(value, language = 'it-IT') {
  * @param {string} [lang]
  * @returns {string}
  */
-export function formatMillions(amount, lang = undefined) {
-  return amount > 0
-    ? `$${(amount / 1_000_000).toFixed(0)} ${translate('detail.millions', lang)}`
-    : translate('detail.notDisclosed', lang);
+export function formatMillions(amount, lang = getSavedLanguage()) {
+  if (!amount || amount <= 0) return translate('detail.notDisclosed', lang);
+  const isItalian = resolveLangKey(lang) === 'it';
+  const locale = isItalian ? 'it-IT' : 'en-US';
+  if (amount < 1_000_000) {
+    return `$${Math.round(amount).toLocaleString(locale)}`;
+  }
+  const millions = Math.round((amount / 1_000_000) * 10) / 10;
+  const formatted = millions.toLocaleString(locale, { maximumFractionDigits: 1, useGrouping: false });
+  const unitKey = millions === 1 ? 'detail.million' : 'detail.millions';
+  return `$${formatted} ${translate(unitKey, lang)}`;
+}
+
+/**
+ * Normalize a timestamp value (Firestore Timestamp, Date, number, or ISO string)
+ * into a serializable ISO string or number suitable for both Firestore and IndexedDB.
+ * @param {*} value
+ * @returns {string|number|null}
+ */
+export function normalizeTimestamp(value) {
+  if (!value) return null;
+  if (typeof value.toDate === 'function') {
+    return value.toDate().toISOString();
+  }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  if (typeof value === 'object' && typeof value.seconds === 'number') {
+    return new Date(value.seconds * 1000).toISOString();
+  }
+  if (typeof value === 'string' || typeof value === 'number') {
+    return value;
+  }
+  return null;
 }
 
 /**
@@ -121,29 +152,10 @@ export function formatRuntime(runtime, lang = undefined) {
 }
 
 /**
- * Format a friend request date label from `sentAt` or `createdAt`.
- * @param {Object} [req]
- * @returns {string}
+ * Deduplicate an array of string values (used for UID lists).
+ * @param {Array<string>} [values]
+ * @returns {Array<string>}
  */
-export function formatRequestDate(req) {
-  if (req?.sentAt) return req.sentAt;
-  if (!req?.createdAt) return '';
-  const parsed = new Date(req.createdAt);
-  return Number.isNaN(parsed.getTime()) ? String(req.createdAt) : parsed.toLocaleDateString();
-}
-
-/**
- * Insert extra items at random positions into a shallow copy of baseList.
- * @template T
- * @param {Array<T>} baseList
- * @param {Array<T>} extraItems
- * @returns {Array<T>}
- */
-export function insertRandomly(baseList, extraItems) {
-  const merged = [...baseList];
-  for (const item of extraItems) {
-    const index = Math.floor(Math.random() * (merged.length + 1));
-    merged.splice(index, 0, item);
-  }
-  return merged;
+export function uniqueStrings(values) {
+  return Array.isArray(values) ? [...new Set(values)] : [];
 }

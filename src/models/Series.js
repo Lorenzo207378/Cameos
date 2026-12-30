@@ -2,10 +2,10 @@ import { DEFAULT_LANGUAGE_KEY } from '../utils/language/languages.js';
 import { formatStatusLabel, getLocalizedGenres } from '../utils/media/mediaLabels.js';
 import { dedupeCast, selectCrewByRole } from '../utils/formatters/personFormatters.js';
 import { Season } from './Season.js';
-import { Cameo } from './Cameo.js';
 import { WatchProvider } from './WatchProvider.js';
 import { Trailer } from './Trailer.js';
-import { IMAGE_PLACEHOLDERS, normalizeMediaArtwork, normalizeMediaMetrics, resolveImageUrl, isMediaUpcoming } from './utils/modelUtils.js';
+import { IMAGE_PLACEHOLDERS, normalizeMediaArtwork, resolveImageUrl } from '../utils/dom/imageUtils.js';
+import { normalizeMediaMetrics, isMediaUpcoming } from '../utils/media/mediaReference.js';
 
 /**
  * Series
@@ -43,7 +43,6 @@ export class Series {
    * @param {import('./MediaStats.js').MediaStats|null} [data.stats]
    * @param {import('./Review.js').Review[]|null} [data.reviews]
    * @param {string|null} [data.name]
-   * @param {string|null} [data.title]
    * @param {string|null} [data.originalName]
    * @param {string|null} [data.original_name]
    * @param {string|null} [data.overview]
@@ -59,7 +58,6 @@ export class Series {
    * @param {number|null} [data.numberOfEpisodes]
    * @param {number|null} [data.number_of_episodes]
    * @param {Object|null} [data.upcomingSeason]
-   * @param {Object|null} [data.upcoming_season]
    * @param {Array<Object>} [data.genres]
    * @param {Array<number>} [data.genreIds]
    * @param {Array<number>} [data.genre_ids]
@@ -79,7 +77,6 @@ export class Series {
    * @param {Array<Object>} [data.crew]
    * @param {Object|null} [data.credits]
    * @param {Object|null} [data.aggregate_credits]
-   * @param {Array<Object>} [data.cameos]
    * @param {string|null} [data.posterUrl]
    * @param {string|null} [data.backdropUrl]
    * @param {string|null} [data.poster_path]
@@ -96,7 +93,7 @@ export class Series {
     if (data.stats !== undefined) this.stats = data.stats;
     if (data.reviews !== undefined) this.reviews = data.reviews;
 
-    this.name = String(data.name || data.title || '');
+    this.name = String(data.name || '');
     this.originalName = data.originalName || data.original_name || '';
     this.overview = String(data.overview || '');
     this.tagline = String(data.tagline || '');
@@ -107,7 +104,7 @@ export class Series {
 
     this.numberOfSeasons = Number(data.numberOfSeasons ?? data.number_of_seasons) || (data.seasons?.length || 0);
     this.numberOfEpisodes = Number(data.numberOfEpisodes ?? data.number_of_episodes) || 0;
-    this.upcomingSeason = data.upcomingSeason || data.upcoming_season || null;
+    this.upcomingSeason = data.upcomingSeason || null;
 
     this.genres = data.genres || [];
     this.genreIds = data.genreIds || data.genre_ids || this.genres.map((g) => g.id);
@@ -131,7 +128,6 @@ export class Series {
     this.cast = dedupeCast(data.cast || data.credits?.cast || data.aggregate_credits?.cast || []);
     this.crew = data.crew || data.credits?.crew || data.aggregate_credits?.crew || [];
 
-    this.cameos = (data.cameos || []).map((c) => (c instanceof Cameo ? c : new Cameo(c)));
     this.watchProviders = WatchProvider.fromPayload(data.watchProviders || data['watch/providers']?.results);
     this.trailers = Trailer.fromVideos(data.trailers || data.videos);
 

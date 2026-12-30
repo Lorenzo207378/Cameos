@@ -1,6 +1,6 @@
 import { apiService as defaultApiService } from '../../service/ApiService.js';
 import { reviewBackend as defaultReviewBackend } from '../reviews/ReviewBackend.js';
-import { isMediaUpcoming } from '../../models/utils/modelUtils.js';
+import { isMediaUpcoming } from '../../utils/media/mediaReference.js';
 import { getExcludedGenresParam, isExcludedMedia } from '../../utils/media/mediaLabels.js';
 
 /**

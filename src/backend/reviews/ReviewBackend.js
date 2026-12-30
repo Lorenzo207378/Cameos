@@ -1,7 +1,8 @@
 import { defaultDb, defaultFirestoreAdapter } from '../firestoreAdapter.js';
 import { Review } from '../../models/Review.js';
 import { MediaStats } from '../../models/MediaStats.js';
-import { normalizeMediaReference, uniqueStrings } from '../../models/utils/modelUtils.js';
+import { normalizeMediaReference } from '../../utils/media/mediaReference.js';
+import { uniqueStrings } from '../../utils/formatters/itemFormatters.js';
 
 const REVIEWS_COLLECTION = 'media_reviews';
 const MEDIA_STATS_COLLECTION = 'media_stats';
@@ -39,7 +40,7 @@ export class ReviewBackend {
 
   /**
    * Tutte le recensioni di un'opera multimediale, ordinate dalla più recente
-   * @param {Object|string|number} targetInput
+   * @param {Object|string} targetInput
    * @returns {Promise<Array<Review>>}
    */
   async getMediaReviews(targetInput) {
@@ -53,30 +54,27 @@ export class ReviewBackend {
   /**
    * Scrive lo snapshot aggiornato di `media_stats` dentro la transazione corrente (senza `averageRating` derivato).
    * @param {Object} tx
-   * @param {Object} target
+   * @param {ReturnType<typeof normalizeMediaReference>} target
    * @param {Object|null} rawStats
    * @param {(stats: MediaStats) => Object} updateFn
    * @returns {MediaStats}
    */
   _applyStatsUpdate(tx, target, rawStats, updateFn) {
-    const stats = new MediaStats(rawStats || target);
-    const updated = new MediaStats({
-      ...stats,
-      ...updateFn(stats),
-      updatedAt: new Date().toISOString()
-    });
-    tx.setDocument(MEDIA_STATS_COLLECTION, updated.targetKey, { ...updated });
-    return updated;
+    const stats = new MediaStats(rawStats ?? {}, target);
+    Object.assign(stats, updateFn(stats));
+    stats.updatedAt = new Date().toISOString();
+    tx.setDocument(MEDIA_STATS_COLLECTION, target.targetKey, { ...stats });
+    return stats;
   }
 
   /**
    * Aggiorna atomicamente le statistiche di un'opera multimediale tramite transazione Firestore.
-   * @param {Object|string|number} targetInput
+   * Riceve un riferimento canonico già normalizzato.
+   * @param {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }} target
    * @param {(stats: MediaStats) => Object} updateFn
    * @returns {Promise<MediaStats>}
    */
-  async _updateMediaStats(targetInput, updateFn) {
-    const target = normalizeMediaReference(targetInput);
+  async _updateMediaStats(target, updateFn) {
     return this.adapter.runTransaction(this.db, async (tx) => {
       const rawStats = await tx.getDocument(MEDIA_STATS_COLLECTION, target.targetKey);
       return this._applyStatsUpdate(tx, target, rawStats, updateFn);
@@ -102,13 +100,13 @@ export class ReviewBackend {
 
   /**
    * Recupera le statistiche aggregate di un'opera multimediale
-   * @param {Object|string|number} targetInput
+   * @param {Object|string} targetInput
    * @returns {Promise<MediaStats>}
    */
   async getMediaStats(targetInput) {
     const target = normalizeMediaReference(targetInput);
     const raw = await this.adapter.getDocument(this.db, MEDIA_STATS_COLLECTION, target.targetKey);
-    return new MediaStats(raw || target);
+    return new MediaStats(raw ?? {}, target);
   }
 
   /**
@@ -240,16 +238,16 @@ export class ReviewBackend {
    * Sincronizza i contatori dell'opera multimediale quando un utente aggiunge/rimuove
    * l'opera dalle proprie preferenze (watchlist, favorites, watched)
    * @param {string} uid
-   * @param {Object|string|number} targetInput
+   * @param {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }} target
    * @param {string} listName
    * @param {boolean} isAdded
    * @returns {Promise<MediaStats>}
    */
-  async syncMediaPreference(uid, targetInput, listName, isAdded) {
+  async syncMediaPreference(uid, target, listName, isAdded) {
     const statsField = STATS_FIELD_BY_LIST[listName];
     if (!statsField) throw new Error(`Unknown preference list "${listName}"`);
 
-    return this._updateMediaStats(targetInput, (stats) => ({
+    return this._updateMediaStats(target, (stats) => ({
       [statsField]: toggleListMember(stats[statsField], uid, isAdded)
     }));
   }

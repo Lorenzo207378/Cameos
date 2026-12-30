@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
-import { IMAGE_PLACEHOLDERS, getProfileSrc } from '../../models/utils/modelUtils.js';
+import { IMAGE_PLACEHOLDERS, getProfileSrc } from '../../utils/dom/imageUtils.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import '../../css/common/text.css';
@@ -27,9 +27,9 @@ export default function PersonCard({ member, variant = 'cast', className = '', s
   const rolesId = useId();
 
   const roleFromRoles = Array.isArray(member?.roles) && member.roles.length > 0
-    ? member.roles.map((r) => r.character || r.role).filter(Boolean).join(' / ')
+    ? member.roles.map((r) => r.character).filter(Boolean).join(' / ')
     : '';
-  const character = member ? member.character || member.role || roleFromRoles || t('common.role') : '';
+  const character = member ? member.character || roleFromRoles || t('common.role') : '';
 
   useEffect(() => {
     const element = rolesRef.current;

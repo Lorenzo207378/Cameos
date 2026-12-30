@@ -4,10 +4,25 @@ import { Season } from '../../models/Season.js';
 import { Episode } from '../../models/Episode.js';
 import { TALK_SHOW_GENRE_ID, getExcludedGenresParam, isExcludedMedia } from '../../utils/media/mediaLabels.js';
 import { SERIES_CATEGORY_CONFIG } from '../../utils/media/mediaCategoryConfig.js';
-import { insertRandomly } from '../../utils/formatters/itemFormatters.js';
 import { MediaCatalogBackend } from '../base/MediaCatalogBackend.js';
+import { mediaKey } from '../../utils/media/mediaReference.js';
 
 const GENERIC_SEASON_NAME_REGEX = /^(stagione|season)\s+\d+$/i;
+
+/**
+ * Insert extra items at random positions into a shallow copy of baseList.
+ * @template T
+ * @param {Array<T>} baseList
+ * @param {Array<T>} extraItems
+ * @returns {Array<T>}
+ */
+function insertRandomly(baseList, extraItems) {
+  const merged = [...baseList];
+  for (const item of extraItems) {
+    merged.splice(Math.floor(Math.random() * (merged.length + 1)), 0, item);
+  }
+  return merged;
+}
 
 /**
  * Identify the next upcoming season (> 1) for a returning TV series.
@@ -187,7 +202,7 @@ export class SeriesBackend extends MediaCatalogBackend {
         append_to_response: appendAggregateCredits ? 'aggregate_credits,watch/providers,videos,recommendations,similar' : '',
         language
       }),
-      appendAggregateCredits ? this._getCommunityData(`tv:${seriesId}`) : null
+      appendAggregateCredits ? this._getCommunityData(mediaKey('tv', seriesId)) : null
     ]);
 
     return new Series({ ...data, ...community });
@@ -212,7 +227,7 @@ export class SeriesBackend extends MediaCatalogBackend {
         append_to_response: appendAggregateCredits ? 'aggregate_credits,videos' : '',
         language
       }),
-      appendAggregateCredits ? this._getCommunityData(`season:${seriesId}:${seasonNumber}`) : null
+      appendAggregateCredits ? this._getCommunityData(mediaKey('season', seriesId, seasonNumber)) : null
     ]);
 
     return new Season({ ...data, seriesId, ...community });
@@ -238,7 +253,7 @@ export class SeriesBackend extends MediaCatalogBackend {
         append_to_response: appendCredits ? 'credits,videos' : '',
         language
       }),
-      appendCredits ? this._getCommunityData(`episode:${seriesId}:${seasonNumber}:${episodeNumber}`) : null
+      appendCredits ? this._getCommunityData(mediaKey('episode', seriesId, seasonNumber, episodeNumber)) : null
     ]);
 
     return new Episode({ ...data, seriesId, seasonNumber, ...community });

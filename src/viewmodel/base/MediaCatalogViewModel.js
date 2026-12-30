@@ -1,6 +1,6 @@
 import { BaseViewModel } from './BaseViewModel.js';
 import { loadCategoryPagination } from './pagination.js';
-import { isSameMediaTarget, normalizeMediaReference } from '../../models/utils/modelUtils.js';
+import { isSameMediaTarget, normalizeMediaReference } from '../../utils/media/mediaReference.js';
 import { normalizeLanguage } from '../../utils/language/languages.js';
 import { isExcludedMedia } from '../../utils/media/mediaLabels.js';
 import { isNetworkOnline } from '../../utils/network/networkStatus.js';

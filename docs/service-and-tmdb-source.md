@@ -128,16 +128,16 @@ Subito dopo `await response.json()` e `cloneApiPayload(rawData)`, `ApiService.fe
    | `still_path` | `stillUrl` | `w300` | `IMAGE_PLACEHOLDERS.STILL` |
    | `logo_path` | `logoUrl` | `w185` | `IMAGE_PLACEHOLDERS.POSTER` |
 
-   Se `data[targetKey]` non è già stato valorizzato da `data.images`, costruisce `${apiService.imageBaseUrl}/${size}${path}` (es. `https://image.tmdb.org/t/p/w500/abc.jpg`), oppure il placeholder SVG se `path` è nullo; rimuove poi `data[pathKey]`.
+   Se `data.images` non ha già fornito l'URL, il servizio chiama `buildTmdbImageUrl` di [imageUtils.js](../src/utils/dom/imageUtils.js) con la propria `imageBaseUrl`. La funzione conserva gli URL HTTP e HTTPS e completa i percorsi relativi come `/abc.jpg`. Se manca il percorso, il servizio usa il placeholder SVG. Infine rimuove `data[pathKey]`.
 
 ### Stadio 2 — Risoluzione della taglia nei Modelli (`resolveImageUrl`)
 
-Nei modelli (`Movie`, `Series`, `Season`, `Episode`, `Person`, `Cameo`), i getter `getPosterUrl(size)`, `getBackdropUrl(size)`, `getStillUrl(size)` e `getProfileUrl(size)` delegano a `resolveImageUrl` ([modelUtils.js](file:///C:/GitHub_Repositories/Cameos/src/models/utils/modelUtils.js)):
+Nei modelli (`Movie`, `Series`, `Season`, `Episode`, `Person`, `Cameo`), i getter `getPosterUrl(size)`, `getBackdropUrl(size)`, `getStillUrl(size)` e `getProfileUrl(size)` delegano a `resolveImageUrl` ([imageUtils.js](../src/utils/dom/imageUtils.js)):
 - Opera direttamente sulla stringa URL piatta salvata sul modello (con fallback al placeholder SVG di default se assente).
 - Quando la View passa un parametro `size` esplicito (es. `'w1280'` per il backdrop desktop), riscrive il segmento `/t/p/<oldSize>/` nell'URL TMDB senza toccare URL esterni né placeholder SVG.
 
 ### Stadio 3 — Ottimizzazione responsive in UI (`imageUtils.js`)
 
-Nella View, [imageUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/imageUtils.js) adatta la risoluzione alla larghezza effettiva dello schermo:
-- **`buildTmdbSrcSet(url, isWide)`**: genera l'attributo HTML `srcSet` con 3 tagli TMDB (`w185`, `w342`, `w500` per poster/profili; `w185`, `w300`, `w780` per still/backdrop) abbinati a `sizes`, permettendo al browser di scaricare solo la risoluzione realmente necessaria.
+Nella View, [imageUtils.js](../src/utils/dom/imageUtils.js) adatta la risoluzione alla larghezza effettiva dello schermo.
+- **`buildTmdbSrcSet(url, isStill)`** genera l'attributo HTML `srcSet` con 3 tagli TMDB. Per i poster usa `w185`, `w342`, `w500`. Per i fotogrammi usa `w185`, `w300`, `w780`. Insieme a `sizes`, permette al browser di scaricare solo la risoluzione necessaria.
 - **`getDetailBackdropSize(isMobile)`**: restituisce `'w780'` su mobile e `'w1280'` su desktop/tablet; lo stesso URL esatto è condiviso tra `DetailBackdrop` e `MediaTrailerCard` per evitare doppi download della stessa immagine di sfondo.

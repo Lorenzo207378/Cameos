@@ -1,4 +1,5 @@
-import { IMAGE_PLACEHOLDERS, resolveImageUrl, UNCREDITED_REGEX, stripUncredited } from './utils/modelUtils.js';
+import { IMAGE_PLACEHOLDERS, resolveImageUrl } from '../utils/dom/imageUtils.js';
+import { mergeCharacterRoles, UNCREDITED_REGEX, stripUncredited } from '../utils/formatters/personFormatters.js';
 
 /**
  * Cameo
@@ -11,22 +12,17 @@ export class Cameo {
   constructor(data = {}) {
     this.id = data.id ?? null;
     this.name = data.name || '';
-    const description = data.role || data.description || data.overview || '';
-    const rawRole = `${data.character || ''} ${description}`;
+    const character = String(data.character || '');
     this.isUncredited = typeof data.isUncredited === 'boolean'
       ? data.isUncredited
-      : Boolean(data.uncredited || UNCREDITED_REGEX.test(rawRole));
-    this.character = stripUncredited(data.character || '');
-    this.role = stripUncredited(description) || null;
+      : UNCREDITED_REGEX.test(character);
+    this.character = mergeCharacterRoles(...character.split('/').map(stripUncredited));
     this.profileUrl = typeof data.profileUrl === 'string' ? data.profileUrl : null;
     this.popularity = Number(data.popularity) || 0;
-    this.cameoBadge = data.cameoBadge || data.badge || null;
-    this.isVoiceActor = Boolean(data.isVoiceActor);
-    this.isCameoHighlight = data.isCameoHighlight ?? true;
     this.order = data.order !== undefined ? data.order : null;
-    this.episodeCount = data.episodeCount ?? data.total_episode_count ?? null;
+    this.episodeCount = data.episodeCount ?? null;
     this.mediaType = data.mediaType || null;
-    this.mediaTitle = data.mediaTitle || data.title || data.name || null;
+    this.mediaTitle = data.mediaTitle || null;
     this.mediaId = data.mediaId || null;
 
     // Properties for career cameos / credits representation

@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { formatRequestDate } from '../../utils/formatters/itemFormatters.js';
+import { formatDate } from '../../utils/formatters/itemFormatters.js';
 import FriendCard from './FriendCard.jsx';
 
 /**
@@ -17,7 +17,7 @@ export default function IncomingFriendRequestList({
   onAcceptRequest = undefined,
   onRejectRequest = undefined
 }) {
-  const { t, formatTranslation } = useTranslation();
+  const { t, normalizedLang, formatTranslation } = useTranslation();
 
   return (
     <section>
@@ -37,7 +37,9 @@ export default function IncomingFriendRequestList({
         <div className="row g-3">
           {incomingRequests.map(/** @returns {import('react').JSX.Element} */ (req) => {
             const senderName = req.fromUsername || req.fromUid || t('social.friendFallback');
-            const dateLabel = formatRequestDate(req);
+            const dateLabel = req.createdAt
+              ? formatDate(req.createdAt, normalizedLang, { day: '2-digit', month: '2-digit', year: 'numeric' })
+              : '';
 
             return (
               <div className="col-12 col-md-6 col-xl-4" key={req.id}>

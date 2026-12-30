@@ -3085,6 +3085,8 @@ try {
     await until('document.querySelectorAll(".profile-filter-item").length === 4', 'Preference filter dropdown must render 4 media filter options without Tutti');
     const filterOptionTexts = await evaluate('Array.from(document.querySelectorAll(".profile-filter-item"), (el) => el.textContent.trim())');
     assert.deepEqual(filterOptionTexts, ['Film', 'Serie TV', 'Stagioni', 'Episodi'], 'Filter dropdown options must match requested Italian labels without Tutti');
+    await evaluate('document.querySelector(".profile-tabs-toolbar .profile-filter-trigger").click()');
+    await until('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item").length === 0', 'Close preference filter dropdown before testing reviews filter');
 
     // Reviews filter dropdown keeps 'Tutti' (5 options)
     await evaluate('document.querySelector(".profile-reviews-header .profile-filter-trigger").click()');

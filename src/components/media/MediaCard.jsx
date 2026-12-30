@@ -1,13 +1,9 @@
 import PropTypes from 'prop-types';
-import {
-  IMAGE_PLACEHOLDERS,
-  isMediaUpcoming,
-  resolveImageUrl
-} from '../../models/utils/modelUtils.js';
+import { isMediaUpcoming } from '../../utils/media/mediaReference.js';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
-import { buildTmdbSrcSet } from '../../utils/dom/imageUtils.js';
+import { buildTmdbImageUrl, buildTmdbSrcSet, IMAGE_PLACEHOLDERS, resolveImageUrl } from '../../utils/dom/imageUtils.js';
 import '../../css/common/text.css';
 import '../../css/media/mediaCard.css';
 
@@ -103,8 +99,8 @@ function resolveMediaCardData(item, type, { t, formatTranslation }) {
   const numericRating = Number(item.voteAverage ?? item.vote_average) || 0;
   const upcomingSeason = kind === 'tv' ? item.upcomingSeason : null;
   const rawPoster = item.posterUrl || item.stillUrl
-    || (item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : null)
-    || (item.still_path ? `https://image.tmdb.org/t/p/w300${item.still_path}` : null);
+    || buildTmdbImageUrl(item.poster_path, 'w500')
+    || buildTmdbImageUrl(item.still_path, 'w300');
 
   return {
     isEpisode,
@@ -118,7 +114,6 @@ function resolveMediaCardData(item, type, { t, formatTranslation }) {
     numericRating,
     rating: numericRating.toFixed(1),
     seasonsInfo,
-    hasCameos: !isEpisode && Boolean(item.cameos?.length),
     upcomingSeason,
     upcomingSeasonLabel: upcomingSeason
       ? (upcomingSeason.name || formatTranslation(t('detail.seasonLabel'), { number: upcomingSeason.seasonNumber }))
@@ -128,7 +123,7 @@ function resolveMediaCardData(item, type, { t, formatTranslation }) {
 
 /**
  * MediaCard
- * Card verticale con poster, titolo sottostante (fino a 2 righe), badge valutazione e indicazione cameo.
+ * Card verticale con poster, titolo sottostante (fino a 2 righe) e badge valutazione.
  * Supporta la variante 'filmography' per la filmografia di un attore con ruolo e badge upcoming.
  * @param {Object} props
  * @param {Object<string, *>} props.item Modello Movie/Series o credito TMDb con campi originali.
@@ -136,7 +131,6 @@ function resolveMediaCardData(item, type, { t, formatTranslation }) {
  * @param {boolean} [props.upcoming=false] Nasconde il rating per i media in uscita.
  * @param {boolean} [props.showType=false] Mostra un pill con il tipo di media.
  * @param {boolean} [props.showRating=true] Mostra il badge di valutazione.
- * @param {boolean} [props.showCameos=true] Mostra il badge cameo.
  * @param {'default'|'filmography'} [props.variant='default'] Variante di visualizzazione.
  * @param {string|null} [props.role] Ruolo/personaggio interpretato dall'attore (per variante filmography).
  * @returns {import('react').ReactElement|null}
@@ -147,7 +141,6 @@ export default function MediaCard({
   upcoming = false,
   showType = false,
   showRating = true,
-  showCameos = true,
   variant = 'default',
   role = null
 }) {
@@ -157,7 +150,7 @@ export default function MediaCard({
 
   const {
     isEpisode, typeBadge, title, seriesTitle, episodeTitle, detailPath, fallbackPoster, posterSrc,
-    numericRating, rating, seasonsInfo, hasCameos, upcomingSeason, upcomingSeasonLabel
+    numericRating, rating, seasonsInfo, upcomingSeason, upcomingSeasonLabel
   } = resolveMediaCardData(item, type, { t, formatTranslation });
   const isFilmography = variant === 'filmography' || Boolean(role);
   const isUpcoming = Boolean(upcoming || item.upcoming || isMediaUpcoming(item));
@@ -198,14 +191,6 @@ export default function MediaCard({
             >
               <i className={`bi ${typeBadge.iconClass}`} aria-hidden="true" />
             </span>
-          )}
-
-          {showCameos && hasCameos && (
-            <div className="position-absolute bottom-0 start-0 media-card-badge-slot">
-              <span className="badge rounded-pill bg-success text-white shadow-sm d-flex align-items-center gap-1 media-card-badge">
-                <i className="bi bi-eye-fill"></i> {t('cards.cameoBadge')}
-              </span>
-            </div>
           )}
         </div>
 
@@ -280,7 +265,6 @@ MediaCard.propTypes = {
   upcoming: PropTypes.bool,
   showType: PropTypes.bool,
   showRating: PropTypes.bool,
-  showCameos: PropTypes.bool,
   variant: PropTypes.oneOf(['default', 'filmography']),
   role: PropTypes.string
 };

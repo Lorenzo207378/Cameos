@@ -1,4 +1,4 @@
-import { normalizeTimestamp } from './utils/modelUtils.js';
+import { normalizeTimestamp } from '../utils/formatters/itemFormatters.js';
 
 export const PREFERENCE_FIELDS = Object.freeze(['watchlist', 'favorites', 'watched']);
 
@@ -21,7 +21,7 @@ export class User {
     this.favorites = Array.isArray(data.favorites) ? [...data.favorites] : [];
     this.watched = Array.isArray(data.watched) ? [...data.watched] : [];
     this.reviews = Array.isArray(data.reviews) ? [...data.reviews] : [];
-    this.createdAt = normalizeTimestamp(data.createdAt) || null;
-    this.updatedAt = normalizeTimestamp(data.updatedAt) || null;
+    this.createdAt = normalizeTimestamp(data.createdAt);
+    this.updatedAt = normalizeTimestamp(data.updatedAt);
   }
 }

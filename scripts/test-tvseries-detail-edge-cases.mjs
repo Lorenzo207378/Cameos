@@ -145,8 +145,6 @@ test('Option 1A TV parity: extractCameosFromSeriesCast derives series cameos syn
   assert.equal(derived.length, 2);
   assert.ok(derived.every((item) => item instanceof Cameo));
   assert.deepEqual(derived.map((item) => item.id), [2, 3]);
-  assert.equal(derived[0].cameoBadge, 'Special Guest Star');
-  assert.equal(derived[1].cameoBadge, 'Cameo (Se stesso)');
   assert.equal(derived[0].mediaId, 1418);
   assert.equal(derived[0].mediaType, 'tv');
   assert.equal(derived[0].mediaTitle, 'Test Series EN');

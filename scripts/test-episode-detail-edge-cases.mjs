@@ -6,7 +6,6 @@ import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
 import { Series } from '../src/models/Series.js';
 import { Season } from '../src/models/Season.js';
 import { Episode } from '../src/models/Episode.js';
-import { Cameo } from '../src/models/Cameo.js';
 import { Trailer } from '../src/models/Trailer.js';
 
 function deferred() {
@@ -167,7 +166,7 @@ test('Episode model extracts deduplicated directors/writers, sizes still URLs an
   assert.deepEqual(emptyCrewEp.getWriters(), []);
 });
 
-test('SeriesRepository.getEpisodeDetails falls back offline on force:true and preserves crew, cameos and trailers', async () => {
+test('SeriesRepository.getEpisodeDetails falls back offline on force:true and preserves crew, guestStars and trailers', async () => {
   const storage = new IndexedDBService();
   const repo = new SeriesRepository(/** @type {any} */ ({
     async getSeasonDetails({ seriesId, seasonNumber }) {
@@ -188,7 +187,7 @@ test('SeriesRepository.getEpisodeDetails falls back offline on force:true and pr
         runtime: 22,
         cast: [{ id: 1, name: 'Regular Cast', character: 'Sheldon' }],
         crew: [{ id: 10, name: 'Director One', job: 'Director', department: 'Directing' }],
-        cameos: [{ id: 7624, name: 'Stan Lee', character: 'Himself', isCameoHighlight: true }],
+        guestStars: [{ id: 7624, name: 'Stan Lee', character: 'Himself' }],
         videos: {
           results: [{ id: 'v1', key: 'epYtKey', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'it' }]
         }
@@ -210,8 +209,7 @@ test('SeriesRepository.getEpisodeDetails falls back offline on force:true and pr
   });
   assert.equal(offlineEp.name, 'Episodio Completo IT');
   assert.equal(offlineEp.getDirectors()[0]?.name, 'Director One');
-  assert.ok(offlineEp.cameos[0] instanceof Cameo);
-  assert.equal(offlineEp.cameos[0].name, 'Stan Lee');
+  assert.equal(offlineEp.guestStars[0]?.name, 'Stan Lee');
   assert.ok(offlineEp.trailers[0] instanceof Trailer);
 
   await assert.rejects(

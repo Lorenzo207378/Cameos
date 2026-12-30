@@ -1,6 +1,5 @@
 import { BaseViewModel } from '../base/BaseViewModel.js';
 import { socialRepository as defaultSocialRepository } from '../../repository/social/SocialRepository.js';
-import { extractFriendUid } from '../../models/utils/modelUtils.js';
 
 /**
  * @typedef {Object} SocialViewModelState
@@ -148,17 +147,16 @@ export class SocialViewModel extends BaseViewModel {
   /**
    * Rimuove un amico esistente.
    * @param {string} uid
-   * @param {string|Object} friendOrUid
+   * @param {string} friendUid
    * @returns {Promise<Array<string>|null>}
    */
-  removeFriend = (uid, friendOrUid) => {
+  removeFriend = (uid, friendUid) => {
     if (this._pendingOperations.has('loadSocialData')) return Promise.resolve(null);
-    const targetUid = extractFriendUid(friendOrUid);
     return this.runAsync(
-      `removeFriend:${targetUid}`,
-      () => this.repository.removeFriend(uid, friendOrUid),
+      `removeFriend:${friendUid}`,
+      () => this.repository.removeFriend(uid, friendUid),
       () => ({
-        friendsProfiles: this.state.friendsProfiles.filter((f) => f.uid !== targetUid)
+        friendsProfiles: this.state.friendsProfiles.filter((f) => f.uid !== friendUid)
       })
     );
   };

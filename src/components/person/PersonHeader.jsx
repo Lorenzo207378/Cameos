@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { IMAGE_PLACEHOLDERS } from '../../models/utils/modelUtils.js';
+import { IMAGE_PLACEHOLDERS } from '../../utils/dom/imageUtils.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { formatDate, calculateAge } from '../../utils/formatters/itemFormatters.js';
 import CountUp from '../reactbits/CountUp/CountUp.jsx';

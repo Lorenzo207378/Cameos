@@ -1,4 +1,5 @@
-import { normalizeMediaReference, normalizeTimestamp, uniqueStrings } from './utils/modelUtils.js';
+import { normalizeMediaReference } from '../utils/media/mediaReference.js';
+import { normalizeTimestamp, uniqueStrings } from '../utils/formatters/itemFormatters.js';
 
 /**
  * Review

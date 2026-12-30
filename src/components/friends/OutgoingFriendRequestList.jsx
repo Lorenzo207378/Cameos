@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { formatRequestDate } from '../../utils/formatters/itemFormatters.js';
+import { formatDate } from '../../utils/formatters/itemFormatters.js';
 import FriendCard from './FriendCard.jsx';
 
 /**
@@ -15,7 +15,7 @@ export default function OutgoingFriendRequestList({
   outgoingRequests = [],
   onCancelOutgoing = undefined
 }) {
-  const { t, formatTranslation } = useTranslation();
+  const { t, normalizedLang, formatTranslation } = useTranslation();
 
   const handleCancelClick = (reqId) => {
     const confirmed = window.confirm(`${t('social.cancelRequestBtn')}?`);
@@ -41,7 +41,9 @@ export default function OutgoingFriendRequestList({
         <div className="row g-3">
           {outgoingRequests.map(/** @returns {import('react').JSX.Element} */ (req) => {
             const targetName = req.toUsername || req.toUid || t('social.friendFallback');
-            const dateLabel = formatRequestDate(req);
+            const dateLabel = req.createdAt
+              ? formatDate(req.createdAt, normalizedLang, { day: '2-digit', month: '2-digit', year: 'numeric' })
+              : '';
 
             return (
               <div className="col-12 col-md-6 col-xl-4" key={req.id}>

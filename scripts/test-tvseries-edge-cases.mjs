@@ -6,7 +6,7 @@ import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
 import { SeriesBackend, findUpcomingSeason } from '../src/backend/series/SeriesBackend.js';
 import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
 import { Series } from '../src/models/Series.js';
-import { isMediaUpcoming } from '../src/models/utils/modelUtils.js';
+import { isMediaUpcoming } from '../src/utils/media/mediaReference.js';
 import {
   TALK_SHOW_GENRE_ID,
   getExcludedGenresParam,
@@ -223,7 +223,7 @@ test('isMediaUpcoming validates upcomingSeason.airDate against today and SeriesR
     false
   );
   assert.equal(
-    isMediaUpcoming({ first_air_date: '2020-01-01', upcoming_season: { season_number: 2, air_date: '2020-05-01' } }, today),
+    isMediaUpcoming({ first_air_date: '2020-01-01', upcomingSeason: { seasonNumber: 2, airDate: '2020-05-01' } }, today),
     false
   );
 
