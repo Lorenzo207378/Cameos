@@ -26,8 +26,7 @@ export default function Movies() {
     error: movieError,
     loadFilmsFeed,
     loadTrendingMovies,
-    loadMoviesFromCategory,
-    loadUpcomingMovies
+    loadMoviesFromCategory
   } = movieViewModel;
 
   const isInitialLoading = !feedLoaded && trendingMovies.length === 0 && !movieError;
@@ -48,23 +47,19 @@ export default function Movies() {
     /** @type {Record<string, () => void>} */
     const handlers = {};
     for (const key of MOVIE_CATEGORY_KEYS) {
-      handlers[key] = key === 'upcoming'
-        ? () => { void loadUpcomingMovies({ append: true, language: normalizedLang }); }
-        : () => { void loadMoviesFromCategory(key, { append: true, language: normalizedLang }); };
+      handlers[key] = () => { void loadMoviesFromCategory(key, { append: true, language: normalizedLang }); };
     }
     return handlers;
-  }, [loadMoviesFromCategory, loadUpcomingMovies, normalizedLang]);
+  }, [loadMoviesFromCategory, normalizedLang]);
 
   const retryByCategory = useMemo(() => {
     /** @type {Record<string, () => void>} */
     const handlers = {};
     for (const key of MOVIE_CATEGORY_KEYS) {
-      handlers[key] = key === 'upcoming'
-        ? () => { void loadUpcomingMovies({ language: normalizedLang, force: true }); }
-        : () => { void loadMoviesFromCategory(key, { language: normalizedLang, force: true }); };
+      handlers[key] = () => { void loadMoviesFromCategory(key, { language: normalizedLang, force: true }); };
     }
     return handlers;
-  }, [loadMoviesFromCategory, loadUpcomingMovies, normalizedLang]);
+  }, [loadMoviesFromCategory, normalizedLang]);
 
   const handleRetryTrending = useCallback(() => {
     void loadTrendingMovies({ language: normalizedLang, force: true });
@@ -80,30 +75,31 @@ export default function Movies() {
         <h1 className="visually-hidden">{t('nav.movies')}</h1>
         <TrendingMediaCardSlider
           items={trendingMovies}
-          type="movie"
-          className="mb-3"
           loading={!feedLoaded}
           error={movieError}
           onRetry={handleRetryTrending}
         />
 
-        {carouselSections.map((section) => (
-          <MediaCarousel
-            key={section.key}
-            categoryKey={section.key}
-            title={section.title}
-            subtitle={section.subtitle}
-            items={section.items}
-            loading={!categoryPagination?.[section.key] || Boolean(categoryPagination[section.key].loading)}
-            error={categoryPagination?.[section.key]?.error}
-            type="movie"
-            upcoming={section.key === 'upcoming'}
-            onLoadMore={loadMoreByCategory[section.key]}
-            onRetry={retryByCategory[section.key]}
-            hasMore={categoryPagination?.[section.key]?.hasMore}
-            isLoadingMore={categoryPagination?.[section.key]?.loadingMore}
-          />
-        ))}
+        {carouselSections.map(/** @returns {import('react').JSX.Element} */ (section) => {
+          const pagination = categoryPagination?.[section.key];
+          return (
+            <MediaCarousel
+              key={section.key}
+              categoryKey={section.key}
+              title={section.title}
+              subtitle={section.subtitle}
+              items={section.items}
+              loading={!pagination || pagination.loading}
+              error={pagination?.error}
+              type="movie"
+              upcoming={section.key === 'upcoming'}
+              onLoadMore={loadMoreByCategory[section.key]}
+              onRetry={retryByCategory[section.key]}
+              hasMore={pagination?.language === normalizedLang && pagination.hasMore}
+              isLoadingMore={pagination?.loadingMore}
+            />
+          );
+        })}
       </div>
     </div>
   );

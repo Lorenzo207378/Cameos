@@ -11,7 +11,7 @@ import MediaDetail from '../components/media/MediaDetail.jsx';
 import MediaTrailerCard from '../components/media/MediaTrailerCard.jsx';
 import MediaPreferencesBar from '../components/media/MediaPreferencesBar.jsx';
 import ReviewSection from '../components/media/ReviewSection.jsx';
-import { DetailBackdrop } from '../components/media/MediaDetailLayout.jsx';
+import DetailBackdrop from '../components/media/DetailBackdrop.jsx';
 import PageNotFound from './PageNotFound.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
@@ -78,8 +78,6 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
       ? requestedEpisode.error
       : null;
 
-  const backdropSrc = episode?.getStillUrl(getDetailBackdropSize(isMobile));
-
   useScrollToTop(routeKey, Boolean(episode));
 
   const goBack = useGoBack(id ? APP_ROUTES.seriesOf(id) : APP_ROUTES.series);
@@ -92,6 +90,7 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
     return <LoadingScreen />;
   }
 
+  const backdropSrc = episode.getStillUrl(getDetailBackdropSize(isMobile));
   const episodeTitle = episode.name;
   const parentSeriesTitle = selectedSeries && String(selectedSeries.id) === String(id)
     ? (selectedSeries.originalName || selectedSeries.name)
@@ -131,15 +130,12 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
           <section className="row g-3 g-md-4 mb-4 mb-md-5 align-items-start film-detail-info-section">
             <div className="col-12 col-lg-8">
               <div className="mb-1 mb-md-3">
-                <MediaOverview media={episode} type="episode" />
+                <MediaOverview media={episode} />
               </div>
-              <MediaPreferencesBar
-                target={episode}
-                variant={isMobile ? 'icons-plain' : 'default'}
-              />
+              <MediaPreferencesBar target={episode} />
             </div>
             <div className="col-12 col-lg-4">
-              <MediaDetail media={episode} type="episode" />
+              <MediaDetail media={episode} />
             </div>
           </section>
         </div>
@@ -148,10 +144,10 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
         <CastCarousel cast={cast} title={t('cast.titleSimple')} />
 
         {/* REGIA & SCENEGGIATURA */}
-        <CrewCredits directors={directors} writers={writers} className="mb-4 mb-md-5" />
+        <CrewCredits directors={directors} writers={writers} />
 
         {/* CAROUSEL CAMEO */}
-        <CameoCarousel cameos={cameos} title={t('cameos.title')} />
+        <CameoCarousel cameos={cameos} />
 
         <ReviewSection
           media={episode}

@@ -94,7 +94,7 @@ export default function Search() {
         const { hasMore = false, loadingMore = false } = categoryPagination?.[section.id] || {};
         const title = t(section.titleKey);
         const onLoadMore = loadMoreBySection[section.id];
-        if (!items.length && hasMore) {
+        if (section.kind === 'people' && !items.length && hasMore) {
           return (
             <section key={section.id} className="mb-4 text-white" aria-label={title}>
               <h2 className="h5">{title}</h2>
@@ -108,7 +108,7 @@ export default function Search() {
         return (
           <div key={section.id} className="mb-4">
             {section.kind === 'people'
-              ? <CastCarousel title={title} cast={items} limit={items.length} showRoles={false} onLoadMore={onLoadMore} hasMore={hasMore} isLoadingMore={loadingMore} />
+              ? <CastCarousel title={title} cast={items} showRoles={false} onLoadMore={onLoadMore} hasMore={hasMore} isLoadingMore={loadingMore} />
               : <MediaCarousel title={title} items={items} type={section.type || undefined} onLoadMore={onLoadMore} hasMore={hasMore} isLoadingMore={loadingMore} />}
           </div>
         );

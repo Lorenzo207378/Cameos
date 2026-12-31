@@ -19,10 +19,11 @@ export default function PersonCameos({ cameos = [] }) {
 
   const cameoCards = cameos.map((cameo) => {
     const mediaTitle = cameo.mediaTitle || '';
+    const mediaType = /** @type {'movie'|'tv'} */ (cameo.mediaType === 'tv' ? 'tv' : 'movie');
     return {
-      type: /** @type {'movie'|'tv'} */ (cameo.mediaType === 'tv' ? 'tv' : 'movie'),
       media: {
         id: cameo.mediaId,
+        mediaType,
         title: mediaTitle,
         name: mediaTitle,
         posterUrl: cameo.getPosterUrl?.() || cameo.posterUrl,
@@ -42,9 +43,9 @@ export default function PersonCameos({ cameos = [] }) {
       itemCount={cameoCards.length}
       header={<CarouselHeading as="h2" title={t('detail.memorableCameos')} />}
     >
-      {cameoCards.map(({ type, media, role, isUncredited }, index) => (
-        <div className="actor-cameo-item" key={media.id ? `${type}-${media.id}` : `${type}-idx-${index}`}>
-          <MediaCard item={media} type={type} showType />
+      {cameoCards.map(({ media, role, isUncredited }, index) => (
+        <div className="actor-cameo-item" key={media.id ? `${media.mediaType}-${media.id}` : `${media.mediaType}-idx-${index}`}>
+          <MediaCard item={media} showType />
           <small className="actor-cameo-character d-block mt-1" title={role}>
             {role}
           </small>

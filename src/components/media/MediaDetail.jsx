@@ -10,15 +10,14 @@ import '../../css/common/mediaIconButton.css';
 /**
  * Build the technical metadata rows for a Movie, Series, or Episode model.
  * @param {Object<string, any>} media
- * @param {'movie'|'tv'|'episode'} type
  * @param {string} title
  * @param {string} langKey
  * @param {string} locale
  * @param {string} unavailable
  * @returns {Array<{ key: string, value: string|number, className?: string }>}
  */
-function buildDetailRows(media, type, title, langKey, locale, unavailable) {
-  if (type === 'episode') {
+function buildDetailRows(media, title, langKey, locale, unavailable) {
+  if (media.mediaType === 'episode') {
     return [
       { key: 'season', value: media.seasonNumber ?? unavailable },
       { key: 'episode', value: media.episodeNumber ?? unavailable },
@@ -27,7 +26,7 @@ function buildDetailRows(media, type, title, langKey, locale, unavailable) {
     ];
   }
 
-  const isMovie = type === 'movie';
+  const isMovie = media.mediaType === 'movie';
   const firstYear = media.firstAirDate?.slice(0, 4);
   const lastYear = media.lastAirDate?.slice(0, 4);
   const airingPeriod = firstYear && lastYear && firstYear !== lastYear
@@ -74,8 +73,7 @@ function buildDetailRows(media, type, title, langKey, locale, unavailable) {
     },
     {
       key: 'production',
-      value: productionValue,
-      className: 'text-white media-detail-stat-value'
+      value: productionValue
     }
   ];
 }
@@ -84,21 +82,20 @@ function buildDetailRows(media, type, title, langKey, locale, unavailable) {
  * Technical details for a Movie, Series, or Episode model.
  * @param {Object} props
  * @param {Object|null} props.media
- * @param {'movie'|'tv'|'episode'} [props.type='movie']
  * @returns {import('react').ReactElement|null}
  */
-export default function MediaDetail({ media, type = 'movie' }) {
-  const { t, langKey, language } = useTranslation();
+export default function MediaDetail({ media }) {
+  const { t, langKey, normalizedLang } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(true);
 
   if (!media) return null;
 
-  const isEpisode = type === 'episode';
-  const title = type === 'movie' ? (media.title || '') : (media.name || '');
+  const isEpisode = media.mediaType === 'episode';
+  const title = media.mediaType === 'movie' ? (media.title || '') : (media.name || '');
   const posterSrc = media.getPosterUrl();
   const posterSrcSet = buildTmdbSrcSet(posterSrc, isEpisode);
   const fallbackPoster = isEpisode ? IMAGE_PLACEHOLDERS.STILL : IMAGE_PLACEHOLDERS.POSTER;
-  const rows = buildDetailRows(media, type, title, langKey, language || langKey, t('common.notAvailable'));
+  const rows = buildDetailRows(media, title, langKey, normalizedLang, t('common.notAvailable'));
 
   return (
     <div className={`glass-card rounded-4 p-3 p-md-4 shadow-sm text-white h-100 position-relative media-detail-card ${isCollapsed ? 'media-detail-collapsed' : ''}`.trim()}>
@@ -119,17 +116,15 @@ export default function MediaDetail({ media, type = 'movie' }) {
             width="100%"
             height="100%"
             borderRadius="inherit"
-            borderColor="transparent"
             glareColor="#10b981"
             glareOpacity={0.18}
             glareSize={36}
-            transitionDuration={650}
             className="w-100 h-100 d-block"
           >
             <img
               src={posterSrc}
               srcSet={posterSrcSet}
-              sizes={posterSrcSet ? '(max-width: 767.98px) 96px, 160px' : undefined}
+              sizes={posterSrcSet ? '60px' : undefined}
               alt={title}
               className="w-100 h-100 object-fit-cover"
               decoding="async"
@@ -173,6 +168,5 @@ export default function MediaDetail({ media, type = 'movie' }) {
 }
 
 MediaDetail.propTypes = {
-  media: PropTypes.object,
-  type: PropTypes.oneOf(['movie', 'tv', 'episode'])
+  media: PropTypes.object
 };

@@ -13,14 +13,8 @@ import '../../css/actor/actorFilmography.css';
  * @param {(text: string, params?: Object<string, *>) => string} formatTranslation
  */
 function buildFilmographyCard(item, roleLabels, t, formatTranslation) {
-  /** @type {'movie'|'tv'} */
-  const type = item.mediaType === 'movie' ? 'movie' : 'tv';
   const hasCreativeRoles = Boolean(item.creditRoleKeys?.length);
-  const media = {
-    ...item,
-    name: item.name || item.title || t('slider.unknownTitle'),
-    episodeCount: hasCreativeRoles ? item.episodeCount : undefined
-  };
+  const media = hasCreativeRoles ? item : { ...item, episodeCount: undefined };
 
   const role = hasCreativeRoles
     ? item.creditRoleKeys
@@ -32,9 +26,9 @@ function buildFilmographyCard(item, roleLabels, t, formatTranslation) {
             : label;
         })
         .join(' / ')
-    : item.character || t(type === 'movie' ? 'detail.moviesTab' : 'detail.tvSeriesTab');
+    : item.character || t(item.mediaType === 'movie' ? 'detail.moviesTab' : 'detail.tvSeriesTab');
 
-  return { type, media, role };
+  return { media, role };
 }
 
 /**
@@ -67,14 +61,11 @@ export default function PersonFilmography({ credits = [], title = undefined, row
       itemCount={cards.length}
       header={<CarouselHeading as="h2" title={title || t('detail.filmography')} />}
     >
-      {cards.map(({ item, type, media, role }, index) => (
-        <div className="actor-filmography-item" key={item.id ? `${type}-${item.id}` : `${type}-idx-${index}`}>
+      {cards.map(({ item, media, role }, index) => (
+        <div className="actor-filmography-item" key={item.id ? `${item.mediaType}-${item.id}` : `${item.mediaType}-idx-${index}`}>
           <MediaCard
             item={media}
-            type={type}
-            variant="filmography"
             role={role}
-            upcoming={Boolean(item.upcoming)}
             showType
           />
         </div>

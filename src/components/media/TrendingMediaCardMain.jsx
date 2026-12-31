@@ -25,8 +25,8 @@ export default function TrendingMediaCardMain({
   rank,
   slideDirection = '',
   isFlipped = false,
-  onToggleFlip = undefined,
-  onAnimationEnd = undefined
+  onToggleFlip,
+  onAnimationEnd
 }) {
   const { t, formatTranslation } = useTranslation();
   const prefersReducedMotion = useReducedMotion();
@@ -37,8 +37,7 @@ export default function TrendingMediaCardMain({
   const flipTransition = prefersReducedMotion || slideDirection ? INSTANT_FLIP : FLIP_SPRING;
   const ariaLabel = formatTranslation(t('slider.activeTitleAria'), { title: media.title });
   const detailAriaLabel = `${t('slider.fullDetails')} - ${media.title}`;
-  const showPlotAria = formatTranslation(t('slider.showPlotAria'), { title: media.title });
-  const showFrontAria = formatTranslation(t('slider.showFrontAria'), { title: media.title });
+  const flipLabel = formatTranslation(t(isFlipped ? 'slider.showFrontAria' : 'slider.showPlotAria'), { title: media.title });
 
   return (
     <article
@@ -46,8 +45,15 @@ export default function TrendingMediaCardMain({
       onAnimationEnd={onAnimationEnd}
       aria-label={ariaLabel}
     >
+      <button
+        type="button"
+        className="trending-card-flip-trigger"
+        onClick={onToggleFlip}
+        aria-label={flipLabel}
+        aria-pressed={isFlipped}
+      />
       <motion.div
-        className="trending-card-flipper"
+        className="trending-card-flipper pe-none"
         initial={false}
         animate={{ rotateY: isFlipped ? 180 : 0 }}
         transition={flipTransition}
@@ -63,15 +69,7 @@ export default function TrendingMediaCardMain({
             style={media.backdropSrc ? /** @type {import('react').CSSProperties} */ ({ '--card-backdrop-img': `url("${media.backdropSrc}")` }) : undefined}
           />
 
-          <button
-            type="button"
-            className="trending-card-flip-trigger"
-            onClick={onToggleFlip}
-            aria-label={showPlotAria}
-            aria-pressed={isFlipped}
-          />
-
-          <div className="position-relative z-2 d-flex flex-column justify-content-between trending-card-content pe-none">
+          <div className="position-relative z-2 d-flex flex-column justify-content-between trending-card-content">
             <div className="d-flex flex-column gap-2 trending-card-front-header">
               <div className="d-flex flex-wrap align-items-center gap-1 gap-md-2 trending-card-badges">
                 <span className="badge rounded-pill bg-success fw-semibold d-inline-flex align-items-center gap-1">
@@ -84,9 +82,9 @@ export default function TrendingMediaCardMain({
                     {media.extraBadge}
                   </span>
                 )}
-                {Number(media.rating) > 0 && (
+                {media.rating > 0 && (
                   <span className="badge rounded-pill bg-warning text-dark fw-bold d-inline-flex align-items-center gap-1">
-                    <i className="bi bi-star-fill" aria-hidden="true" /> {media.rating}
+                    <i className="bi bi-star-fill" aria-hidden="true" /> {media.rating.toFixed(1)}
                   </span>
                 )}
               </div>
@@ -120,15 +118,7 @@ export default function TrendingMediaCardMain({
           inert={!isFlipped}
           aria-hidden={!isFlipped}
         >
-          <button
-            type="button"
-            className="trending-card-flip-trigger"
-            onClick={onToggleFlip}
-            aria-label={showFrontAria}
-            aria-pressed={isFlipped}
-          />
-
-          <div className="position-relative z-2 d-flex flex-column justify-content-between gap-2 gap-md-3 trending-card-content pe-none">
+          <div className="position-relative z-2 d-flex flex-column justify-content-between gap-2 gap-md-3 trending-card-content">
             <h3 className="fw-semibold mb-0 trending-card-back-title text-truncate" title={media.title}>
               {media.title}
             </h3>
@@ -164,6 +154,6 @@ TrendingMediaCardMain.propTypes = {
   rank: PropTypes.number.isRequired,
   slideDirection: PropTypes.string,
   isFlipped: PropTypes.bool,
-  onToggleFlip: PropTypes.func,
-  onAnimationEnd: PropTypes.func
+  onToggleFlip: PropTypes.func.isRequired,
+  onAnimationEnd: PropTypes.func.isRequired
 };

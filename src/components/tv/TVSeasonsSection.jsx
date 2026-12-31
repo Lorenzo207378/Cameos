@@ -77,8 +77,7 @@ export default function TVSeasonsSection({
   const seasonTrailerCard = (
     <MediaTrailerCard
       media={activeSeason}
-      placement="inline"
-      variant="card"
+      inline
       fallbackImage={series.getBackdropUrl?.(getDetailBackdropSize(isMobile))}
       ctaLabel={formatTranslation(t('detail.watchSeasonTrailer'), { number: selectedSeasonNumber })}
     />

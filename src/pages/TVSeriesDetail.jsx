@@ -11,7 +11,7 @@ import MediaDetail from '../components/media/MediaDetail.jsx';
 import MediaProvidersSection from '../components/media/MediaProvidersSection.jsx';
 import MediaTrailerCard from '../components/media/MediaTrailerCard.jsx';
 import MediaPreferencesBar from '../components/media/MediaPreferencesBar.jsx';
-import { DetailBackdrop } from '../components/media/MediaDetailLayout.jsx';
+import DetailBackdrop from '../components/media/DetailBackdrop.jsx';
 import PageNotFound from './PageNotFound.jsx';
 import CrewCredits from '../components/media/CrewCredits.jsx';
 import ReviewSection from '../components/media/ReviewSection.jsx';
@@ -66,7 +66,6 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
   const loading = isSeriesLoading(id);
   const activeSeriesError = String(requestedSeriesId) === String(id) ? seriesError : null;
 
-  const [isProvidersModalOpen, setIsProvidersModalOpen] = useState(false);
   const [selectedSeasonNumber, setSelectedSeasonNumber] = useState(() => parseSeasonParam(seasonParam));
 
   const refreshSeries = useCallback((force = false) => {
@@ -123,8 +122,6 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
     return null;
   }, [id, selectedSeason, activeSeasonNumber, series, isLoadingSeason]);
 
-  const backdropSrc = series?.getBackdropUrl(getDetailBackdropSize(isMobile));
-
   useScrollToTop(id, Boolean(series));
 
   const goBack = useGoBack(APP_ROUTES.series);
@@ -137,6 +134,7 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
     return <LoadingScreen />;
   }
 
+  const backdropSrc = series.getBackdropUrl(getDetailBackdropSize(isMobile));
   const seriesTitle = series.name;
   const seriesTagline = series.tagline;
   const creators = series.createdBy || [];
@@ -180,7 +178,7 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
           <section className="row g-3 g-md-4 mb-3 mb-md-4 align-items-start film-detail-info-section">
             <div className="col-12 col-lg-8">
               <div className="mb-1 mb-md-3">
-                <MediaOverview media={series} type="tv" />
+                <MediaOverview media={series} />
               </div>
 
               {!isMobile && (
@@ -190,35 +188,15 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
               )}
 
               {/* BARRA PULSANTI PREFERENZE */}
-              <MediaPreferencesBar target={series} variant={isMobile ? 'icons-plain' : 'default'}>
-                {isMobile && (
-                  <button
-                    type="button"
-                    onClick={() => setIsProvidersModalOpen(true)}
-                    className="media-pref-platforms-btn"
-                    aria-label={t('detail.platforms')}
-                  >
-                    <i className="bi bi-tv text-success" aria-hidden="true" />
-                    <span>{t('detail.platforms')}</span>
-                  </button>
-                )}
+              <MediaPreferencesBar target={series}>
+                {isMobile && <MediaProvidersSection media={series} isModal />}
               </MediaPreferencesBar>
             </div>
             <div className="col-12 col-lg-4">
-              <MediaDetail media={series} type="tv" />
+              <MediaDetail media={series} />
             </div>
           </section>
         </div>
-
-        {/* MODALE PIATTAFORME PER MOBILE */}
-        {isMobile && (
-          <MediaProvidersSection
-            media={series}
-            isModal
-            isOpen={isProvidersModalOpen}
-            onClose={() => setIsProvidersModalOpen(false)}
-          />
-        )}
 
         {/* SEZIONE: GUIDA STAGIONI ED EPISODI (ESTRATTA IN COMPONENTE DEDICATO) */}
         <TVSeasonsSection
@@ -251,10 +229,10 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
         <CastCarousel cast={cast} title={t('cast.title')} />
 
         {/* CREATORI / REGIA */}
-        <CrewCredits directors={directors} writers={writers} creators={creators} className="mb-4 mb-md-5" />
+        <CrewCredits directors={directors} writers={writers} creators={creators} />
 
         {/* CAROUSEL CAMEO */}
-        <CameoCarousel cameos={cameos} title={t('cameos.title')} />
+        <CameoCarousel cameos={cameos} />
 
         {/* CAROUSEL CORRELATI: POTREBBE INTERESSARTI ANCHE */}
         <MediaCarousel

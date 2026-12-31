@@ -5,29 +5,29 @@ import MediaRatingPill from './MediaRatingPill.jsx';
 import '../../css/media/mediaOverview.css';
 import '../../css/common/mediaIconButton.css';
 
-const cameosIconUrl = new URL('../../assets/app-icon.svg', import.meta.url).href;
-const tmdbIconUrl = new URL('../../assets/tmdb_icon.png', import.meta.url).href;
-
 /**
  * MediaOverview
  * Overview, genres, and TMDb + Cameos rating pills for a Movie, Series, or Episode model.
  * @param {Object} props
  * @param {Object} props.media
- * @param {'movie'|'tv'|'episode'} [props.type='movie']
  * @returns {import('react').ReactElement|null}
  */
-export default function MediaOverview({ media, type = 'movie' }) {
+export default function MediaOverview({ media }) {
   const { t, langKey, formatTranslation } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  const isMovie = type === 'movie';
-  const isEpisode = type === 'episode';
-  const isUpcoming = Boolean(media?.upcoming || media?.isUpcoming?.());
   if (!media) return null;
 
+  const isMovie = media.mediaType === 'movie';
+  const isEpisode = media.mediaType === 'episode';
+  const isUpcoming = Boolean(media.upcoming || media.isUpcoming?.());
   const overviewText = media.overview || t('detail.overviewUnavailable');
   const releaseYear = (isMovie ? media.releaseDate : media.firstAirDate)?.slice(0, 4);
-  const runtimeHours = isMovie ? media.getRuntime(langKey) : null;
+  const metaBadge = isMovie
+    ? media.getRuntime(langKey)
+    : (!isEpisode && media.numberOfSeasons > 0
+        ? formatTranslation(t(media.numberOfSeasons === 1 ? 'slider.seasonsCountSingle' : 'slider.seasonsCount'), { count: media.numberOfSeasons })
+        : null);
   const genres = isEpisode ? [] : media.getGenres(langKey);
 
   return (
@@ -89,9 +89,9 @@ export default function MediaOverview({ media, type = 'movie' }) {
                 {releaseYear}
               </span>
             )}
-            {(isMovie ? runtimeHours : media.numberOfSeasons > 0) && (
+            {metaBadge && (
               <span className="info-pill badge">
-                {isMovie ? runtimeHours : formatTranslation(t(media.numberOfSeasons === 1 ? 'slider.seasonsCountSingle' : 'slider.seasonsCount'), { count: media.numberOfSeasons })}
+                {metaBadge}
               </span>
             )}
           </>
@@ -99,19 +99,15 @@ export default function MediaOverview({ media, type = 'movie' }) {
         {!isUpcoming && (
           <div className="media-overview-ratings-group d-inline-flex flex-wrap align-items-center gap-1 gap-md-2">
             <MediaRatingPill
-              iconSrc={tmdbIconUrl}
-              iconVariant="tmdb"
-              rating={media?.voteAverage ?? media?.vote_average}
-              voteCount={media?.voteCount ?? media?.vote_count}
-              label={t('detail.tmdbRatingLabel')}
+              source="tmdb"
+              rating={media.voteAverage}
+              voteCount={media.voteCount}
             />
             {!isEpisode && (
               <MediaRatingPill
-                iconSrc={cameosIconUrl}
-                iconVariant="cameos"
+                source="cameos"
                 rating={media.stats?.averageRating ?? 0}
                 voteCount={media.stats?.ratingCount ?? 0}
-                label={t('detail.cameosRatingLabel')}
               />
             )}
           </div>
@@ -122,6 +118,5 @@ export default function MediaOverview({ media, type = 'movie' }) {
 }
 
 MediaOverview.propTypes = {
-  media: PropTypes.object.isRequired,
-  type: PropTypes.oneOf(['movie', 'tv', 'episode'])
+  media: PropTypes.object.isRequired
 };

@@ -3,46 +3,46 @@ import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { formatNumber } from '../../utils/formatters/itemFormatters.js';
 import CountUp from '../reactbits/CountUp/CountUp.jsx';
 
+const cameosIconUrl = new URL('../../assets/app-icon.svg', import.meta.url).href;
+const tmdbIconUrl = new URL('../../assets/tmdb_icon.png', import.meta.url).href;
+
 /**
  * MediaRatingPill
- * Badge pill riutilizzabile per valutazione media e numero di voti con icona sorgente a sinistra.
+ * Badge pill riutilizzabile per valutazione media e numero di voti.
  * @param {Object} props
- * @param {string} props.iconSrc
- * @param {string} [props.iconAlt='']
- * @param {'tmdb'|'cameos'} [props.iconVariant='tmdb']
+ * @param {'tmdb'|'cameos'} props.source
  * @param {number|string} [props.rating=0]
  * @param {number} [props.voteCount=0]
- * @param {string} [props.label='']
  * @returns {import('react').ReactElement}
  */
 export default function MediaRatingPill({
-  iconSrc,
-  iconAlt = '',
-  iconVariant = 'tmdb',
+  source,
   rating = 0,
-  voteCount = 0,
-  label = ''
+  voteCount = 0
 }) {
   const { t, langKey } = useTranslation();
+  const isCameos = source === 'cameos';
+  const iconSrc = isCameos ? cameosIconUrl : tmdbIconUrl;
+  const label = t(isCameos ? 'detail.cameosRatingLabel' : 'detail.tmdbRatingLabel');
+  const scaleMax = isCameos ? 5 : 10;
   const numericRating = Number(rating) || 0;
   const numericVotes = Number(voteCount) || 0;
   const hasRating = numericRating > 0 || numericVotes > 0;
-  const scaleMax = iconVariant === 'cameos' ? 5 : 10;
   const formattedRating = hasRating ? numericRating.toFixed(1) : t('cards.ratingNotAvailable');
   const formattedVotes = formatNumber(numericVotes, langKey);
   const voteWord = numericVotes === 1 ? t('detail.voteSingle') : t('detail.votes');
   const accessibleText = hasRating
-    ? `${label ? `${label}: ` : ''}${formattedRating}/${scaleMax} (${formattedVotes} ${voteWord})`
-    : `${label ? `${label}: ` : ''}${formattedRating}`;
+    ? `${label}: ${formattedRating}/${scaleMax} (${formattedVotes} ${voteWord})`
+    : `${label}: ${formattedRating}`;
 
   return (
     <span
-      className={`badge rounded-pill fw-bold d-inline-flex align-items-center gap-1 gap-sm-2 shadow-sm media-overview-rating-badge is-${iconVariant}`}
+      className={`badge rounded-pill fw-bold d-inline-flex align-items-center gap-1 gap-sm-2 shadow-sm media-overview-rating-badge is-${source}`}
       aria-label={accessibleText}
       title={accessibleText}
     >
-      <span className={`media-rating-source-chip is-${iconVariant}`} aria-hidden={!iconAlt}>
-        <img src={iconSrc} alt={iconAlt} className="media-rating-source-icon" decoding="async" />
+      <span className={`media-rating-source-chip is-${source}`} aria-hidden="true">
+        <img src={iconSrc} alt="" className="media-rating-source-icon" decoding="async" />
       </span>
       <i className="bi bi-star-fill media-rating-star flex-shrink-0" aria-hidden="true" />
       <span className="media-rating-value">
@@ -70,10 +70,7 @@ export default function MediaRatingPill({
 }
 
 MediaRatingPill.propTypes = {
-  iconSrc: PropTypes.string.isRequired,
-  iconAlt: PropTypes.string,
-  iconVariant: PropTypes.oneOf(['tmdb', 'cameos']),
+  source: PropTypes.oneOf(['tmdb', 'cameos']).isRequired,
   rating: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
-  voteCount: PropTypes.number,
-  label: PropTypes.string
+  voteCount: PropTypes.number
 };

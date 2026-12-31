@@ -2,7 +2,7 @@
    mediaTrailer.css - Compact top-right trailer preview, pills & dialog
    ========================================================================== */
 
-.media-trailer-wrapper--corner {
+.media-trailer-wrapper {
   z-index: 20;
 }
 
@@ -151,19 +151,19 @@
   line-height: 1;
 }
 
-/* Compact 16:9 trailer card when explicitly displayed in card mode on mobile */
+/* Compact 16:9 trailer card when displayed inline on mobile */
 @media (max-width: 767.98px) {
-  .media-trailer-wrapper--card .media-trailer-trigger {
+  .media-trailer-wrapper--inline .media-trailer-trigger {
     width: clamp(6.5rem, 29vw, 7.75rem);
     border-radius: 0.65rem;
   }
 
-  .media-trailer-wrapper--card .media-trailer-scrim {
+  .media-trailer-wrapper--inline .media-trailer-scrim {
     padding: 0.25rem !important;
     gap: 0 !important;
   }
 
-  .media-trailer-wrapper--card .media-trailer-play-circle {
+  .media-trailer-wrapper--inline .media-trailer-play-circle {
     width: 1.9rem;
     height: 1.9rem;
     font-size: 1.05rem;

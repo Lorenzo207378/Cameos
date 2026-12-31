@@ -92,6 +92,9 @@ const GlareHover = ({
     const root = rootRef.current;
     const glare = glareRef.current;
     if (!root || !glare) return undefined;
+    if (mode === 'hover' && window.matchMedia('(hover: none), (pointer: coarse)').matches) {
+      return undefined;
+    }
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const geometry = { band: 0, reach: 0, ux: 0, uy: -1, angle: 0 };

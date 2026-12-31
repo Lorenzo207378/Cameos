@@ -1,52 +1,33 @@
-import CarouselHeading from '../CarouselHeading.jsx';
 import PropTypes from 'prop-types';
 import Carousel from '../Carousel.jsx';
+import CarouselHeading from '../CarouselHeading.jsx';
 import PersonCard from '../person/PersonCard.jsx';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import '../../css/common/text.css';
-import '../../css/common/carouselControls.css';
 import '../../css/media/castCarousel.css';
 
 /**
  * CameoCarousel
- * Carosello orizzontale dei camei con avatar circolari (PersonCard variant="cameo")
- *
+ * Carosello orizzontale dei camei con avatar circolari (PersonCard variant="cameo").
  * @param {Object} props
- * @param {string} [props.title]
- * @param {Array<Object>} [props.cameos=[]]
- * @param {() => any} [props.onLoadMore]
- * @param {boolean} [props.hasMore=false]
- * @param {boolean} [props.isLoadingMore=false]
+ * @param {Array<Object>} props.cameos
+ * @returns {import('react').JSX.Element|null}
  */
-export default function CameoCarousel({
-  title,
-  cameos = [],
-  onLoadMore,
-  hasMore = false,
-  isLoadingMore = false
-}) {
+export default function CameoCarousel({ cameos }) {
   const { t } = useTranslation();
-  if (!cameos || cameos.length === 0) return null;
-
-  const displayTitle = (title && !title.startsWith('cameos.'))
-    ? title
-    : (t('cameos.title') || t('detail.cameosSectionTitle'));
+  if (!cameos.length) return null;
 
   return (
     <Carousel
-      header={<CarouselHeading title={displayTitle} />}
+      header={<CarouselHeading title={t('cameos.title')} />}
       headerClassName="align-items-center mb-0"
       trackClassName="cast-carousel-track carousel-edge-track"
-      previousLabel={t('cameos.scrollPrevious') || t('cast.scrollPrevious')}
-      nextLabel={t('cameos.scrollNext') || t('cast.scrollNext')}
+      previousLabel={t('cameos.scrollPrevious')}
+      nextLabel={t('cameos.scrollNext')}
       itemCount={cameos.length}
-      onLoadMore={onLoadMore}
-      hasMore={hasMore}
-      isLoadingMore={isLoadingMore}
     >
       {cameos.map((cameo, idx) => (
         <PersonCard
-          key={cameo.id ? `${cameo.id}-${idx}` : idx}
+          key={cameo.id ?? `missing-${idx}`}
           member={cameo}
           variant="cameo"
         />
@@ -56,9 +37,5 @@ export default function CameoCarousel({
 }
 
 CameoCarousel.propTypes = {
-  title: PropTypes.string,
-  cameos: PropTypes.array,
-  onLoadMore: PropTypes.func,
-  hasMore: PropTypes.bool,
-  isLoadingMore: PropTypes.bool
+  cameos: PropTypes.array.isRequired
 };

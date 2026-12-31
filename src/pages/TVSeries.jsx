@@ -26,8 +26,7 @@ export default function TVSeries() {
     error: seriesError,
     loadSeriesFeed,
     loadTrendingSeries,
-    loadSeriesFromCategory,
-    loadUpcomingSeries
+    loadSeriesFromCategory
   } = seriesViewModel;
 
   const isInitialLoading = !feedLoaded && trendingSeries.length === 0 && !seriesError;
@@ -48,23 +47,19 @@ export default function TVSeries() {
     /** @type {Record<string, () => void>} */
     const handlers = {};
     for (const key of SERIES_CATEGORY_KEYS) {
-      handlers[key] = key === 'upcoming'
-        ? () => { void loadUpcomingSeries({ append: true, language: normalizedLang }); }
-        : () => { void loadSeriesFromCategory(key, { append: true, language: normalizedLang }); };
+      handlers[key] = () => { void loadSeriesFromCategory(key, { append: true, language: normalizedLang }); };
     }
     return handlers;
-  }, [loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]);
+  }, [loadSeriesFromCategory, normalizedLang]);
 
   const retryByCategory = useMemo(() => {
     /** @type {Record<string, () => void>} */
     const handlers = {};
     for (const key of SERIES_CATEGORY_KEYS) {
-      handlers[key] = key === 'upcoming'
-        ? () => { void loadUpcomingSeries({ language: normalizedLang, force: true }); }
-        : () => { void loadSeriesFromCategory(key, { language: normalizedLang, force: true }); };
+      handlers[key] = () => { void loadSeriesFromCategory(key, { language: normalizedLang, force: true }); };
     }
     return handlers;
-  }, [loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]);
+  }, [loadSeriesFromCategory, normalizedLang]);
 
   const handleRetryTrending = useCallback(() => {
     void loadTrendingSeries({ language: normalizedLang, force: true });
@@ -80,30 +75,31 @@ export default function TVSeries() {
         <h1 className="visually-hidden">{t('nav.tvSeries')}</h1>
         <TrendingMediaCardSlider
           items={trendingSeries}
-          type="tv"
-          className="mb-3"
           loading={!feedLoaded}
           error={seriesError}
           onRetry={handleRetryTrending}
         />
 
-        {carouselSections.map((section) => (
-          <MediaCarousel
-            key={section.key}
-            categoryKey={section.key}
-            title={section.title}
-            subtitle={section.subtitle}
-            items={section.items}
-            loading={!categoryPagination?.[section.key] || Boolean(categoryPagination[section.key].loading)}
-            error={categoryPagination?.[section.key]?.error}
-            type="tv"
-            upcoming={Boolean(SERIES_CATEGORY_CONFIG[section.key]?.isUpcoming)}
-            onLoadMore={loadMoreByCategory[section.key]}
-            onRetry={retryByCategory[section.key]}
-            hasMore={categoryPagination?.[section.key]?.hasMore}
-            isLoadingMore={categoryPagination?.[section.key]?.loadingMore}
-          />
-        ))}
+        {carouselSections.map(/** @returns {import('react').JSX.Element} */ (section) => {
+          const pagination = categoryPagination?.[section.key];
+          return (
+            <MediaCarousel
+              key={section.key}
+              categoryKey={section.key}
+              title={section.title}
+              subtitle={section.subtitle}
+              items={section.items}
+              loading={!pagination || pagination.loading}
+              error={pagination?.error}
+              type="tv"
+              upcoming={Boolean(SERIES_CATEGORY_CONFIG[section.key]?.isUpcoming)}
+              onLoadMore={loadMoreByCategory[section.key]}
+              onRetry={retryByCategory[section.key]}
+              hasMore={pagination?.language === normalizedLang && pagination.hasMore}
+              isLoadingMore={pagination?.loadingMore}
+            />
+          );
+        })}
       </div>
     </div>
   );

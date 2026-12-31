@@ -17,7 +17,7 @@ const RING_VARIANTS = {
 };
 
 const pickCinemaPalette = (seedString) => {
-  const input = String(seedString || 'cameos');
+  const input = seedString || 'cameos';
   let hash = 0;
   for (let i = 0; i < input.length; i += 1) {
     hash = ((hash * 31) + input.charCodeAt(i)) >>> 0;
@@ -26,7 +26,7 @@ const pickCinemaPalette = (seedString) => {
 };
 
 const getMonogram = (label) => {
-  const cleaned = String(label || '').trim();
+  const cleaned = (label || '').trim();
   if (!cleaned) return 'U';
   const parts = cleaned.split(/[\s._-]+/).filter(Boolean);
   if (parts.length >= 2) {
@@ -42,13 +42,13 @@ const getMonogram = (label) => {
  * @param {Object} props
  * @param {string|null} [props.photoURL]
  * @param {string} [props.name='']
- * @param {string} [props.seed='']
+ * @param {string|null} [props.seed='']
  * @param {'sm'|'md'|'lg'} [props.size='md']
  * @param {'auto'|'emerald'|'amber'|'muted'} [props.ringVariant='auto']
  * @returns {import('react').JSX.Element}
  */
 export default function FriendAvatar({
-  photoURL = undefined,
+  photoURL,
   name = '',
   seed = '',
   size = 'md',
@@ -73,10 +73,9 @@ export default function FriendAvatar({
           src={photoURL}
           alt={name || 'Avatar'}
           referrerPolicy="no-referrer"
-          loading="eager"
           decoding="async"
-          className="rounded-circle friend-avatar-img"
-          onError={() => setFailedUrl(photoURL || null)}
+          className="friend-avatar-img"
+          onError={() => setFailedUrl(photoURL)}
         />
       ) : (
         <span className="friend-avatar-monogram">{getMonogram(name)}</span>

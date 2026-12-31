@@ -10,6 +10,7 @@ import { normalizeMediaReference } from '../../utils/media/mediaReference.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import { formatDate } from '../../utils/formatters/itemFormatters.js';
 import CountUp from '../reactbits/CountUp/CountUp.jsx';
+import ConfirmDialog from '../ConfirmDialog.jsx';
 import '../../css/common/text.css';
 import '../../css/components/reviewSection.css';
 
@@ -61,6 +62,7 @@ export default function ReviewSection({
   const [commentText, setCommentText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [errorState, setErrorState] = useState({ targetKey: '', message: '' });
   const [submitError, setSubmitError] = useState('');
   const mountedRef = useRef(true);
@@ -112,13 +114,22 @@ export default function ReviewSection({
     else setSectionError(t('reviews.likeError'));
   };
 
-  const handleDeleteReview = async () => {
+  const handleDeleteClick = () => {
     if (!user?.uid || !ownReview?.id || isDeleting || isSubmitting) return;
     if (isOffline) {
       setSectionError(t('reviews.offlineError'));
       return;
     }
-    if (!window.confirm(t('reviews.deleteConfirm'))) return;
+    setConfirmDeleteOpen(true);
+  };
+
+  const handleConfirmDeleteReview = async () => {
+    setConfirmDeleteOpen(false);
+    if (!user?.uid || !ownReview?.id || isDeleting || isSubmitting) return;
+    if (isOffline) {
+      setSectionError(t('reviews.offlineError'));
+      return;
+    }
 
     setIsDeleting(true);
     setSectionError('');
@@ -205,7 +216,7 @@ export default function ReviewSection({
             {ownReview && (
               <button
                 type="button"
-                onClick={() => void handleDeleteReview()}
+                onClick={handleDeleteClick}
                 disabled={isReviewsLoading || isDeleting || isSubmitting}
                 className="btn btn-sm btn-outline-danger rounded-pill fw-semibold d-inline-flex align-items-center justify-content-center shadow-sm flex-shrink-0 review-write-btn"
                 aria-label={t('reviews.delete')}
@@ -405,6 +416,13 @@ export default function ReviewSection({
           </Modal.Footer>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={confirmDeleteOpen}
+        message={t('reviews.deleteConfirm')}
+        onConfirm={() => void handleConfirmDeleteReview()}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </section>
   );
 }

@@ -98,6 +98,15 @@ export function normalizeMediaReference(input) {
 }
 
 /**
+ * Stable key shared by list pagination and rendered media cards.
+ * @param {{ targetKey?: string, mediaType?: string }} item
+ * @returns {string}
+ */
+export function getMediaTargetKey(item) {
+  return item.targetKey ?? normalizeMediaReference(item).targetKey;
+}
+
+/**
  * Check whether two media inputs point to the same logical target (compares canonical `targetKey`).
  * Inputs that cannot be normalized never match.
  * @param {*} entry

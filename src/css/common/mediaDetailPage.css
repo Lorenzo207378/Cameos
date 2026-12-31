@@ -51,14 +51,9 @@
   mask-image: var(--backdrop-fade-mask);
 }
 
-.film-detail-backdrop-placeholder {
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(135deg, rgba(6, 95, 70, 0.3) 0%, rgba(12, 13, 18, 0.95) 100%);
-}
-
 /* Gradiente sfumato che scurisce leggermente lo sfondo e si fonde con la pagina in basso */
-.film-detail-backdrop-overlay {
+.film-detail-backdrop-container::after {
+  content: '';
   position: absolute;
   top: 0;
   left: 0;

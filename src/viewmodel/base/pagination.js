@@ -1,4 +1,5 @@
 import { normalizeLanguage } from '../../utils/language/languages.js';
+import { getMediaTargetKey } from '../../utils/media/mediaReference.js';
 
 /**
  * @typedef {Object} CategoryPaginationState
@@ -32,9 +33,8 @@ import { normalizeLanguage } from '../../utils/language/languages.js';
  */
 
 function getItemKey(item) {
-  return item.id !== null && item.id !== undefined
-    ? `${item.mediaType ? `${item.mediaType}:` : ''}${item.id}`
-    : `${item.title || item.name}`;
+  if (item.mediaType || item.targetKey) return getMediaTargetKey(item);
+  return String(item.id ?? (item.title || item.name));
 }
 
 /**

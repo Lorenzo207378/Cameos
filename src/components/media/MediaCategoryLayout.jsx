@@ -2,6 +2,7 @@ import PropTypes from 'prop-types';
 import MediaCard from './MediaCard.jsx';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useElementOuterHeight } from '../../utils/dom/domUtils.js';
+import { getMediaTargetKey } from '../../utils/media/mediaReference.js';
 
 /**
  * Shared category grid shell with fixed glass header, optional header actions, count badge,
@@ -9,7 +10,6 @@ import { useElementOuterHeight } from '../../utils/dom/domUtils.js';
  * @param {Object} props
  * @param {string} props.title
  * @param {string} [props.subtitle='']
- * @param {string} [props.countLabel]
  * @param {string} [props.emptyMessage]
  * @param {import('react').ReactNode} [props.headerActions]
  * @param {Array<Object>} props.items
@@ -28,9 +28,8 @@ import { useElementOuterHeight } from '../../utils/dom/domUtils.js';
 export default function MediaCategoryLayout({
   title,
   subtitle = '',
-  countLabel = undefined,
-  emptyMessage = undefined,
-  headerActions = undefined,
+  emptyMessage,
+  headerActions,
   items,
   type,
   upcoming = false,
@@ -40,21 +39,22 @@ export default function MediaCategoryLayout({
   error = null,
   isOffline = false,
   onBack,
-  onLoadMore = undefined,
-  onRetry = undefined
+  onLoadMore,
+  onRetry
 }) {
   const { t, formatTranslation } = useTranslation();
   const navbarOffset = useElementOuterHeight('nav.navbar-top-bar');
   const countIcon = type === 'mixed' ? 'bi-collection' : (type === 'tv' ? 'bi-tv' : 'bi-film');
-  const resolvedCountLabel = countLabel
-    ?? formatTranslation(t('common.mediaCount'), {
-      count: items.length,
-      media: t(type === 'mixed' ? 'nav.media' : (type === 'tv' ? 'nav.tvSeries' : 'nav.movies'))
-    });
+  const countLabel = formatTranslation(t('common.mediaCount'), {
+    count: items.length,
+    media: t(type === 'mixed' ? 'nav.media' : (type === 'tv' ? 'nav.tvSeries' : 'nav.movies'))
+  });
   const emptyIcon = error
     ? (isOffline ? 'bi-wifi-off' : 'bi-exclamation-triangle')
     : (type === 'mixed' ? 'bi-collection' : 'bi-camera-reels');
-  const showLoadMore = Boolean(hasMore && onLoadMore && (items.length > 0 || !error));
+  const loadMore = hasMore ? onLoadMore : undefined;
+  const action = error ? (loadMore ?? onRetry) : loadMore;
+  const showEmptyState = items.length === 0 && (!hasMore || Boolean(error));
 
   return (
     <div
@@ -94,7 +94,7 @@ export default function MediaCategoryLayout({
 
             <span className="badge bg-dark bg-opacity-75 border border-secondary border-opacity-25 text-secondary rounded-pill fw-normal d-flex align-items-center gap-1 gap-sm-2 count-pill flex-shrink-0">
               <i className={`bi ${countIcon} text-success`} aria-hidden="true" />
-              <span>{resolvedCountLabel}</span>
+              <span>{countLabel}</span>
             </span>
           </div>
         </div>
@@ -102,28 +102,29 @@ export default function MediaCategoryLayout({
 
       <div className="media-category-scroll-container scrollbar-none">
         <div className="container-fluid px-2 px-sm-4 px-md-5">
-          <h2 className="visually-hidden">{resolvedCountLabel}</h2>
-          {items.length > 0 ? (
+          <h2 className="visually-hidden">{countLabel}</h2>
+          {items.length > 0 && (
             <div className="media-category-grid">
-              {items.map((item, idx) => (
+              {items.map((item) => (
                 <MediaCard
-                  key={item.targetKey || `${item.mediaType || type}-${item.seriesId ?? item.mediaId ?? item.id ?? idx}-${item.seasonNumber ?? ''}-${item.episodeNumber ?? ''}`}
+                  key={getMediaTargetKey(item)}
                   item={item}
-                  type={type === 'mixed' ? (item.mediaType === 'movie' ? 'movie' : 'tv') : type}
                   showType={type === 'mixed'}
                   showRating={showRating}
                   upcoming={upcoming}
                 />
               ))}
             </div>
-          ) : (
+          )}
+
+          {showEmptyState && (
             <div className="text-center py-5 my-5">
               <i className={`bi ${emptyIcon} text-secondary display-3 mb-3 d-block`} aria-hidden="true" />
               <p className="text-muted fs-5" role={error ? 'alert' : undefined}>
                 {error ? t('common.error') : (emptyMessage || t('common.noResults'))}
               </p>
-              {error && onRetry && (
-                <button type="button" className="btn btn-outline-success rounded-pill" onClick={onRetry}>
+              {error && action && (
+                <button type="button" className="btn btn-outline-success rounded-pill" onClick={action}>
                   {t('common.retry')}
                 </button>
               )}
@@ -137,12 +138,12 @@ export default function MediaCategoryLayout({
             </p>
           )}
 
-          {showLoadMore && (
+          {action && !showEmptyState && (
             <div className={`d-flex justify-content-center ${items.length > 0 && error ? 'mt-2' : 'mt-4'} mb-4`}>
               <button
                 type="button"
                 className="btn btn-outline-success px-4 py-2 fw-bold rounded-pill d-inline-flex align-items-center gap-2 shadow load-more-btn"
-                onClick={onLoadMore}
+                onClick={action}
                 disabled={isLoadingMore}
               >
                 {isLoadingMore ? (
@@ -165,7 +166,7 @@ export default function MediaCategoryLayout({
             </div>
           )}
 
-          {!hasMore && items.length > 0 && (
+          {!hasMore && !error && items.length > 0 && (
             <div className="text-center text-muted small mt-4 mb-4">
               <p className="mb-0 text-secondary opacity-75">
                 <i className="bi bi-check2-circle me-1 text-success" aria-hidden="true" />
@@ -182,7 +183,6 @@ export default function MediaCategoryLayout({
 MediaCategoryLayout.propTypes = {
   title: PropTypes.string.isRequired,
   subtitle: PropTypes.string,
-  countLabel: PropTypes.string,
   emptyMessage: PropTypes.string,
   headerActions: PropTypes.node,
   items: PropTypes.array.isRequired,

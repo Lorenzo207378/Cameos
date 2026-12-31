@@ -99,7 +99,7 @@ flowchart TD
     Shell --> Scroll["div.media-category-scroll-container"]
     Scroll -->|"items.length > 0"| Grid["div.media-category-grid (MediaCard[])"]
     Scroll -->|"items.length === 0 && error"| InitErr["Stato errore (role='alert' + Riprova force:true)"]
-    Scroll -->|"items.length === 0 && !error"| Empty["Stato vuoto ('Nessun risultato')"]
+    Scroll -->|"items.length === 0 && !hasMore && !error"| Empty["Stato vuoto ('Nessun risultato')"]
     Grid -->|"error su append"| AppendErr["Avviso inline role='alert' (card preservate)"]
     Scroll -->|"hasMore && (items > 0 || !error)"| More["Pulsante Carica altri / Riprova (load-more-btn)"]
     Grid -->|"!hasMore"| End["Indicatore fine lista (common.noMoreItems)"]

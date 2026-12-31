@@ -6,25 +6,31 @@ import GlareHover from '../reactbits/GlareHover.jsx';
 import FriendAvatar from './FriendAvatar.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 
-/** @type {Record<string, { cardClass: string, ring: 'auto'|'amber'|'muted', glare: string, subtitleClass: string }>} */
+/** @type {Record<'friend'|'incoming'|'outgoing', { cardClass: string, ring: 'auto'|'amber'|'muted', glare: string, subtitleClass: string, dismissClass: string, dismissIcon: string }>} */
 const VARIANT_CONFIG = {
   friend: {
     cardClass: '',
     ring: 'auto',
     glare: '#10b981',
-    subtitleClass: 'text-white-50'
+    subtitleClass: 'text-white-50',
+    dismissClass: 'btn-outline-danger',
+    dismissIcon: 'bi-person-x-fill'
   },
   incoming: {
     cardClass: 'friend-ticket-incoming',
     ring: 'amber',
     glare: '#f59e0b',
-    subtitleClass: 'text-white-50'
+    subtitleClass: 'text-white-50',
+    dismissClass: 'btn-outline-danger',
+    dismissIcon: 'bi-x-lg'
   },
   outgoing: {
     cardClass: 'friend-ticket-outgoing',
     ring: 'muted',
     glare: '#10b981',
-    subtitleClass: 'text-warning'
+    subtitleClass: 'text-warning',
+    dismissClass: 'btn-outline-secondary',
+    dismissIcon: 'bi-x-lg'
   }
 };
 
@@ -35,94 +41,31 @@ const VARIANT_CONFIG = {
  * @param {string|null} [props.uid]
  * @param {string} props.name
  * @param {string|null} [props.photoURL]
- * @param {string|null} [props.subtitle]
+ * @param {string} [props.subtitle]
  * @param {'friend'|'incoming'|'outgoing'} [props.variant='friend']
- * @param {() => (void|Promise<any>)} [props.onAction]
- * @param {() => (void|Promise<any>)} [props.onSecondaryAction]
+ * @param {() => (void|Promise<any>)} props.onDismiss
+ * @param {() => (void|Promise<any>)} [props.onAccept]
+ * @param {boolean} props.disabled
  * @returns {import('react').JSX.Element}
  */
 export default function FriendCard({
-  uid = undefined,
+  uid,
   name,
-  photoURL = undefined,
-  subtitle = undefined,
+  photoURL,
+  subtitle,
   variant = 'friend',
-  onAction = undefined,
-  onSecondaryAction = undefined
+  onDismiss,
+  onAccept,
+  disabled
 }) {
   const { t, formatTranslation } = useTranslation();
-  const config = VARIANT_CONFIG[variant] || VARIANT_CONFIG.friend;
+  const config = VARIANT_CONFIG[variant];
   const profileTo = uid ? APP_ROUTES.profileOf(uid) : null;
-
-  const renderActions = () => {
-    if (variant === 'incoming') {
-      return (
-        <div className="d-flex align-items-center gap-2 friend-premiere-actions">
-          <button
-            type="button"
-            onClick={() => {
-              void onSecondaryAction?.();
-            }}
-            aria-label={t('social.declineBtn')}
-            title={t('social.declineBtn')}
-            className="btn btn-outline-danger rounded-circle d-inline-flex align-items-center justify-content-center p-0 friend-remove-icon-btn"
-          >
-            <i className="bi bi-x-lg" aria-hidden="true" />
-          </button>
-          <ClickSpark
-            sparkColor="#10b981"
-            sparkSize={11}
-            sparkRadius={22}
-            sparkCount={10}
-            duration={420}
-            className="d-inline-flex w-auto h-auto flex-shrink-0"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                void onAction?.();
-              }}
-              aria-label={t('social.acceptBtn')}
-              title={t('social.acceptBtn')}
-              className="btn btn-success rounded-circle d-inline-flex align-items-center justify-content-center p-0 friend-remove-icon-btn shadow-sm"
-            >
-              <i className="bi bi-check-lg" aria-hidden="true" />
-            </button>
-          </ClickSpark>
-        </div>
-      );
-    }
-
-    if (variant === 'outgoing') {
-      return (
-        <button
-          type="button"
-          onClick={() => {
-            void onAction?.();
-          }}
-          aria-label={t('social.cancelRequestBtn')}
-          title={t('social.cancelRequestBtn')}
-          className="btn btn-outline-secondary rounded-circle d-inline-flex align-items-center justify-content-center p-0 friend-remove-icon-btn"
-        >
-          <i className="bi bi-x-lg" aria-hidden="true" />
-        </button>
-      );
-    }
-
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          void onAction?.();
-        }}
-        aria-label={t('social.removeFriend')}
-        title={t('social.removeFriend')}
-        className="btn btn-outline-danger rounded-circle d-inline-flex align-items-center justify-content-center p-0 friend-remove-icon-btn"
-      >
-        <i className="bi bi-person-x-fill" aria-hidden="true" />
-      </button>
-    );
-  };
+  const dismissLabel = variant === 'incoming'
+    ? t('social.declineBtn')
+    : variant === 'outgoing'
+      ? t('social.cancelRequestBtn')
+      : t('social.removeFriend');
 
   return (
     <GlareHover
@@ -140,30 +83,27 @@ export default function FriendCard({
           <FriendAvatar
             photoURL={photoURL}
             name={name}
-            seed={uid || name}
-            size="md"
+            seed={uid}
             ringVariant={config.ring}
           />
         </div>
 
-        <div className="friend-ticket-body d-flex gap-2 gap-sm-3 flex-grow-1 min-w-0">
-          <div className="friend-ticket-text min-w-0 flex-grow-1">
-            <div className="d-flex align-items-center gap-2 min-w-0">
-              <h4 className="fw-bold text-white mb-0 text-single-line friend-card-name">
-                {profileTo ? (
-                  <Link
-                    to={profileTo}
-                    state={{ visitorUser: { uid, username: name, photoURL: photoURL || null } }}
-                    aria-label={formatTranslation(t('social.viewFriendProfile'), { name })}
-                    className="stretched-link text-decoration-none text-white"
-                  >
-                    {name}
-                  </Link>
-                ) : (
-                  name
-                )}
-              </h4>
-            </div>
+        <div className="friend-ticket-body d-flex gap-2 gap-sm-3 flex-grow-1">
+          <div className="friend-ticket-text">
+            <h4 className="fw-bold text-white mb-0 text-single-line friend-card-name">
+              {profileTo ? (
+                <Link
+                  to={profileTo}
+                  state={{ visitorUser: { uid, username: name, photoURL: photoURL || null } }}
+                  aria-label={formatTranslation(t('social.viewFriendProfile'), { name })}
+                  className="stretched-link text-decoration-none text-white"
+                >
+                  {name}
+                </Link>
+              ) : (
+                name
+              )}
+            </h4>
 
             {subtitle && (
               <small className={`${config.subtitleClass} text-single-line d-block friend-card-meta`}>
@@ -172,8 +112,40 @@ export default function FriendCard({
             )}
           </div>
 
-          <div className="friend-ticket-actions position-relative z-1 flex-shrink-0 d-flex align-items-center">
-            {renderActions()}
+          <div className="friend-ticket-actions position-relative z-1 flex-shrink-0 d-flex align-items-center gap-2">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onDismiss}
+              aria-label={dismissLabel}
+              title={dismissLabel}
+              className={`btn ${config.dismissClass} rounded-circle d-inline-flex align-items-center justify-content-center p-0 friend-remove-icon-btn`}
+            >
+              <i className={`bi ${config.dismissIcon}`} aria-hidden="true" />
+            </button>
+
+            {onAccept && (
+              <ClickSpark
+                sparkColor="#10b981"
+                sparkSize={11}
+                sparkRadius={22}
+                sparkCount={10}
+                duration={420}
+                disabled={disabled}
+                className="d-inline-flex w-auto h-auto flex-shrink-0"
+              >
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={onAccept}
+                  aria-label={t('social.acceptBtn')}
+                  title={t('social.acceptBtn')}
+                  className="btn btn-success rounded-circle d-inline-flex align-items-center justify-content-center p-0 friend-remove-icon-btn shadow-sm"
+                >
+                  <i className="bi bi-check-lg" aria-hidden="true" />
+                </button>
+              </ClickSpark>
+            )}
           </div>
         </div>
       </div>
@@ -187,6 +159,7 @@ FriendCard.propTypes = {
   photoURL: PropTypes.string,
   subtitle: PropTypes.string,
   variant: PropTypes.oneOf(['friend', 'incoming', 'outgoing']),
-  onAction: PropTypes.func,
-  onSecondaryAction: PropTypes.func
+  onDismiss: PropTypes.func.isRequired,
+  onAccept: PropTypes.func,
+  disabled: PropTypes.bool.isRequired
 };

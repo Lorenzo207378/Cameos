@@ -3,20 +3,13 @@ import '../../css/media/mediaProviders.css';
 
 /**
  * Single watch provider option block (category label badge + provider pills).
- *
  * @param {Object} props
- * @param {string} [props.label] - Option label (e.g. "In abbonamento", "Noleggio")
- * @param {string} [props.badgeClass] - Bootstrap badge class (e.g. "bg-primary")
- * @param {import('../../models/WatchProvider.js').WatchProvider[]} [props.items] - Provider instances already filtered by the media model.
+ * @param {string} props.label - Option label (e.g. "In abbonamento", "Noleggio")
+ * @param {string} props.badgeClass - Bootstrap badge class (e.g. "bg-primary")
+ * @param {import('../../models/WatchProvider.js').WatchProvider[]} props.items - Provider instances already filtered by the media model.
  */
-export default function MediaProviders({ label = '', badgeClass = 'bg-secondary', items = [] }) {
+export default function MediaProviders({ label, badgeClass, items }) {
   if (!items.length) return null;
-
-  const pills = items.map((item) => ({
-    id: item.providerId,
-    displayName: item.displayName,
-    logoUrl: item.getLogoUrl()
-  }));
 
   return (
     <div className="provider-category-group d-flex w-100">
@@ -28,35 +21,38 @@ export default function MediaProviders({ label = '', badgeClass = 'bg-secondary'
       </div>
 
       <div className="provider-pills-list d-flex">
-        {pills.map(({ id, displayName, logoUrl }) => (
-          <span
-            key={id}
-            className="provider-pill d-inline-flex align-items-center gap-1 p-0"
-            title={displayName}
-          >
-            {logoUrl ? (
-              <img
-                src={logoUrl}
-                alt={displayName}
-                className="provider-logo"
-                loading="lazy"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                }}
-              />
-            ) : (
-              <i className="bi bi-play-circle provider-fallback-icon" aria-hidden="true" />
-            )}
-            <span className="provider-name">{displayName}</span>
-          </span>
-        ))}
+        {items.map(/** @returns {import('react').JSX.Element} */ (item) => {
+          const logoUrl = item.getLogoUrl();
+          return (
+            <span
+              key={item.providerId}
+              className="provider-pill d-inline-flex align-items-center gap-1 p-0"
+              title={item.displayName}
+            >
+              {logoUrl ? (
+                <img
+                  src={logoUrl}
+                  alt={item.displayName}
+                  className="provider-logo"
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              ) : (
+                <i className="bi bi-play-circle provider-fallback-icon" aria-hidden="true" />
+              )}
+              <span className="provider-name">{item.displayName}</span>
+            </span>
+          );
+        })}
       </div>
     </div>
   );
 }
 
 MediaProviders.propTypes = {
-  label: PropTypes.string,
-  badgeClass: PropTypes.string,
-  items: PropTypes.array
+  label: PropTypes.string.isRequired,
+  badgeClass: PropTypes.string.isRequired,
+  items: PropTypes.array.isRequired
 };

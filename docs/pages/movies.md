@@ -150,8 +150,8 @@ flowchart TD
 | **Loading iniziale** (`items=[]`, `loading=true`) | Box Hero shimmer con `data-catalog-loading="true"` e `role="status"` | `CarouselHeading` + 8 skeleton poster (`catalog-placeholder-track`) con `data-catalog-loading="true"` |
 | **Successo** (`items.length > 0`) | Card centrale + 2 anteprime laterali (desktop) + controlli/dot + swipe | `Carousel` scrollabile orizzontalmente con `MediaCard` |
 | **Caricamento pagina successiva** (`isLoadingMore=true`) | N/A | Spinner compatto in coda alla track (`.carousel-loading`) |
-| **Errore senza dati** (`items=[]`, `error!=null`) | Box errore `role="alert"` + pulsante `common.retry` (`onRetry`) | `CarouselHeading` + alert `role="alert"` + pulsante `common.retry` (`onRetry`) |
-| **Vuoto senza errori** (`items=[]`, `loading=false`, `error=null`) | Ritorna `null` | Ritorna `null` |
+| **Errore senza dati** (`items=[]`, `error!=null`) | Box errore `role="alert"` + pulsante `common.retry` (`onRetry`) | `CarouselHeading`, avviso e pulsante «Riprova» |
+| **Vuoto senza errori** (`items=[]`, `loading=false`, `error=null`) | Ritorna `null` | Mostra «Altri risultati» se ci sono altre pagine, altrimenti ritorna `null` |
 
 ---
 
@@ -166,8 +166,8 @@ flowchart TD
 | `useScrollToTop('movies', !isInitialLoading)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/domUtils.js) | Imposta `history.scrollRestoration = 'manual'` (con cleanup simmetrico allo smontaggio) e riporta lo scroll a `(0, 0)` non appena i primi dati sono pronti. |
 | `useEffect` (fetch iniziale) | Deps: `[loadFilmsFeed, normalizedLang]` | Avvia il caricamento asincrono del feed film (1 pagina per categoria; no-op su rivisita nella stessa lingua) al mount e al cambio lingua. Le azioni provengono da campi bound del ViewModel, quindi sono referenzialmente stabili. |
 | `useMemo` (`carouselSections`) | Deps: `[upcomingMovies, categoryMovies, t]` | Costruisce la lista ordinata delle 14 sezioni tramite [getMovieCarouselSections](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js#L4-L92) passando solo `{ upcomingMovies, categoryMovies }`: evita ricalcoli inutili quando cambiano altri campi di `movieViewModel` (es. `trendingMovies`, `categoryPagination`, `loading`). |
-| `useMemo` (`loadMoreByCategory`) | Deps: `[loadMoviesFromCategory, loadUpcomingMovies, normalizedLang]` | Costruisce la mappa `{ [key]: () => void }` sulle chiavi statiche `MOVIE_CATEGORY_KEYS` inoltrando esplicitamente `language: normalizedLang`. È `useMemo` (non `useCallback`) perché produce un oggetto di 14 callback, impossibile da generare con `useCallback` dentro `.map()` per le Rules of Hooks. |
-| `useMemo` (`retryByCategory`) | Deps: `[loadMoviesFromCategory, loadUpcomingMovies, normalizedLang]` | Costruisce una mappa stabile `{ [key]: () => void }` per il retry (`force: true`) di ciascuna delle 14 categorie, coerente con `loadMoreByCategory`, aggiornandosi solo al cambio lingua. |
+| `useMemo` (`loadMoreByCategory`) | `[loadMoviesFromCategory, normalizedLang]` | Carica la pagina successiva della categoria con `append: true`. Se il caricamento fallisce, «Riprova» richiede la stessa pagina. |
+| `useMemo` (`retryByCategory`) | `[loadMoviesFromCategory, normalizedLang]` | Ricarica la prima pagina con `force: true` dopo un errore iniziale o al cambio di lingua. |
 | `useCallback` (`handleRetryTrending`) | Deps: `[loadTrendingMovies, normalizedLang]` | Callback stabile passata come `onRetry` a `TrendingMediaCardSlider`. |
 
 #### Hook chiave nei componenti figli di `Movies.jsx`
@@ -206,12 +206,12 @@ Slider Hero con rotazione automatica ogni 7 s (in pausa su hover, focus tastiera
 | `type` | `'movie' \| 'tv' \| 'mixed'` | `'movie'` | Tipo media per card e link categoria |
 | `rows` | `1 \| 2` | `1` | Layout a 1 riga flex o 2 righe CSS grid |
 | `upcoming` | `boolean` | `false` | Nasconde il badge rating sulle card (`true` per `section.key === 'upcoming'`) |
-| `onLoadMore` | `() => any` | `undefined` | Callback per caricare la pagina successiva |
-| `onRetry` | `() => void` | `undefined` | Callback del pulsante `common.retry` nello stato di errore |
-| `hasMore` | `boolean` | `false` | Abilita paginazione e pulsante freccia destra oltre i card caricati |
+| `onLoadMore` | `() => void` | `undefined` | Carica la pagina successiva o riprova quella fallita se `hasMore` è vero. |
+| `onRetry` | `() => void` | `undefined` | Ricarica la prima pagina quando non si può proseguire nella lingua attiva. |
+| `hasMore` | `boolean` | `false` | Abilita la paginazione solo se restano pagine e la lingua dei dati coincide con quella attiva. |
 | `isLoadingMore` | `boolean` | `false` | Mostra lo spinner `.carousel-loading` in coda e blocca richieste duplicate |
 | `loading` | `boolean` | `false` | Mostra 8 card skeleton con `data-catalog-loading` quando `items` è vuoto |
-| `error` | `Error \| string \| object \| null` | `null` | Mostra blocco errore `role="alert"` quando `items` è vuoto |
+| `error` | `Error \| string \| object \| null` | `null` | Mostra un avviso `role="alert"` e «Riprova», mantenendo visibili le card già caricate. |
 
 - **Figli interni e isolamento render (React Compiler)**: grazie a **React Compiler** ([react-compiler.md](file:///C:/GitHub_Repositories/Cameos/docs/react-compiler.md)) e alla costante `EMPTY_ITEMS` condivisa in [mediaCategoryPresentation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js), `MediaCarousel`, `MediaCard` e `TrendingMediaCardSlider` mantengono il normale `export default function` senza wrapper `React.memo` manuali. Combinati con `loadMoreByCategory` / `retryByCategory` stabili e `mergeCategoryPatch` nel ViewModel, il `loadMore` di un carosello ri-renderizza **esclusivamente** il `Carousel` e le card della categoria attiva, lasciando a `0` re-render gli altri 13 `Carousel`, le loro `MediaCard` e lo slider Hero.
   - `Carousel` ([Carousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/Carousel.jsx)): props `{ header, children, itemCount, className, headerClassName, trackClassName, previousLabel, nextLabel, onLoadMore, hasMore, isLoadingMore }`.

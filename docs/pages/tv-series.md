@@ -171,8 +171,8 @@ flowchart TD
 | **Loading iniziale** (`items=[]`, `loading=true`) | Box Hero shimmer con `data-catalog-loading="true"` e `role="status"` | `CarouselHeading` + 8 skeleton poster (`catalog-placeholder-track`) con `data-catalog-loading="true"` |
 | **Successo** (`items.length > 0`) | Card centrale + 2 anteprime laterali (desktop) + controlli/dot + swipe | `Carousel` scrollabile orizzontalmente con `MediaCard` (`type="tv"`) |
 | **Caricamento pagina successiva** (`isLoadingMore=true`) | N/A | Spinner compatto in coda alla track (`.carousel-loading`) |
-| **Errore senza dati** (`items=[]`, `error!=null`) | Box errore `role="alert"` + pulsante `common.retry` (`onRetry`) | `CarouselHeading` + alert `role="alert"` + pulsante `common.retry` (`onRetry`) |
-| **Vuoto senza errori** (`items=[]`, `loading=false`, `error=null`) | Ritorna `null` | Ritorna `null` |
+| **Errore senza dati** (`items=[]`, `error!=null`) | Box errore `role="alert"` + pulsante `common.retry` (`onRetry`) | `CarouselHeading`, avviso e pulsante «Riprova» |
+| **Vuoto senza errori** (`items=[]`, `loading=false`, `error=null`) | Ritorna `null` | Mostra «Altri risultati» se ci sono altre pagine, altrimenti ritorna `null` |
 
 ---
 
@@ -187,8 +187,8 @@ flowchart TD
 | `useScrollToTop('tv-series', !isInitialLoading)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/domUtils.js) | Disabilita il ripristino automatico dello scroll del browser (con cleanup allo smontaggio) e porta la vista a `(0, 0)` non appena i primi dati sono pronti. |
 | `useEffect` (fetch iniziale) | Deps: `[loadSeriesFeed, normalizedLang]` | Avvia il caricamento del feed Serie TV (1 pagina per categoria; no-op su rivisita nella stessa lingua) al mount e al cambio lingua. Le azioni sono metodi bound del ViewModel e restano stabili tra render. |
 | `useMemo` (`carouselSections`) | Deps: `[upcomingSeries, categorySeries, t]` | Costruisce le 13 sezioni ordinate tramite [getSeriesCarouselSections](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js#L95-L177) passando solo `{ upcomingSeries, categorySeries }`, evitando ricalcoli quando variano `trendingSeries`, `categoryPagination` o `loading`. |
-| `useMemo` (`loadMoreByCategory`) | Deps: `[loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]` | Genera la mappa `{ [key]: () => void }` per le 13 chiavi statiche `SERIES_CATEGORY_KEYS` passando esplicitamente `language: normalizedLang`. Usa `useMemo` invece di `useCallback` perché produce un dizionario di callback fuori dal ciclo `.map()` nel rispetto delle Rules of Hooks. |
-| `useMemo` (`retryByCategory`) | Deps: `[loadSeriesFromCategory, loadUpcomingSeries, normalizedLang]` | Genera la mappa di retry (`force: true`) per tutte le 13 categorie, coerente con `loadMoreByCategory`, aggiornandosi solo al cambio lingua. |
+| `useMemo` (`loadMoreByCategory`) | `[loadSeriesFromCategory, normalizedLang]` | Carica la pagina successiva della categoria con `append: true`. Se il caricamento fallisce, «Riprova» richiede la stessa pagina. |
+| `useMemo` (`retryByCategory`) | `[loadSeriesFromCategory, normalizedLang]` | Ricarica la prima pagina con `force: true` dopo un errore iniziale o al cambio di lingua. |
 | `useCallback` (`handleRetryTrending`) | Deps: `[loadTrendingSeries, normalizedLang]` | Callback stabile passata come `onRetry` allo slider Hero. |
 
 #### Hook chiave nei componenti figli di `TVSeries.jsx`
@@ -227,12 +227,12 @@ Slider Hero con rotazione automatica ogni 7 s (pausa su hover, `onFocus`/`onBlur
 | `type` | `'movie' \| 'tv' \| 'mixed'` | `'movie'` | Passato come `'tv'` in `TVSeries.jsx` |
 | `rows` | `1 \| 2` | `1` | Layout a 1 o 2 righe |
 | `upcoming` | `boolean` | `false` | Nasconde il badge rating sulle card (`section.key === 'upcoming'`) |
-| `onLoadMore` | `() => any` | `undefined` | Callback `loadMoreByCategory[section.key]` |
-| `onRetry` | `() => void` | `undefined` | Callback `retryByCategory[section.key]` per il pulsante `common.retry` |
-| `hasMore` | `boolean` | `false` | Abilita il caricamento progressivo delle pagine successive |
+| `onLoadMore` | `() => void` | `undefined` | Carica la pagina successiva o riprova quella fallita se `hasMore` è vero. |
+| `onRetry` | `() => void` | `undefined` | Ricarica la prima pagina quando non si può proseguire nella lingua attiva. |
+| `hasMore` | `boolean` | `false` | Abilita la paginazione solo se restano pagine e la lingua dei dati coincide con quella attiva. |
 | `isLoadingMore` | `boolean` | `false` | Mostra `.carousel-loading` in coda e blocca duplicati |
 | `loading` | `boolean` | `false` | Mostra 8 card skeleton con `data-catalog-loading` quando `items` è vuoto |
-| `error` | `Error \| string \| object \| null` | `null` | Mostra blocco errore `role="alert"` quando `items` è vuoto |
+| `error` | `Error \| string \| object \| null` | `null` | Mostra un avviso `role="alert"` e «Riprova», mantenendo visibili le card già caricate. |
 
 - **Figli interni e isolamento render (React Compiler)**: grazie a **React Compiler** ([react-compiler.md](file:///C:/GitHub_Repositories/Cameos/docs/react-compiler.md)) e alla costante `EMPTY_ITEMS` condivisa in [mediaCategoryPresentation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js), `MediaCarousel`, `MediaCard` e `TrendingMediaCardSlider` mantengono il normale `export default function` senza wrapper `React.memo` manuali: il `loadMore` di una categoria ri-renderizza solo il `Carousel` e le card interessate, con `0` re-render sugli altri 12 `Carousel`, sulle loro `MediaCard` e sullo slider Hero.
   - `Carousel` ([Carousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/Carousel.jsx)): props `{ header, children, itemCount, className, headerClassName, trackClassName, previousLabel, nextLabel, onLoadMore, hasMore, isLoadingMore }`.

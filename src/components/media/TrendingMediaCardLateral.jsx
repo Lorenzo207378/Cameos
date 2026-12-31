@@ -1,8 +1,8 @@
 import PropTypes from 'prop-types';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
+
 /**
  * Card preview laterale per un contenuto in tendenza.
- *
  * @param {Object} props
  * @param {Object} props.media - Dati di presentazione del contenuto
  * @param {number} props.rank - Posizione del contenuto nel carousel
@@ -28,37 +28,28 @@ export default function TrendingMediaCardLateral({
     ? formatTranslation(t('slider.prevTitleAria'), { title: media.title })
     : formatTranslation(t('slider.nextTitleAria'), { title: media.title });
 
-  const handleKeyDown = (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      onSelect();
-    }
-  };
-
   return (
-    <div
-      className={`trending-card-side ${sideClass} d-none d-lg-block ${animationClass}`}
+    <button
+      type="button"
+      className={`trending-card-side ${sideClass} ${animationClass}`.trim()}
       onClick={onSelect}
-      onKeyDown={handleKeyDown}
-      role="button"
-      tabIndex={0}
       aria-label={ariaLabel}
     >
-      <div
-        className={`trending-side-backdrop ${media.backdropSrc ? 'has-backdrop' : ''}`}
+      <span
+        className={`trending-side-backdrop d-block ${media.backdropSrc ? 'has-backdrop' : ''}`.trim()}
         style={media.backdropSrc ? /** @type {import('react').CSSProperties} */ ({ '--card-backdrop-img': `url("${media.backdropSrc}")` }) : undefined}
+        aria-hidden="true"
       />
 
-      <div className="trending-side-content d-flex flex-column justify-content-between h-100">
-        {/* Titolo e trama in alto come nella card centrale principale */}
-        <div className="trending-side-top d-flex flex-column align-items-start min-w-0">
-          <div className="d-flex flex-wrap gap-2 align-items-center mb-2">
+      <span className="trending-side-content d-flex flex-column justify-content-between h-100">
+        <span className="trending-side-top d-flex flex-column align-items-start min-w-0">
+          <span className="d-flex flex-wrap gap-2 align-items-center mb-2">
             <span className="badge rounded-pill bg-dark bg-opacity-75 text-white-50 border border-secondary border-opacity-25 trending-side-badge">
-              <i className="bi bi-fire text-warning"></i> #{rank}
+              <i className="bi bi-fire text-warning" aria-hidden="true" /> #{rank}
             </span>
-            {Number(media.rating) > 0 && (
+            {media.rating > 0 && (
               <span className="badge rounded-pill bg-warning bg-opacity-75 text-dark trending-side-badge d-flex align-items-center gap-1">
-                <i className="bi bi-star-fill"></i> {media.rating}
+                <i className="bi bi-star-fill" aria-hidden="true" /> {media.rating.toFixed(1)}
               </span>
             )}
             {media.extraBadge && (
@@ -66,20 +57,19 @@ export default function TrendingMediaCardLateral({
                 {media.extraBadge}
               </span>
             )}
-          </div>
+          </span>
 
-          <h2 className="trending-side-title mb-1">{media.title}</h2>
-          <p className="trending-side-snippet">{media.overviewSnippet}</p>
-        </div>
+          <span className="trending-side-title mb-1">{media.title}</span>
+          <span className="trending-side-snippet">{media.overviewSnippet}</span>
+        </span>
 
-        {/* Azione di click posizionata in fondo */}
-        <div className="trending-side-action d-inline-flex align-items-center gap-1 mt-2">
-          {isLeft && <i className={`bi ${actionIcon}`}></i>}
+        <span className="trending-side-action d-inline-flex align-items-center gap-1 mt-2">
+          {isLeft && <i className={`bi ${actionIcon}`} aria-hidden="true" />}
           {t('slider.clickToView')}
-          {!isLeft && <i className={`bi ${actionIcon}`}></i>}
-        </div>
-      </div>
-    </div>
+          {!isLeft && <i className={`bi ${actionIcon}`} aria-hidden="true" />}
+        </span>
+      </span>
+    </button>
   );
 }
 

@@ -108,8 +108,8 @@ flowchart TD
     Content --> TopBar["Top Bar: Pulsante Indietro + MediaTrailerCard"]
     Content --> Heading["Hero: h1 episodeTitle"]
     Content --> Grid["section.row (col-lg-8 + col-lg-4)"]
-    Grid --> Left["col-lg-8: MediaOverview (type='episode') + MediaPreferencesBar (fuori scope)"]
-    Grid --> Right["col-lg-4: MediaDetail (type='episode')"]
+    Grid --> Left["col-lg-8: MediaOverview + MediaPreferencesBar (fuori scope)"]
+    Grid --> Right["col-lg-4: MediaDetail"]
     Content --> Cast["CastCarousel (episode.cast)"]
     Content --> Crew["CrewCredits (directors, writers)"]
     Content --> Cameos["CameoCarousel (episode.cameos)"]
@@ -144,13 +144,13 @@ flowchart TD
 
 | Componente | File | Props passate in `TVSeriesEpisodeDetail.jsx` | Comportamento specifico episodio |
 | :--- | :--- | :--- | :--- |
-| `DetailBackdrop` | [MediaDetailLayout.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx) | `src={backdropSrc}` (`episode.getStillUrl(langKey, getDetailBackdropSize(isMobile))`) | Usa il fotogramma still dell'episodio (`w780` mobile / `w1280` desktop) come sfondo hero con sfumatura scura. |
+| `DetailBackdrop` | [DetailBackdrop.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/DetailBackdrop.jsx) | `src={backdropSrc}` (`episode.getStillUrl(langKey, getDetailBackdropSize(isMobile))`) | Usa il fotogramma still dell'episodio (`w780` mobile / `w1280` desktop) come sfondo hero con sfumatura scura. |
 | `PageNotFound` | [PageNotFound.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx) | `onRetry={episodeError ? handleRetryEpisode : undefined}` | Distingue errore di rete (`role="alert"` + pulsante `Riprova`) da episodio assente o route malformata (404 generica). |
 | `MediaTrailerCard` | [MediaTrailerCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaTrailerCard.jsx) | `media={episode}` | Mostra l'anteprima video dell'episodio se `episode.getTrailersByPlatform(langKey)` restituisce almeno un trailer; altrimenti non renderizza nulla. |
-| `MediaOverview` | [MediaOverview.jsx](../../src/components/media/MediaOverview.jsx) | `media={episode}`, `type="episode"` | Mostra trama, stagione, episodio e voto TMDB. L'episodio conserva `stats` senza mostrare il relativo badge. |
+| `MediaOverview` | [MediaOverview.jsx](../../src/components/media/MediaOverview.jsx) | `media={episode}` | Mostra trama, stagione, episodio e voto TMDB (`media.mediaType === 'episode'`). L'episodio conserva `stats` senza mostrare il relativo badge. |
 | `ReviewSection` | [ReviewSection.jsx](../../src/components/media/ReviewSection.jsx) | `media={episode}`, `onRefresh={refreshEpisode}` | Mostra `episode.reviews` e consente di modificarle online aggiornando il dettaglio via `refreshEpisode`. |
-| `MediaDetail` | [MediaDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetail.jsx) | `media={episode}`, `type="episode"` | Scheda tecnica con miniatura still (`getStillUrl`), numero stagione, numero episodio, data di messa in onda e durata localizzata. |
+| `MediaDetail` | [MediaDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetail.jsx) | `media={episode}` | Scheda tecnica con miniatura still (`getStillUrl`), numero stagione, numero episodio, data di messa in onda e durata localizzata. |
 | `CastCarousel` | [CastCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CastCarousel.jsx) | `cast={cast}`, `title={t('cast.titleSimple')}` | Carosello orizzontale del cast regolare e guest star non cameo; si nasconde se vuoto. |
-| `CrewCredits` | [CrewCredits.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CrewCredits.jsx) | `directors={directors}`, `writers={writers}`, `className="mb-4 mb-md-5"` | Renderizza i chip cliccabili di regia e sceneggiatura estratti da `episode.getDirectors()` / `episode.getWriters()`; si nasconde se entrambi vuoti. |
-| `CameoCarousel` | [CameoCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/cameo/CameoCarousel.jsx) | `cameos={cameos}`, `title={t('cameos.title')}` | Mostra i camei e le special guest star classificate da `extractCameosFromGuestStars`; si nasconde se vuoto. |
+| `CrewCredits` | [CrewCredits.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CrewCredits.jsx) | `directors={directors}`, `writers={writers}` | Renderizza i chip cliccabili di regia e sceneggiatura estratti da `episode.getDirectors()` / `episode.getWriters()`; si nasconde se entrambi vuoti. |
+| `CameoCarousel` | [CameoCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/cameo/CameoCarousel.jsx) | `cameos={cameos}` | Mostra i camei e le special guest star classificate da `extractCameosFromGuestStars`; si nasconde se vuoto. |
 | `MediaPreferencesBar` *(fuori scope)* | [MediaPreferencesBar.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaPreferencesBar.jsx) | `target={episode}` | Segnaposto preferenze utente (branch separato, fuori perimetro di questa revisione). |

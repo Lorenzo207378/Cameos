@@ -2,11 +2,10 @@ import PropTypes from 'prop-types';
 import CarouselHeading from '../CarouselHeading.jsx';
 import Carousel from '../Carousel.jsx';
 import MediaCard from './MediaCard.jsx';
-import '../../css/common/carouselControls.css';
-import '../../css/common/text.css';
-import '../../css/media/mediaCarousel.css';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
+import { getMediaTargetKey } from '../../utils/media/mediaReference.js';
+import '../../css/media/mediaCarousel.css';
 
 const SKELETON_INDICES = [0, 1, 2, 3, 4, 5, 6, 7];
 /** @type {Array<any>} */
@@ -14,8 +13,8 @@ const EMPTY_ITEMS = [];
 
 /**
  * MediaCarousel
- * Carosello orizzontale scrollabile di card multimediali (film o serie).
- * Supporta navigazione verso la categoria e paginazione on-demand allo scorrimento (infinite horizontal scroll).
+ * Carosello orizzontale scrollabile di card multimediali (film, serie, stagioni o episodi).
+ * Supporta navigazione verso la categoria, errori con retry e paginazione on-demand.
  * @param {Object} props
  * @param {string} props.title
  * @param {string} [props.subtitle]
@@ -35,16 +34,16 @@ const EMPTY_ITEMS = [];
  */
 export default function MediaCarousel({
   title,
-  subtitle = undefined,
-  categoryKey = undefined,
-  titleLink = undefined,
+  subtitle,
+  categoryKey,
+  titleLink,
   items = EMPTY_ITEMS,
   type = 'movie',
   rows = 1,
   upcoming = false,
   showRating = true,
-  onLoadMore = undefined,
-  onRetry = undefined,
+  onLoadMore,
+  onRetry,
   hasMore = false,
   isLoadingMore = false,
   loading = false,
@@ -53,22 +52,23 @@ export default function MediaCarousel({
   const { t } = useTranslation();
 
   const targetLink = categoryKey ? APP_ROUTES.category(type, categoryKey) : titleLink;
+  const retry = hasMore && onLoadMore ? onLoadMore : onRetry;
 
-  if (!items?.length) {
-    if (!loading && !error) return null;
+  if (!items.length) {
+    if (!loading && !error && !(hasMore && onLoadMore)) return null;
     return (
       <section className="media-carousel" aria-busy={loading} data-catalog-loading={loading && !error}>
         <CarouselHeading title={title} subtitle={subtitle} titleLink={targetLink} />
         {error ? (
           <div className="d-flex flex-column align-items-start gap-2 py-2" role="alert">
             <p className="text-warning mb-0">{t('common.error')}</p>
-            {onRetry && (
-              <button type="button" className="btn btn-outline-success rounded-pill" onClick={onRetry}>
+            {retry && (
+              <button type="button" className="btn btn-outline-success rounded-pill" onClick={retry}>
                 {t('common.retry')}
               </button>
             )}
           </div>
-        ) : (
+        ) : loading ? (
           <>
             <span role="status" className="visually-hidden">{t('common.loading')}</span>
             <div className="catalog-placeholder-track d-flex overflow-hidden" aria-hidden="true">
@@ -80,38 +80,58 @@ export default function MediaCarousel({
               ))}
             </div>
           </>
+        ) : (
+          <div className="py-2">
+            <button
+              type="button"
+              className="btn btn-outline-success rounded-pill d-inline-flex align-items-center gap-2"
+              onClick={onLoadMore}
+              disabled={isLoadingMore}
+            >
+              {isLoadingMore && <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true" />}
+              {isLoadingMore ? t('common.loading') : t('search.more')}
+            </button>
+          </div>
         )}
       </section>
     );
   }
 
   return (
-    <Carousel
-      className="media-carousel"
-      headerClassName="align-items-end mb-1"
-      trackClassName={`${rows === 2 ? 'media-carousel-track-two-rows' : 'media-carousel-track'} pt-1 pb-2`}
-      itemCount={items.length}
-      onLoadMore={onLoadMore}
-      hasMore={hasMore}
-      isLoadingMore={isLoadingMore}
-      header={<CarouselHeading title={title} subtitle={subtitle} titleLink={targetLink} />}
-    >
-      {items.map((item, idx) => (
-        <div
-          key={item.targetKey || `${item.mediaType || type}-${item.seriesId ?? item.mediaId ?? item.id ?? idx}-${item.seasonNumber ?? ''}-${item.episodeNumber ?? ''}`}
-          className="media-carousel-item"
-        >
-          <MediaCard
-            item={item}
-            type={type === 'mixed' ? (item.mediaType === 'movie' ? 'movie' : 'tv') : type}
-            showType={type === 'mixed'}
-            showRating={showRating}
-            upcoming={upcoming || Boolean(item.upcoming)}
-          />
+    <>
+      <Carousel
+        className="media-carousel"
+        headerClassName="align-items-end mb-1"
+        trackClassName={`${rows === 2 ? 'media-carousel-track-two-rows' : 'media-carousel-track'} pt-1 pb-2`}
+        itemCount={items.length}
+        onLoadMore={onLoadMore}
+        hasMore={hasMore}
+        isLoadingMore={isLoadingMore}
+        header={<CarouselHeading title={title} subtitle={subtitle} titleLink={targetLink} />}
+      >
+        {items.map((item) => (
+          <div key={getMediaTargetKey(item)} className="media-carousel-item">
+            <MediaCard
+              item={item}
+              showType={type === 'mixed'}
+              showRating={showRating}
+              upcoming={upcoming}
+            />
+          </div>
+        ))}
+      </Carousel>
+
+      {error && (
+        <div className="d-flex align-items-center gap-2 mt-1 mb-3" role="alert">
+          <span className="text-warning small">{t('common.error')}</span>
+          {retry && (
+            <button type="button" className="btn btn-sm btn-outline-success rounded-pill" onClick={retry}>
+              {t('common.retry')}
+            </button>
+          )}
         </div>
-      )
       )}
-    </Carousel>
+    </>
   );
 }
 

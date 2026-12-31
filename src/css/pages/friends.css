@@ -125,6 +125,12 @@
   color: #ffffff;
 }
 
+@media (hover: none), (pointer: coarse), (max-width: 767.98px) {
+  .friends-filter-input {
+    font-size: max(1rem, 16px);
+  }
+}
+
 @media (max-width: 575.98px) {
   .friends-filter-box {
     max-width: 100%;
@@ -217,13 +223,6 @@
   overflow: hidden;
 }
 
-.friends-unified-search {
-  position: relative;
-  width: 100%;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
 .friends-guest-card {
   width: 100%;
   max-width: min(100%, 26rem);
@@ -271,6 +270,7 @@
 }
 
 .navbar-search.friends-searchbar {
+  flex: 0 0 auto;
   width: 100%;
   border-radius: 0.9rem;
   background: rgba(16, 23, 32, 0.78);
@@ -289,6 +289,18 @@
 
 .navbar-search.friends-searchbar .input-navbar::placeholder {
   color: rgba(255, 255, 255, 0.56) !important;
+}
+
+.friends-search-page .navbar-search.friends-searchbar {
+  height: 2.75rem;
+  max-width: none;
+  margin-inline: 0;
+  border-radius: 0.5rem;
+}
+
+.friends-search-page .navbar-search.friends-searchbar .navSearchBar-button {
+  border-radius: calc(0.5rem - 1px) 0 0 calc(0.5rem - 1px);
+  font-size: 1rem;
 }
 
 .friends-search-results {
@@ -412,6 +424,13 @@
   }
 }
 
+/* Shared responsive card grid for friends and requests */
+.friends-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+
 /* VIP Pass / Cinema Ticket Card */
 .friend-ticket-glare {
   display: grid;
@@ -433,8 +452,6 @@
 .friend-ticket-card {
   min-width: 0;
   max-width: 100%;
-  container-type: inline-size;
-  container-name: friend-card;
   box-sizing: border-box;
   background: linear-gradient(135deg, rgba(16, 23, 32, 0.94) 0%, rgba(9, 13, 19, 0.98) 100%);
   border: 1px solid rgba(255, 255, 255, 0.11);
@@ -502,18 +519,6 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-}
-
-.friend-premiere-badge {
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #fbbf24;
-  background: rgba(245, 158, 11, 0.14);
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  border-radius: 999px;
-  padding: 0.12rem 0.45rem;
 }
 
 .friend-remove-icon-btn {

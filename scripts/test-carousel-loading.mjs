@@ -481,11 +481,12 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
         )))))));
 };
 window.mountFriendsLayoutFixture = async () => {
-  const [{ default: Friends }, { default: SearchFriends }, { socialRepository }, { User }, { NetworkProvider }] = await Promise.all([
+  const [{ default: Friends }, { default: SearchFriends }, { socialRepository }, { User }, { FriendRequest }, { NetworkProvider }] = await Promise.all([
     import('/src/pages/Friends.jsx'),
     import('/src/pages/SearchFriends.jsx'),
     import('/src/repository/social/SocialRepository.js'),
     import('/src/models/User.js'),
+    import('/src/models/FriendRequest.js'),
     import('/src/contexts/NetworkContext.jsx')
   ]);
   if (!window.__origFriendsRepo) {
@@ -517,7 +518,13 @@ window.mountFriendsLayoutFixture = async () => {
   socialRepository.getIncomingFriendRequests = async () => [];
   socialRepository.getOutgoingFriendRequests = async () => [];
   socialRepository.sendFriendRequest = (fromUid, toUid) => new Promise((resolve) => {
-    window.finishFriendRequest = () => resolve({ id: fromUid + '_' + toUid, fromUid, toUid, toUsername: 'MarcoFound' });
+    window.finishFriendRequest = () => resolve(new FriendRequest({
+      id: fromUid + '_' + toUid,
+      fromUid,
+      toUid,
+      toUsername: 'MarcoFound',
+      createdAt: '2026-04-10T10:00:00.000Z'
+    }));
   });
   socialRepository.searchUsersByUsername = async () => {
     window.__friendsFixtureCounters.searches += 1;
@@ -539,6 +546,219 @@ window.mountFriendsLayoutFixture = async () => {
             h(Route, { path: '/Cameos/friends', element: h(Friends) },
               h(Route, { path: 'search', element: h(SearchFriends) }))
           ))))))));
+};
+window.mountCameoCarouselValidationFixture = async () => {
+  await Promise.all([import('/src/index.css'), import('bootstrap-icons/font/bootstrap-icons.css')]);
+  const { default: CameoCarousel } = await import('/src/components/cameo/CameoCarousel.jsx');
+  const initialCameos = Array.from({ length: 12 }, (_, idx) => new Cameo({
+    id: 500 + idx,
+    name: 'Cameo Actor ' + (idx + 1),
+    character: 'Cameo Role ' + (idx + 1),
+    isUncredited: idx === 0
+  }));
+  function Harness() {
+    const [items, setItems] = useState(initialCameos);
+    const [lang, setLang] = useState('it');
+    window.setCameoItems = setItems;
+    window.setCameoLang = setLang;
+    return h(LanguageProvider, { userProfile: { language: lang } },
+      h('div', { className: 'p-3' }, h(CameoCarousel, { cameos: items }))
+    );
+  }
+  window.restoreCameoCarouselValidation = () => {
+    delete window.setCameoItems;
+    delete window.setCameoLang;
+  };
+  root.render(h(StrictMode, { key: ++generation }, h(MemoryRouter, null, h(Harness))));
+};
+window.mountFriendAvatarValidationFixture = async () => {
+  await import('/src/index.css');
+  const { default: FriendAvatar } = await import('/src/components/friends/FriendAvatar.jsx');
+  function Harness() {
+    const [photoURL, setPhotoURL] = useState(null);
+    window.setAvatarPhoto = setPhotoURL;
+    return h('div', { className: 'p-3' }, h(FriendAvatar, { photoURL, name: 'Mario Rossi', seed: 'u_avatar_1' }));
+  }
+  window.restoreFriendAvatarValidation = () => { delete window.setAvatarPhoto; };
+  root.render(h(StrictMode, { key: ++generation }, h(Harness)));
+};
+window.mountGlareTouchValidationFixture = async ({ emulateTouch }) => {
+  await import('/src/index.css');
+  const { default: GlareHover } = await import('/src/components/reactbits/GlareHover.jsx');
+  const origMatchMedia = window.matchMedia.bind(window);
+  const origResizeObserver = window.ResizeObserver;
+  const origIntersectionObserver = window.IntersectionObserver;
+  const origAdd = EventTarget.prototype.addEventListener;
+  const origRemove = EventTarget.prototype.removeEventListener;
+  const counters = { roCreated: 0, roDisconnected: 0, ioCreated: 0, ioDisconnected: 0, added: 0, removed: 0 };
+  window.__glareCounters = counters;
+  if (emulateTouch) {
+    window.matchMedia = (query) => {
+      if (query.includes('hover: none') || query.includes('pointer: coarse')) {
+        return { matches: true, media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent() { return false; } };
+      }
+      return origMatchMedia(query);
+    };
+  }
+  window.ResizeObserver = class extends origResizeObserver {
+    constructor(cb) { super(cb); counters.roCreated += 1; }
+    disconnect() { counters.roDisconnected += 1; return super.disconnect(); }
+  };
+  window.IntersectionObserver = class extends origIntersectionObserver {
+    constructor(cb, opts) { super(cb, opts); counters.ioCreated += 1; }
+    disconnect() { counters.ioDisconnected += 1; return super.disconnect(); }
+  };
+  EventTarget.prototype.addEventListener = function(type, listener, options) {
+    if (this instanceof HTMLElement && this.classList.contains('glare-hover')) counters.added += 1;
+    return origAdd.call(this, type, listener, options);
+  };
+  EventTarget.prototype.removeEventListener = function(type, listener, options) {
+    if (this instanceof HTMLElement && this.classList.contains('glare-hover')) counters.removed += 1;
+    return origRemove.call(this, type, listener, options);
+  };
+  function Harness() {
+    const [mounted, setMounted] = useState(true);
+    window.unmountGlareValidation = () => setMounted(false);
+    return mounted ? h(GlareHover, { width: '200px', height: '80px', mode: 'hover' }, h('div', null, 'Card')) : null;
+  }
+  window.restoreGlareTouchValidation = () => {
+    window.matchMedia = origMatchMedia;
+    window.ResizeObserver = origResizeObserver;
+    window.IntersectionObserver = origIntersectionObserver;
+    EventTarget.prototype.addEventListener = origAdd;
+    EventTarget.prototype.removeEventListener = origRemove;
+    delete window.unmountGlareValidation;
+    delete window.__glareCounters;
+  };
+  root.render(h(Harness));
+};
+window.mountFriendsFunctionalFixture = async () => {
+  await Promise.all([import('/src/index.css'), import('bootstrap-icons/font/bootstrap-icons.css')]);
+  const [{ default: Friends }, { default: SearchFriends }, { socialRepository }, { User }, { FriendRequest }, { NetworkProvider }] = await Promise.all([
+    import('/src/pages/Friends.jsx'),
+    import('/src/pages/SearchFriends.jsx'),
+    import('/src/repository/social/SocialRepository.js'),
+    import('/src/models/User.js'),
+    import('/src/models/FriendRequest.js'),
+    import('/src/contexts/NetworkContext.jsx')
+  ]);
+  if (!window.__origFriendsFuncRepo) {
+    window.__origFriendsFuncRepo = {
+      getFriendsProfiles: socialRepository.getFriendsProfiles,
+      getIncomingFriendRequests: socialRepository.getIncomingFriendRequests,
+      getOutgoingFriendRequests: socialRepository.getOutgoingFriendRequests,
+      sendFriendRequest: socialRepository.sendFriendRequest,
+      acceptFriendRequest: socialRepository.acceptFriendRequest,
+      rejectFriendRequest: socialRepository.rejectFriendRequest,
+      removeFriend: socialRepository.removeFriend,
+      searchUsersByUsername: socialRepository.searchUsersByUsername
+    };
+  }
+  const state = {
+    acceptCalls: 0,
+    rejectCalls: 0,
+    removeCalls: 0,
+    syncCalls: 0,
+    searchShouldFail: false,
+    slowAccept: false,
+    resolveSlowAccept: null,
+    friendsByUid: {
+      u_a: [
+        new User({ uid: 'fr_1', username: 'giuggiolidaniel', email: 'daniel@cameos.app' }),
+        new User({ uid: 'fr_email_only', username: '', email: 'solo.email@cameos.app' }),
+        new User({ uid: 'fr_long', username: 'AlessandroVerissimoSuperLungo', email: 'alessandro.longusername@verylongunbreakabledomain.example.com' }),
+        new User({ uid: 'fr_4', username: 'Elena Cinema', email: 'elena@cameos.app' })
+      ],
+      u_b: [
+        new User({ uid: 'fr_b1', username: 'NuovoAccountAmico', email: 'nuovo@cameos.app' })
+      ]
+    },
+    incomingByUid: {
+      u_a: [
+        new FriendRequest({ id: 'inc_1', fromUid: 'u_inc_1', toUid: 'u_a', fromUsername: 'ChiaraInvitoLungo', createdAt: '2026-04-10T10:00:00.000Z' }),
+        new FriendRequest({ id: 'inc_2', fromUid: 'u_inc_2', toUid: 'u_a', fromUsername: 'LucaRifiuta', createdAt: '2026-04-11T10:00:00.000Z' })
+      ],
+      u_b: []
+    },
+    outgoingByUid: {
+      u_a: [
+        new FriendRequest({ id: 'out_1', fromUid: 'u_a', toUid: 'u_out_1', toUsername: 'MatteoInviato', createdAt: '2026-04-12T10:00:00.000Z' }),
+        new FriendRequest({ id: 'out_2', fromUid: 'u_a', toUid: 'u_out_2', toUsername: 'SaraRicerca', createdAt: '2026-04-13T10:00:00.000Z' })
+      ],
+      u_b: []
+    }
+  };
+  window.__friendsFuncState = state;
+  socialRepository.getFriendsProfiles = async (uid) => [...(state.friendsByUid[uid] || [])];
+  socialRepository.getIncomingFriendRequests = async (uid) => [...(state.incomingByUid[uid] || [])];
+  socialRepository.getOutgoingFriendRequests = async (uid) => [...(state.outgoingByUid[uid] || [])];
+  socialRepository.searchUsersByUsername = async () => {
+    if (state.searchShouldFail) throw new Error('Search service down');
+    return [
+      new User({ uid: 'fr_1', username: 'giuggiolidaniel', email: 'daniel@cameos.app' }),
+      new User({ uid: 'u_out_2', username: 'SaraRicerca', email: 'sara@cameos.app' }),
+      new User({ uid: 'u_inc_1', username: 'ChiaraInvitoLungo', email: 'chiara@cameos.app' }),
+      new User({ uid: 'u_new_1', username: 'NuovoUtente', email: 'nuovo@cameos.app' })
+    ];
+  };
+  socialRepository.sendFriendRequest = async (fromUid, toUid) => new FriendRequest({
+    id: fromUid + '_' + toUid, fromUid, toUid, toUsername: 'NuovoUtente', createdAt: '2026-04-14T10:00:00.000Z'
+  });
+  socialRepository.acceptFriendRequest = (reqId, uid) => {
+    state.acceptCalls += 1;
+    const finish = () => {
+      const req = (state.incomingByUid[uid] || []).find((r) => r.id === reqId);
+      state.incomingByUid[uid] = (state.incomingByUid[uid] || []).filter((r) => r.id !== reqId);
+      const sender = new User({ uid: req?.fromUid || 'u_inc_1', username: req?.fromUsername || 'ChiaraInvitoLungo' });
+      state.friendsByUid[uid] = [...(state.friendsByUid[uid] || []), sender];
+      return { senderProfile: sender, recipientFriends: state.friendsByUid[uid].map((f) => f.uid) };
+    };
+    if (state.slowAccept) {
+      return new Promise((resolve) => { state.resolveSlowAccept = () => resolve(finish()); });
+    }
+    return Promise.resolve(finish());
+  };
+  socialRepository.rejectFriendRequest = async (reqId, uid) => {
+    state.rejectCalls += 1;
+    state.incomingByUid[uid] = (state.incomingByUid[uid] || []).filter((r) => r.id !== reqId);
+    state.outgoingByUid[uid] = (state.outgoingByUid[uid] || []).filter((r) => r.id !== reqId);
+    return true;
+  };
+  socialRepository.removeFriend = async (uid, friendUid) => {
+    state.removeCalls += 1;
+    state.friendsByUid[uid] = (state.friendsByUid[uid] || []).filter((f) => f.uid !== friendUid);
+    return state.friendsByUid[uid].map((f) => f.uid);
+  };
+  function Harness() {
+    const [activeUid, setActiveUid] = useState('u_a');
+    window.switchFriendsAccount = setActiveUid;
+    const mockUser = new User({ uid: activeUid, username: activeUid === 'u_a' ? 'Lorenzo' : 'AltroUtente' });
+    return h(NetworkProvider, null,
+      h(LanguageProvider, { userProfile: { language: 'it' } },
+        h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, loading: false, logout: async () => {}, syncProfileFriends: () => { state.syncCalls += 1; } } },
+          h(DeviceProvider, null,
+            h('div', { className: 'd-flex flex-column min-vh-100' },
+              h('nav', { className: 'navbar navbar-top-bar sticky-top', style: { height: '56px' } }),
+              h(Routes, null,
+                h(Route, { path: '/Cameos/friends', element: h(Friends) },
+                  h(Route, { path: 'search', element: h(SearchFriends) }))
+              )
+            )
+          )
+        )
+      )
+    );
+  }
+  window.restoreFriendsFunctionalFixture = () => {
+    window.setCameosOffline(null);
+    if (window.__origFriendsFuncRepo) {
+      Object.assign(socialRepository, window.__origFriendsFuncRepo);
+      delete window.__origFriendsFuncRepo;
+    }
+    delete window.__friendsFuncState;
+    delete window.switchFriendsAccount;
+  };
+  root.render(h(StrictMode, { key: ++generation }, h(MemoryRouter, { initialEntries: ['/Cameos/friends'] }, h(Harness))));
 };
 window.mountReviewStarFixture = async () => {
   const [{ default: ReviewSection }, { Review }, { NetworkProvider }, viewModels] = await Promise.all([
@@ -3415,6 +3635,281 @@ try {
     await evaluate('window.restoreFriendsLayoutFixture()');
   }
   console.log('PASS Friends.jsx fixed two-section split layout matching Profile.jsx with independent scroll and user-search placeholder');
+
+  // CameoCarousel, FriendAvatar, GlareHover, and Friends full functional + 9-viewport responsive validation
+  await viewport(1280, 720);
+  await evaluate('window.mountCameoCarouselValidationFixture()');
+  await until('document.querySelectorAll(".cast-card").length === 12', 'CameoCarousel must render 12 cameos');
+  try {
+    const cameoInitial = await evaluate(`(() => {
+      const link = document.querySelectorAll('.cast-card a')[2];
+      link.focus();
+      window.__focusedCameoLink = link;
+      return {
+        title: document.querySelector('h2')?.textContent?.trim(),
+        prevLabel: document.querySelector('.carousel-navigation button:first-child')?.getAttribute('aria-label'),
+        activeHref: document.activeElement?.getAttribute('href')
+      };
+    })()`);
+    assert.equal(cameoInitial.title, 'Camei Presenti');
+    assert.equal(cameoInitial.prevLabel, 'Scorri indietro camei');
+    await evaluate('window.setCameoItems((prev) => [prev[2], ...prev.filter((_, i) => i !== 2)])');
+    await until('document.querySelector(".cast-card a")?.getAttribute("href") === "/Cameos/person/502"', 'CameoCarousel must reorder cards');
+    const cameoAfterReorder = await evaluate(`({
+      sameNode: document.querySelector('.cast-card a') === window.__focusedCameoLink,
+      focusKept: document.activeElement === window.__focusedCameoLink
+    })`);
+    assert.equal(cameoAfterReorder.sameNode, true, 'Stable cameo.id key must preserve DOM node across reorder');
+    assert.equal(cameoAfterReorder.focusKept, true, 'Stable cameo.id key must preserve keyboard focus across reorder');
+    await evaluate('window.setCameoLang("en")');
+    await until('document.querySelector("h2")?.textContent?.trim() === "Cameos Present"', 'CameoCarousel must react to language change');
+    assert.equal(await evaluate('document.querySelector(".carousel-navigation button:first-child")?.getAttribute("aria-label")'), 'Scroll previous cameos');
+    await evaluate('document.querySelector(".carousel-navigation button:last-child").click()');
+    await until('(document.querySelector(".cast-carousel-track")?.scrollLeft || 0) > 0', 'CameoCarousel next button must scroll track');
+    await evaluate('window.setCameoItems([])');
+    await until('document.querySelectorAll(".cast-card").length === 0 && !document.querySelector("h2")', 'Empty CameoCarousel must render null');
+  } finally {
+    await evaluate('delete window.__focusedCameoLink; window.restoreCameoCarouselValidation()');
+  }
+
+  await evaluate('window.mountFriendAvatarValidationFixture()');
+  await until('document.querySelector(".friend-avatar-monogram")?.textContent === "MR"', 'FriendAvatar without photoURL must render monogram');
+  try {
+    await evaluate('window.setAvatarPhoto("http://127.0.0.1:1/nonexistent-avatar.png")');
+    await until('Boolean(document.querySelector(".friend-avatar-monogram")) && !document.querySelector(".friend-avatar-img")', 'FriendAvatar must fall back to monogram on broken image');
+    const validSvg = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#10b981"/></svg>');
+    await evaluate(`window.setAvatarPhoto(${JSON.stringify(validSvg)})`);
+    await until('Boolean(document.querySelector(".friend-avatar-img")) && !document.querySelector(".friend-avatar-monogram")', 'FriendAvatar must recover when photoURL changes to valid image');
+  } finally {
+    await evaluate('window.restoreFriendAvatarValidation()');
+  }
+
+  await evaluate('window.mountGlareTouchValidationFixture({ emulateTouch: true })');
+  await until('Boolean(document.querySelector(".glare-hover"))', 'GlareHover touch fixture must mount');
+  try {
+    const touchGlare = await evaluate('window.__glareCounters');
+    assert.deepEqual(touchGlare, { roCreated: 0, roDisconnected: 0, ioCreated: 0, ioDisconnected: 0, added: 0, removed: 0 }, 'GlareHover mode="hover" on touch must register 0 observers and 0 listeners');
+  } finally {
+    await evaluate('window.restoreGlareTouchValidation()');
+  }
+
+  await evaluate('window.mountGlareTouchValidationFixture({ emulateTouch: false })');
+  await until('window.__glareCounters.roCreated === 1 && window.__glareCounters.ioCreated === 1 && window.__glareCounters.added === 5', 'GlareHover on desktop must initialize observers and 5 listeners');
+  try {
+    await evaluate('window.unmountGlareValidation()');
+    await until('!document.querySelector(".glare-hover")', 'GlareHover desktop fixture must unmount');
+    const desktopCleanup = await evaluate('window.__glareCounters');
+    assert.equal(desktopCleanup.roDisconnected, desktopCleanup.roCreated, 'GlareHover must disconnect ResizeObserver on unmount');
+    assert.equal(desktopCleanup.ioDisconnected, desktopCleanup.ioCreated, 'GlareHover must disconnect IntersectionObserver on unmount');
+    assert.equal(desktopCleanup.removed, desktopCleanup.added, 'GlareHover must remove all event listeners on unmount');
+  } finally {
+    await evaluate('window.restoreGlareTouchValidation()');
+  }
+
+  await viewport(1440, 820);
+  await evaluate('window.mountFriendsFunctionalFixture()');
+  await until('document.querySelectorAll(".friend-ticket-card").length === 4', 'Friends functional fixture must render 4 friends');
+  try {
+    // 1. Email-only friend must not duplicate email in subtitle; ConfirmDialog must show email in italics
+    const emailCardState = await evaluate(`(() => {
+      const cards = [...document.querySelectorAll('.friend-ticket-card')];
+      const emailCard = cards.find((c) => c.querySelector('.friend-card-name')?.textContent?.includes('solo.email@cameos.app'));
+      return {
+        found: Boolean(emailCard),
+        hasSubtitle: Boolean(emailCard?.querySelector('.friend-card-meta'))
+      };
+    })()`);
+    assert.equal(emailCardState.found, true, 'Email-only friend must display email as name');
+    assert.equal(emailCardState.hasSubtitle, false, 'Email-only friend must not duplicate email in subtitle');
+
+    await evaluate(`(() => {
+      const card = [...document.querySelectorAll('.friend-ticket-card')].find((c) => c.querySelector('.friend-card-name')?.textContent?.includes('solo.email@cameos.app'));
+      card.querySelector('.friend-ticket-actions button').click();
+    })()`);
+    await until('Boolean(document.querySelector("dialog.confirm-dialog-backdrop[open]"))', 'Clicking remove friend must open ConfirmDialog');
+    const dialogMetrics = await evaluate(`(() => {
+      const dialog = document.querySelector('dialog.confirm-dialog-backdrop');
+      const card = dialog.querySelector('.confirm-dialog-card');
+      const msg = dialog.querySelector('.confirm-dialog-message');
+      const em = msg.querySelector('em');
+      const [yesBtn, noBtn] = [...dialog.querySelectorAll('.confirm-dialog-btn')];
+      const nav = document.querySelector('.navbar-top-bar');
+      const bg = getComputedStyle(card).backgroundColor;
+      const alphaMatch = bg.match(/rgba\\([^,]+,[^,]+,[^,]+,\\s*([0-9.]+)\\)/);
+      return {
+        emText: em?.textContent,
+        backdropBg: getComputedStyle(dialog).backgroundColor,
+        cardOpaque: !alphaMatch || Number(alphaMatch[1]) === 1,
+        belowNav: card.getBoundingClientRect().top >= nav.getBoundingClientRect().bottom - 1,
+        buttonsBelowMsg: yesBtn.getBoundingClientRect().top >= msg.getBoundingClientRect().bottom - 1,
+        buttonsSideBySide: Math.abs(yesBtn.getBoundingClientRect().top - noBtn.getBoundingClientRect().top) <= 1,
+        yesText: yesBtn.textContent.trim(),
+        noText: noBtn.textContent.trim()
+      };
+    })()`);
+    assert.equal(dialogMetrics.emText, 'solo.email@cameos.app', 'ConfirmDialog must identify email-only friend by email in italics');
+    assert.equal(dialogMetrics.backdropBg, 'rgba(0, 0, 0, 0)', 'ConfirmDialog backdrop must stay transparent');
+    assert.equal(dialogMetrics.cardOpaque, true, 'ConfirmDialog card must be 100% opaque');
+    assert.equal(dialogMetrics.belowNav, true, 'ConfirmDialog must sit below .navbar-top-bar');
+    assert.equal(dialogMetrics.buttonsBelowMsg, true, 'ConfirmDialog buttons must sit below the message body');
+    assert.equal(dialogMetrics.buttonsSideBySide, true, 'ConfirmDialog buttons must sit side-by-side');
+    assert.equal(dialogMetrics.yesText, 'Sì');
+    assert.equal(dialogMetrics.noText, 'No');
+
+    // 2. Going offline while ConfirmDialog is open must clear pendingConfirm so it never reappears on reconnect
+    await evaluate('window.setCameosOffline(true)');
+    await until('!document.querySelector("dialog.confirm-dialog-backdrop[open]")', 'Offline mode must dismiss ConfirmDialog');
+    await evaluate('window.setCameosOffline(false)');
+    await until('document.querySelectorAll(".friend-ticket-card").length === 4', 'Reconnection must restore Friends list');
+    assert.equal(await evaluate('Boolean(document.querySelector("dialog.confirm-dialog-backdrop[open]"))'), false, 'ConfirmDialog must not reappear after reconnect');
+
+    // 3. Local filter: no-results state + reset on tab switch
+    await evaluate(`(() => {
+      const input = document.querySelector('.friends-filter-input');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, 'nessuno_match_xyz');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await until('Boolean(document.querySelector(".friends-editorial-empty")) && document.querySelector(".friends-section-count")?.textContent === "(0)"', 'Unmatched filter must show empty filtered state and (0)');
+    await evaluate(`[...document.querySelectorAll('.friends-tab-btn')].find((b) => b.textContent.includes('Richieste Ricevute')).click()`);
+    await until('document.querySelectorAll(".friend-ticket-incoming").length === 2', 'Incoming tab must render 2 incoming requests');
+
+    // 4. Incoming request date formatting, slow accept disabled state (buttons + ClickSpark), and reject
+    const incomingDate = await evaluate('document.querySelector(".friend-ticket-incoming .friend-card-meta")?.textContent');
+    assert.ok(incomingDate && incomingDate.includes('10/04/2026') && !incomingDate.includes('—'), `Incoming request must show formatted date (got ${incomingDate})`);
+    await evaluate('window.__friendsFuncState.slowAccept = true');
+    await evaluate('document.querySelector(".friend-ticket-incoming .btn-success").click()');
+    await until('document.querySelector(".friend-ticket-incoming .btn-success")?.disabled === true', 'Slow accept must disable FriendCard action buttons');
+    const disabledWhileLoading = await evaluate(`(() => {
+      const btns = [...document.querySelectorAll('.friend-ticket-incoming .friend-ticket-actions button')];
+      const allDisabled = btns.length === 4 && btns.every((b) => b.disabled);
+      const acceptBtn = document.querySelector('.friend-ticket-incoming .btn-success');
+      const sparkHost = acceptBtn.parentElement;
+      const canvasesBefore = sparkHost.querySelectorAll('canvas').length;
+      sparkHost.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 0, clientX: 10, clientY: 10 }));
+      acceptBtn.click();
+      return { allDisabled, canvasesAdded: sparkHost.querySelectorAll('canvas').length - canvasesBefore, acceptCalls: window.__friendsFuncState.acceptCalls };
+    })()`);
+    assert.equal(disabledWhileLoading.allDisabled, true, 'All FriendCard buttons must disable during in-flight write');
+    assert.equal(disabledWhileLoading.canvasesAdded, 0, 'Disabled ClickSpark must not spawn sparks during in-flight write');
+    assert.equal(disabledWhileLoading.acceptCalls, 1, 'Disabled Accept button must ignore repeated clicks');
+    await evaluate('window.__friendsFuncState.resolveSlowAccept()');
+    await until('document.querySelectorAll(".friend-ticket-incoming").length === 1', 'Resolving accept must remove incoming request');
+    assert.equal(await evaluate('window.__friendsFuncState.syncCalls'), 1, 'Accept must call syncProfileFriends');
+    await evaluate('document.querySelector(".friend-ticket-incoming .btn-outline-danger").click()');
+    await until('Boolean(document.querySelector(".friends-editorial-empty"))', 'Rejecting remaining incoming request must empty incoming tab without dialog');
+
+    // 5. Outgoing cancel confirmation in FriendRequestList AND uniform confirmation in SearchUsers
+    await evaluate(`[...document.querySelectorAll('.friends-tab-btn')].find((b) => b.textContent.includes('Richieste Inviate')).click()`);
+    await until('document.querySelectorAll(".friend-ticket-outgoing").length === 2', 'Outgoing tab must render 2 outgoing requests');
+    await evaluate('document.querySelector(".friend-ticket-outgoing .friend-ticket-actions button").click()');
+    await until('Boolean(document.querySelector("dialog.confirm-dialog-backdrop[open]"))', 'Cancelling from FriendRequestList must open ConfirmDialog');
+    await evaluate('document.querySelectorAll("dialog.confirm-dialog-backdrop .confirm-dialog-btn")[1].click()');
+    await until('!document.querySelector("dialog.confirm-dialog-backdrop[open]")', 'Clicking No must dismiss dialog without cancelling');
+    assert.equal(await evaluate('document.querySelectorAll(".friend-ticket-outgoing").length'), 2);
+    await evaluate('document.querySelector(".friend-ticket-outgoing .friend-ticket-actions button").click()');
+    await until('Boolean(document.querySelector("dialog.confirm-dialog-backdrop[open]"))', 'Re-clicking cancel must open ConfirmDialog');
+    await evaluate('document.querySelectorAll("dialog.confirm-dialog-backdrop .confirm-dialog-btn")[0].click()');
+    await until('document.querySelectorAll(".friend-ticket-outgoing").length === 1', 'Confirming Sì must cancel outgoing request');
+
+    // SearchUsers: error alert, then search results -> cancel outgoing via ConfirmDialog, remove friend via ConfirmDialog
+    await evaluate('window.__friendsFuncState.searchShouldFail = true');
+    await evaluate(`(() => {
+      const input = document.querySelector('.friends-search-panel .friends-searchbar .input-navbar');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, 'test');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await evaluate('document.querySelector(".friends-search-panel .friends-searchbar .navSearchBar-button").click()');
+    await until('Boolean(document.querySelector(".friends-search-results [role=alert]"))', 'Search error must display alert in SearchUsers');
+
+    await evaluate('window.__friendsFuncState.searchShouldFail = false');
+    await evaluate('document.querySelector(".friends-search-panel .friends-searchbar .navSearchBar-button").click()');
+    await until('document.querySelectorAll(".friends-search-result-row").length === 4', 'SearchUsers must display 4 mocked results');
+    await evaluate(`(() => {
+      const row = [...document.querySelectorAll('.friends-search-result-row')].find((r) => r.textContent.includes('SaraRicerca'));
+      row.querySelector('button').click();
+    })()`);
+    await until('Boolean(document.querySelector("dialog.confirm-dialog-backdrop[open]"))', 'Cancelling outgoing request from SearchUsers must open same ConfirmDialog');
+    await evaluate('document.querySelectorAll("dialog.confirm-dialog-backdrop .confirm-dialog-btn")[0].click()');
+    await until('document.querySelectorAll(".friend-ticket-outgoing").length === 0', 'Confirming cancel from SearchUsers must remove outgoing request');
+
+    await evaluate(`(() => {
+      const row = [...document.querySelectorAll('.friends-search-result-row')].find((r) => r.textContent.includes('giuggiolidaniel'));
+      row.querySelector('button').click();
+    })()`);
+    await until('document.querySelector("dialog.confirm-dialog-backdrop em")?.textContent === "giuggiolidaniel"', 'Clicking Amici pill in SearchUsers must open ConfirmDialog with italic username');
+    await evaluate('document.querySelectorAll("dialog.confirm-dialog-backdrop .confirm-dialog-btn")[0].click()');
+    await until('!document.querySelector("dialog.confirm-dialog-backdrop[open]") && window.__friendsFuncState.removeCalls === 1', 'Confirming remove from SearchUsers must remove friend');
+
+    // Return to Friends tab -> verify local filter was reset on unmount/remount
+    await evaluate(`[...document.querySelectorAll('.friends-tab-btn')].find((b) => b.textContent.includes('I Tuoi Amici')).click()`);
+    await until('document.querySelector(".friends-filter-input")?.value === "" && document.querySelectorAll(".friend-ticket-card").length === 4', 'Switching back to Friends tab must reset local filter');
+
+    // 6. Responsive 9-viewport geometric check (§12.4: 320, 375, 390, 768, 820, 992, 1200, 1440, 1920)
+    for (const width of [320, 375, 390, 768, 820, 992, 1200, 1440, 1920]) {
+      await viewport(width, 800);
+      await sleep(80);
+      const geo = await evaluate(`(() => {
+        const cards = [...document.querySelectorAll('.friend-ticket-card')];
+        const cardOverflow = cards.some((c) => c.scrollWidth > c.clientWidth + 1 || c.getBoundingClientRect().right > window.innerWidth + 1);
+        const minNameWidth = Math.min(...cards.map((c) => c.querySelector('.friend-card-name').getBoundingClientRect().width));
+        const rows = new Set(cards.map((c) => Math.round(c.getBoundingClientRect().top)));
+        const cols = Math.max(...[...rows].map((top) => cards.filter((c) => Math.abs(Math.round(c.getBoundingClientRect().top) - top) <= 2).length));
+        const filterFont = parseFloat(getComputedStyle(document.querySelector('.friends-filter-input')).fontSize) || 0;
+        const searchBar = document.querySelector('.friends-search-panel .friends-searchbar');
+        const header = document.querySelector('.friends-search-header');
+        return {
+          docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          cardOverflow,
+          minNameWidth: Math.round(minNameWidth),
+          cols,
+          filterFont,
+          searchBarHeight: searchBar ? Math.round(searchBar.getBoundingClientRect().height) : null,
+          headerDisplay: header ? getComputedStyle(header).display : null
+        };
+      })()`);
+      assert.ok(geo.docOverflow <= 1, `No horizontal overflow at ${width}px (got ${geo.docOverflow}px)`);
+      assert.equal(geo.cardOverflow, false, `FriendCard with long unbreakable email must not overflow at ${width}px`);
+      assert.ok(geo.minNameWidth >= 150, `FriendCard text column must stay generously readable at ${width}px (got ${geo.minNameWidth}px)`);
+      if (width < 768) {
+        assert.ok(geo.filterFont >= 16, `Filter input font-size must be >= 16px at ${width}px (got ${geo.filterFont}px)`);
+        assert.equal(geo.cols, 1, `Mobile ${width}px must render 1 column`);
+      } else {
+        assert.equal(geo.headerDisplay, 'flex', `SearchUsers header must display flex at ${width}px`);
+        assert.ok(geo.searchBarHeight >= 30 && geo.searchBarHeight <= 48, `SearchBar height must stay compact at ${width}px (got ${geo.searchBarHeight}px)`);
+      }
+    }
+
+    // Mobile SearchFriends: check header hidden via d-none d-md-flex and SearchBar height intact
+    await viewport(375, 812);
+    await until('Boolean(document.querySelector(".friends-mobile-search-btn"))', 'Mobile viewport must render SearchFriends button');
+    await evaluate('document.querySelector(".friends-mobile-search-btn").click()');
+    await until('Boolean(document.querySelector(".friends-search-page .friends-searchbar"))', 'Mobile SearchFriends must mount');
+    const mobileSearchGeo = await evaluate(`(() => {
+      const header = document.querySelector('.friends-search-page .friends-search-header');
+      const bar = document.querySelector('.friends-search-page .friends-searchbar');
+      return {
+        headerDisplay: header ? getComputedStyle(header).display : null,
+        barHeight: Math.round(bar.getBoundingClientRect().height),
+        barRadius: getComputedStyle(bar).borderRadius,
+        docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
+      };
+    })()`);
+    assert.equal(mobileSearchGeo.headerDisplay, 'none', 'SearchUsers header must be hidden on mobile via d-none d-md-flex');
+    assert.ok(mobileSearchGeo.barHeight >= 40 && mobileSearchGeo.barHeight <= 48, `Mobile SearchFriends SearchBar height must be ~44px (got ${mobileSearchGeo.barHeight}px)`);
+    assert.equal(mobileSearchGeo.barRadius, '8px', 'Mobile SearchFriends SearchBar radius must be 0.5rem (8px)');
+    assert.ok(mobileSearchGeo.docOverflow <= 1, 'Mobile SearchFriends must have no horizontal overflow');
+
+    // 7. Account switch must remount FriendsContent and load new account friends cleanly
+    await evaluate('document.querySelector(".friends-search-page .back-btn").click()');
+    await until('Boolean(document.querySelector(".friends-tabs-bar"))', 'Back must return to Friends');
+    await evaluate('window.switchFriendsAccount("u_b")');
+    await until('document.querySelectorAll(".friend-ticket-card").length === 1 && document.querySelector(".friend-card-name")?.textContent === "NuovoAccountAmico"', 'Account switch must reset FriendsContent and load new user friends');
+  } finally {
+    await evaluate('window.restoreFriendsFunctionalFixture()');
+  }
+  console.log('PASS CameoCarousel, FriendAvatar, GlareHover, Friends/FriendRequestList/SearchUsers/ConfirmDialog functional and 9-viewport checks');
 
   // Verify Movies.jsx and TVSeries.jsx no longer mount ReviewSection, and verify ReviewSection delete + hover padding + star click toggle
   await viewport(1280, 760);

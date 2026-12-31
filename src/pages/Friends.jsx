@@ -7,14 +7,13 @@ import { useNetwork } from '../contexts/NetworkContext.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useSocialViewModel } from '../viewmodel/useViewModel.js';
 import { useElementOuterHeight, useGoBack } from '../utils/dom/domUtils.js';
-import { filterAndRankByQuery } from '../utils/media/search.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import SpotlightCard from '../components/reactbits/SpotlightCard.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import SearchUsers from '../components/friends/SearchUsers.jsx';
 import FriendsList from '../components/friends/FriendsList.jsx';
-import IncomingFriendRequestList from '../components/friends/IncomingFriendRequestList.jsx';
-import OutgoingFriendRequestList from '../components/friends/OutgoingFriendRequestList.jsx';
+import FriendRequestList from '../components/friends/FriendRequestList.jsx';
 import '../css/common/text.css';
 import '../css/common/elements.css';
 import '../css/common/carouselControls.css';
@@ -76,8 +75,14 @@ function FriendsContent({ uid }) {
   } = useSocialViewModel();
   const { activeUid, friendsProfiles, incomingRequests, outgoingRequests, loading, error } = social;
   const [activeTab, setActiveTab] = useState('friends');
-  const [friendFilter, setFriendFilter] = useState('');
   const [feedback, setFeedback] = useState(/** @type {{message: string, variant: string}|null} */ (null));
+  const [pendingConfirm, setPendingConfirm] = useState(
+    /** @type {{ type: 'removeFriend', uid: string, name: string } | { type: 'cancelRequest', id: string } | null} */ (null)
+  );
+
+  if (isOffline && pendingConfirm) {
+    setPendingConfirm(null);
+  }
 
   useEffect(() => {
     if (!isOffline) void loadSocialData(uid);
@@ -113,16 +118,30 @@ function FriendsContent({ uid }) {
     }
   };
 
-  const handleCancelOutgoing = (id) => handleDiscardRequest(id, t('social.cancelledRequestMsg'));
+  const handleRejectRequest = (requestId) => handleDiscardRequest(requestId, t('social.rejectedRequestMsg'));
 
-  const handleRemoveFriend = async (friendUid) => {
-    if (loading) return;
+  const handleCancelOutgoing = (requestId) => {
+    if (loading || isOffline) return;
+    setPendingConfirm({ type: 'cancelRequest', id: requestId });
+  };
+
+  const handleRemoveFriend = (friendUid) => {
+    if (loading || isOffline) return;
     const friend = friendsProfiles.find((f) => f.uid === friendUid);
-    const name = friend?.username || t('social.friendFallback');
-    if (!window.confirm(formatTranslation(t('social.removeFriendConfirm'), { name }))) return;
+    const name = friend?.username || friend?.email || friendUid;
+    setPendingConfirm({ type: 'removeFriend', uid: friendUid, name });
+  };
 
+  const handleConfirmAction = async () => {
+    if (!pendingConfirm || loading || isOffline) return;
+    const action = pendingConfirm;
+    setPendingConfirm(null);
+    if (action.type === 'cancelRequest') {
+      await handleDiscardRequest(action.id, t('social.cancelledRequestMsg'));
+      return;
+    }
     setFeedback(null);
-    const updated = await removeFriend(uid, friendUid);
+    const updated = await removeFriend(uid, action.uid);
     if (updated) {
       syncProfileFriends(uid, updated);
       setFeedback({ message: t('social.friendRemovedMsg'), variant: 'secondary' });
@@ -169,14 +188,23 @@ function FriendsContent({ uid }) {
       onRemoveFriend={handleRemoveFriend}
     />
   );
-  const searchPage = useOutlet(<>{status}{searchPanel}</>);
-  if (searchPage) return searchPage;
-
-  const filteredFriends = filterAndRankByQuery(
-    friendsProfiles,
-    friendFilter,
-    (f) => [f.username, f.email]
+  const [beforeRemoveName, afterRemoveName = ''] = formatTranslation(
+    t('social.removeFriendConfirm'),
+    { name: '{name}' }
+  ).split('{name}');
+  const confirmMessage = pendingConfirm?.type === 'removeFriend'
+    ? <>{beforeRemoveName}<em>{pendingConfirm.name}</em>{afterRemoveName}</>
+    : `${t('social.cancelRequestBtn')}?`;
+  const confirmDialog = (
+    <ConfirmDialog
+      isOpen={Boolean(pendingConfirm) && ready}
+      message={confirmMessage}
+      onConfirm={() => void handleConfirmAction()}
+      onCancel={() => setPendingConfirm(null)}
+    />
   );
+  const searchPage = useOutlet(<>{status}{searchPanel}</>);
+  if (searchPage) return <>{searchPage}{confirmDialog}</>;
 
   const tabs = [
     {
@@ -267,26 +295,29 @@ function FriendsContent({ uid }) {
 
               {activeTab === 'friends' && (
                 <FriendsList
-                  friendsList={filteredFriends}
-                  filterQuery={friendFilter}
-                  onFilterChange={setFriendFilter}
+                  friends={friendsProfiles}
                   onRemoveFriend={handleRemoveFriend}
                   searchRoute={isMobile ? APP_ROUTES.friendsSearch : undefined}
+                  disabled={loading}
                 />
               )}
 
               {activeTab === 'incoming' && (
-                <IncomingFriendRequestList
-                  incomingRequests={incomingRequests}
-                  onAcceptRequest={handleAcceptRequest}
-                  onRejectRequest={(reqId) => handleDiscardRequest(reqId, t('social.rejectedRequestMsg'))}
+                <FriendRequestList
+                  requests={incomingRequests}
+                  variant="incoming"
+                  onAccept={handleAcceptRequest}
+                  onDismiss={handleRejectRequest}
+                  disabled={loading}
                 />
               )}
 
               {activeTab === 'outgoing' && (
-                <OutgoingFriendRequestList
-                  outgoingRequests={outgoingRequests}
-                  onCancelOutgoing={handleCancelOutgoing}
+                <FriendRequestList
+                  requests={outgoingRequests}
+                  variant="outgoing"
+                  onDismiss={handleCancelOutgoing}
+                  disabled={loading}
                 />
               )}
             </>
@@ -299,6 +330,7 @@ function FriendsContent({ uid }) {
           </div>
         )}
       </div>
+      {confirmDialog}
     </div>
   );
 }

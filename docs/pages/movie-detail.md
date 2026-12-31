@@ -147,7 +147,6 @@ flowchart TD
 | `useDevice()` | `const { isMobile } = useDevice()` | Alterna `MediaProvidersSection` inline (desktop) vs modale + pulsante mobile nella barra azioni, e adatta spaziatura/titolo sezione recensioni. |
 | `useMovieViewModel({ language })` | Destrutturati `selectedMovie`, `requestedMovieId`, `movieError`, `isMovieLoading`, `loadMovieDetails` | Sottoscrive `sharedMovieVM` in modo tearing-safe, filtrando `movieError` rispetto a `requestedMovieId === id` e passando solo i campi usati alle dipendenze di hook e callback. |
 | `useCameoViewModel({ language })` | Destrutturato `getMovieCastAndCameos` | Espone cast filtrato e camei derivati dal ViewModel mantenendo la View puramente presentazionale. |
-| `useState` | `isProvidersModalOpen` | Controlla la modale dei provider. |
 | `useCallback` (`refreshMovie`) | Deps: `[id, normalizedLang, loadMovieDetails]` | Ricarica il dettaglio del film (`force = false` per refresh da cache dopo modifica recensione, `force = true` per retry). |
 | `useEffect` (fetch iniziale / cambio lingua) | Deps: `[id, refreshMovie]` | Avvia `refreshMovie()` al mount, al cambio `id` e al cambio lingua (delegando a `MovieRepository` il lookup TTL per lingua). |
 | `useMemo` (`cast`, `cameos`) | Deps: `[movie, normalizedLang, getMovieCastAndCameos]` | Ricalcola in memoria `{ cast, cameos }` disgiunti solo quando cambia `movie` o la lingua attiva. |
@@ -164,12 +163,12 @@ flowchart TD
 
 ### 2.3 Componenti e Parametri (Props)
 
-#### 1. `DetailBackdrop` ([MediaDetailLayout.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetailLayout.jsx)) e `PageNotFound` ([PageNotFound.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx))
+#### 1. `DetailBackdrop` ([DetailBackdrop.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/DetailBackdrop.jsx)) e `PageNotFound` ([PageNotFound.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx))
 Componenti condivisi tra `MovieDetail.jsx`, `TVSeriesDetail.jsx` e `TVSeriesEpisodeDetail.jsx` (con `PageNotFound` usata uniformemente in tutta l'app per 404 ed errori full-page).
 
 | Componente | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- | :--- |
-| `DetailBackdrop` | `src` | `string \| null` | `null` | Immagine backdrop full-bleed con overlay gradiente o placeholder scuro |
+| `DetailBackdrop` | `src` | `string` *(obbligatoria)* | — | Immagine backdrop full-bleed con overlay gradiente `::after` |
 | `PageNotFound` | `onRetry` | `() => void` | `undefined` | Senza `onRetry`: vista 404 generica (`Torna alla Home` + `Torna indietro`); con `onRetry`: stato errore `role="alert"` con `Riprova` + `Torna alla Home` + `Torna indietro` |
 
 #### 2. `MediaTrailerCard` ([MediaTrailerCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaTrailerCard.jsx))
@@ -178,8 +177,7 @@ Anteprima compatta (desktop) o pillola (mobile) che apre un `<dialog>` nativo vi
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
 | `media` | `Movie \| Series \| Season \| Episode \| null` | — | Modello sorgente per `getTrailersByPlatform(langKey)` e cover |
-| `placement` | `'corner' \| 'inline'` | `'corner'` | Posizionamento CSS del trigger |
-| `variant` | `'auto' \| 'card'` | `'auto'` | `'auto'` usa la pillola su mobile e la card 16:9 su desktop/tablet; `'card'` forza la card 16:9 su tutti i viewport |
+| `inline` | `boolean` | `false` | `false` = corner (pillola su mobile, card 16:9 su desktop/tablet); `true` = card 16:9 inline su tutti i viewport |
 | `fallbackImage` | `string \| null` | `null` | Immagine di ripiego se backdrop/still non disponibili |
 | `ctaLabel` | `string` | `''` | Etichetta custom (default `t('detail.watchTrailer')`) |
 
@@ -188,16 +186,14 @@ Mostra generi localizzati (`media.getGenres(langKey)`), sinossi espandibile/coll
 
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
-| `media` | `Object` | — | Modello `Movie`, `Series` o `Episode` (include `media.stats` per il rating Cameos). |
-| `type` | `'movie' \| 'tv' \| 'episode'` | `'movie'` | Adatta campi mostrati (anno, durata vs stagioni, rating) |
+| `media` | `Object` | — | Modello `Movie`, `Series` o `Episode` (`media.mediaType` adatta campi mostrati; include `media.stats` per il rating Cameos) |
 
 #### 4. `MediaDetail` ([MediaDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetail.jsx))
 Scheda tecnica laterale (collassabile su mobile) con poster responsive (`buildTmdbSrcSet` + `sizes` + `onError` che azzera `srcset` prima del fallback `IMAGE_PLACEHOLDERS`), titolo originale, data di uscita formattata, durata, lingua originale, budget, incassi, stato localizzato e case di produzione.
 
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
-| `media` | `Object \| null` | — | Modello `Movie`, `Series` o `Episode` |
-| `type` | `'movie' \| 'tv' \| 'episode'` | `'movie'` | Seleziona lo schema di righe tecniche |
+| `media` | `Object \| null` | — | Modello `Movie`, `Series` o `Episode` (`media.mediaType` seleziona lo schema di righe tecniche) |
 
 #### 5. `MediaProvidersSection` ([MediaProvidersSection.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaProvidersSection.jsx)) e `MediaProviders` ([MediaProviders.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaProviders.jsx))
 Visualizza le piattaforme streaming per categoria (`subscription`, `freeStream`, `rent`, `buy`) consumando istanze [WatchProvider](file:///C:/GitHub_Repositories/Cameos/src/models/WatchProvider.js) già normalizzate/reidratate dal modello `Movie`.
@@ -205,14 +201,12 @@ Visualizza le piattaforme streaming per categoria (`subscription`, `freeStream`,
 | Componente | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- | :--- |
 | `MediaProvidersSection` | `media` | `Object` | — | Modello contenente `watchProviders` |
-| `MediaProvidersSection` | `isModal` | `boolean` | `false` | `false` = card inline desktop; `true` = `<dialog>` modale mobile |
-| `MediaProvidersSection` | `isOpen` | `boolean` | `false` | Stato apertura della modale mobile |
-| `MediaProvidersSection` | `onClose` | `() => void` | `undefined` | Callback chiusura modale |
-| `MediaProviders` | `label` | `string` | `''` | Etichetta localizzata della categoria |
-| `MediaProviders` | `badgeClass` | `string` | `'bg-secondary'` | Classe badge Bootstrap |
-| `MediaProviders` | `items` | `Array<WatchProvider>` | `[]` | Lista provider con `displayName` e `getLogoUrl(langKey)` |
+| `MediaProvidersSection` | `isModal` | `boolean` | `false` | `false` = card inline desktop; `true` = pulsante mobile + `<dialog>` via `createPortal` con stato locale |
+| `MediaProviders` | `label` | `string` *(req)* | — | Etichetta localizzata della categoria |
+| `MediaProviders` | `badgeClass` | `string` *(req)* | — | Classe badge Bootstrap |
+| `MediaProviders` | `items` | `Array<WatchProvider>` *(req)* | — | Lista provider con `displayName` e `getLogoUrl()` |
 
 #### 6. `CastCarousel`, `CrewCredits`, `CameoCarousel`
-- **`CastCarousel`** ([CastCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CastCarousel.jsx)): props `{ cast=[], title, limit=20, onLoadMore, hasMore=false, isLoadingMore=false, showRoles=true }`. Renderizza fino a `limit` card [PersonCard](file:///C:/GitHub_Repositories/Cameos/src/components/person/PersonCard.jsx) (`variant="cast"`); usa `t('cast.title')` se `title` non è fornito.
-- **`CrewCredits`** ([CrewCredits.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CrewCredits.jsx)): props `{ directors=[], writers=[], creators=[], className='' }`. Deduplica via `dedupeCrew` e renderizza badge linkati a `/person/:id` (`CreditBadge`).
-- **`CameoCarousel`** ([CameoCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/cameo/CameoCarousel.jsx)): props `{ title, cameos=[], onLoadMore, hasMore=false, isLoadingMore=false }`. Ritorna `null` se non ci sono camei; renderizza avatar circolari `PersonCard` (`variant="cameo"`).
+- **`CastCarousel`** ([CastCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CastCarousel.jsx)): props `{ title, cast, showRoles=true, onLoadMore, hasMore=false, isLoadingMore=false }` (`title` e `cast` obbligatori). Renderizza paginazione locale da 20 elementi (o l'intero array con `onLoadMore`) usando [PersonCard](file:///C:/GitHub_Repositories/Cameos/src/components/person/PersonCard.jsx) (`variant="cast"`).
+- **`CrewCredits`** ([CrewCredits.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CrewCredits.jsx)): props `{ directors=[], writers=[], creators=[] }`. Deduplica via `dedupeCrew` e renderizza badge linkati a `/person/:id`.
+- **`CameoCarousel`** ([CameoCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/cameo/CameoCarousel.jsx)): props `{ cameos }` (array obbligatorio). Ritorna `null` se vuoto; usa `t('cameos.title')`, `t('cameos.scrollPrevious')` e `t('cameos.scrollNext')`, e renderizza avatar circolari `PersonCard` (`variant="cameo"`).

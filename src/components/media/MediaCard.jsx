@@ -1,9 +1,9 @@
 import PropTypes from 'prop-types';
-import { isMediaUpcoming } from '../../utils/media/mediaReference.js';
 import { Link } from 'react-router-dom';
+import { isMediaUpcoming } from '../../utils/media/mediaReference.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
-import { buildTmdbImageUrl, buildTmdbSrcSet, IMAGE_PLACEHOLDERS, resolveImageUrl } from '../../utils/dom/imageUtils.js';
+import { buildTmdbSrcSet, IMAGE_PLACEHOLDERS, resolveImageUrl } from '../../utils/dom/imageUtils.js';
 import '../../css/common/text.css';
 import '../../css/media/mediaCard.css';
 
@@ -15,31 +15,20 @@ const TYPE_BADGE_STYLE = Object.freeze({
 });
 
 /**
- * Determine card kind (`'episode' | 'season' | 'movie' | 'tv'`) from item shape and media type.
+ * Resolve localized title, route, subtitle metadata, and artwork for a normalized media card item.
  * @param {Object<string, any>} item
- * @param {'movie'|'tv'} type
- * @returns {'episode'|'season'|'movie'|'tv'}
+ * @param {{ t: (key: string) => string, formatTranslation: (text: string, params?: Object<string, *>) => string, showType: boolean }} options
  */
-function resolveMediaKind(item, type) {
-  if (item.seriesId && item.episodeNumber !== undefined && item.episodeNumber !== null) return 'episode';
-  if (item.seriesId && item.seasonNumber !== undefined && item.seasonNumber !== null) return 'season';
-  return type === 'movie' ? 'movie' : 'tv';
-}
-
-/**
- * Resolve localized title, route, subtitle metadata, badge, and artwork for a MediaCard item.
- * @param {Object<string, any>} item
- * @param {'movie'|'tv'} type
- * @param {{ t: (key: string) => string, formatTranslation: (text: string, params?: Object<string, *>) => string }} i18n
- */
-function resolveMediaCardData(item, type, { t, formatTranslation }) {
-  const kind = resolveMediaKind(item, type);
+function resolveMediaCardData(item, { t, formatTranslation, showType }) {
+  /** @type {keyof typeof TYPE_BADGE_STYLE} */
+  const kind = item.mediaType;
   const isEpisode = kind === 'episode';
   const mediaId = item.mediaId ?? item.id;
   const fallbackPoster = isEpisode ? IMAGE_PLACEHOLDERS.STILL : IMAGE_PLACEHOLDERS.POSTER;
 
   /** @type {string} */
   let title;
+  let typeLabel = '';
   let seriesTitle = '';
   let episodeTitle = '';
   /** @type {string} */
@@ -49,34 +38,37 @@ function resolveMediaCardData(item, type, { t, formatTranslation }) {
 
   switch (kind) {
     case 'episode': {
+      if (showType) typeLabel = t('detail.episode');
       seriesTitle = item.seriesName || `${t('cards.tvType')} ${item.seriesId}`;
-      episodeTitle = item.name || item.title || formatTranslation(t('detail.episodeLabel'), { number: item.episodeNumber });
+      episodeTitle = item.name || formatTranslation(t('detail.episodeLabel'), { number: item.episodeNumber });
       title = `${seriesTitle} - ${episodeTitle}`;
       detailPath = APP_ROUTES.episode(item.seriesId, item.seasonNumber, item.episodeNumber);
       seasonsInfo = `${formatTranslation(t('detail.seasonLabel'), { number: item.seasonNumber })} • ${formatTranslation(t('detail.episodeLabel'), { number: item.episodeNumber })}`;
       break;
     }
     case 'season': {
+      if (showType) typeLabel = t('detail.season');
       const seasonLabel = formatTranslation(t('detail.seasonLabel'), { number: item.seasonNumber });
-      const resolved = item.seriesName || item.title || item.name || '';
+      const resolved = item.seriesName || item.name || '';
       title = resolved || (item.resolutionError ? `${seasonLabel} · ${t('cards.tvType')} ${item.seriesId}` : '');
       detailPath = APP_ROUTES.seriesOf(item.seriesId, item.seasonNumber);
       seasonsInfo = seasonLabel;
       break;
     }
     case 'movie': {
-      const resolved = item.title || item.name || '';
+      if (showType) typeLabel = t('cards.movieType');
+      const resolved = item.title || '';
       title = resolved || (item.resolutionError ? `${t('cards.movieType')} ${mediaId}` : '');
       detailPath = APP_ROUTES.movie(mediaId);
-      const releaseDate = item.releaseDate || item.release_date || item.firstAirDate || item.first_air_date;
-      seasonsInfo = String(releaseDate || '').slice(0, 4);
+      seasonsInfo = String(item.releaseDate || '').slice(0, 4);
       break;
     }
-    default: {
-      const resolved = item.name || item.title || '';
+    case 'tv': {
+      if (showType) typeLabel = t('cards.tvType');
+      const resolved = item.name || '';
       title = resolved || (item.resolutionError ? `${t('cards.tvType')} ${mediaId}` : '');
       detailPath = APP_ROUTES.seriesOf(mediaId);
-      const year = String(item.firstAirDate || item.first_air_date || '').slice(0, 4);
+      const year = String(item.firstAirDate || '').slice(0, 4);
       const episodeCount = Number(item.episodeCount) || 0;
       if (item.numberOfSeasons) {
         seasonsInfo = formatTranslation(t('slider.seasonsShort'), { count: item.numberOfSeasons });
@@ -90,29 +82,18 @@ function resolveMediaCardData(item, type, { t, formatTranslation }) {
     }
   }
 
-  const badgeLabels = {
-    movie: t('cards.movieType'),
-    tv: t('cards.tvType'),
-    season: t('detail.season'),
-    episode: t('detail.episode')
-  };
-  const numericRating = Number(item.voteAverage ?? item.vote_average) || 0;
   const upcomingSeason = kind === 'tv' ? item.upcomingSeason : null;
-  const rawPoster = item.posterUrl || item.stillUrl
-    || buildTmdbImageUrl(item.poster_path, 'w500')
-    || buildTmdbImageUrl(item.still_path, 'w300');
 
   return {
+    kind,
+    typeLabel,
     isEpisode,
-    typeBadge: { ...TYPE_BADGE_STYLE[kind], label: badgeLabels[kind] },
     title,
     seriesTitle,
     episodeTitle,
     detailPath,
     fallbackPoster,
-    posterSrc: resolveImageUrl(rawPoster, fallbackPoster),
-    numericRating,
-    rating: numericRating.toFixed(1),
+    posterSrc: resolveImageUrl(item.posterUrl || item.stillUrl, fallbackPoster),
     seasonsInfo,
     upcomingSeason,
     upcomingSeasonLabel: upcomingSeason
@@ -123,25 +104,21 @@ function resolveMediaCardData(item, type, { t, formatTranslation }) {
 
 /**
  * MediaCard
- * Card verticale con poster, titolo sottostante (fino a 2 righe) e badge valutazione.
- * Supporta la variante 'filmography' per la filmografia di un attore con ruolo e badge upcoming.
+ * Card verticale con poster, titolo sottostante e badge valutazione/tipo.
+ * La modalità filmografia viene attivata automaticamente quando `role` è valorizzato.
  * @param {Object} props
- * @param {Object<string, *>} props.item Modello Movie/Series o credito TMDb con campi originali.
- * @param {'movie'|'tv'} [props.type='movie']
+ * @param {Object<string, *>} props.item Istanza Movie/Series/Season/Episode o credito filmografico normalizzato.
  * @param {boolean} [props.upcoming=false] Nasconde il rating per i media in uscita.
- * @param {boolean} [props.showType=false] Mostra un pill con il tipo di media.
+ * @param {boolean} [props.showType=false] Mostra il pill con il tipo di media.
  * @param {boolean} [props.showRating=true] Mostra il badge di valutazione.
- * @param {'default'|'filmography'} [props.variant='default'] Variante di visualizzazione.
- * @param {string|null} [props.role] Ruolo/personaggio interpretato dall'attore (per variante filmography).
+ * @param {string|null} [props.role=null] Ruolo/personaggio interpretato dall'attore (attiva la modalità filmografia).
  * @returns {import('react').ReactElement|null}
  */
 export default function MediaCard({
   item,
-  type = 'movie',
   upcoming = false,
   showType = false,
   showRating = true,
-  variant = 'default',
   role = null
 }) {
   const { t, formatTranslation } = useTranslation();
@@ -149,11 +126,12 @@ export default function MediaCard({
   if (!item) return null;
 
   const {
-    isEpisode, typeBadge, title, seriesTitle, episodeTitle, detailPath, fallbackPoster, posterSrc,
-    numericRating, rating, seasonsInfo, upcomingSeason, upcomingSeasonLabel
-  } = resolveMediaCardData(item, type, { t, formatTranslation });
-  const isFilmography = variant === 'filmography' || Boolean(role);
+    kind, typeLabel, isEpisode, title, seriesTitle, episodeTitle, detailPath,
+    fallbackPoster, posterSrc, seasonsInfo, upcomingSeason, upcomingSeasonLabel
+  } = resolveMediaCardData(item, { t, formatTranslation, showType });
+  const isFilmography = Boolean(role);
   const isUpcoming = Boolean(upcoming || item.upcoming || isMediaUpcoming(item));
+  const numericRating = Number(item.voteAverage) || 0;
   const posterSrcSet = buildTmdbSrcSet(posterSrc, isEpisode);
 
   return (
@@ -176,20 +154,20 @@ export default function MediaCard({
           {showRating && !isUpcoming && (
             <div className="position-absolute top-0 end-0 media-card-badge-slot">
               <span className="badge bg-dark bg-opacity-75 text-warning fw-bold d-flex align-items-center gap-1 shadow-sm media-card-badge">
-                <i className="bi bi-star-fill text-warning"></i>
-                {numericRating > 0 ? rating : t('cards.ratingNotAvailable')}
+                <i className="bi bi-star-fill text-warning" aria-hidden="true" />
+                {numericRating > 0 ? numericRating.toFixed(1) : t('cards.ratingNotAvailable')}
               </span>
             </div>
           )}
 
           {showType && (
             <span
-              className={`media-card-type position-absolute top-0 start-0 media-card-badge-slot rounded-circle ${typeBadge.badgeClass} text-white shadow-sm`}
+              className={`media-card-type position-absolute top-0 start-0 media-card-badge-slot rounded-circle ${TYPE_BADGE_STYLE[kind].badgeClass} text-white shadow-sm`}
               role="img"
-              aria-label={typeBadge.label}
-              title={typeBadge.label}
+              aria-label={typeLabel}
+              title={typeLabel}
             >
-              <i className={`bi ${typeBadge.iconClass}`} aria-hidden="true" />
+              <i className={`bi ${TYPE_BADGE_STYLE[kind].iconClass}`} aria-hidden="true" />
             </span>
           )}
         </div>
@@ -227,14 +205,14 @@ export default function MediaCard({
               className="media-card-upcoming-season fw-semibold text-truncate mt-1"
               title={`${upcomingSeasonLabel} - ${t('cards.upcoming')}`}
             >
-              <i className="bi bi-clock-history me-1"></i>
+              <i className="bi bi-clock-history me-1" aria-hidden="true" />
               <span>{upcomingSeasonLabel}</span>
               <span className="ms-1 opacity-75">({t('cards.upcoming').toLowerCase()})</span>
             </div>
           )}
 
-          {isFilmography && role && (
-            <small className="media-card-role d-block" title={role}>
+          {isFilmography && (
+            <small className="media-card-role d-block" title={role || undefined}>
               {role}
             </small>
           )}
@@ -261,10 +239,8 @@ export default function MediaCard({
 
 MediaCard.propTypes = {
   item: PropTypes.object,
-  type: PropTypes.oneOf(['movie', 'tv']),
   upcoming: PropTypes.bool,
   showType: PropTypes.bool,
   showRating: PropTypes.bool,
-  variant: PropTypes.oneOf(['default', 'filmography']),
   role: PropTypes.string
 };

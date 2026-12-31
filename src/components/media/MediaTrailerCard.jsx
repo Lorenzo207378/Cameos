@@ -14,16 +14,14 @@ import '../../css/common/mediaIconButton.css';
  * Supports YouTube/Vimeo selector when both exist and shows an offline notice when disconnected.
  * @param {Object} props
  * @param {Object|null} props.media - Movie, Series, Season, or Episode domain model
- * @param {'corner'|'inline'} [props.placement='corner']
- * @param {'auto'|'card'} [props.variant='auto'] - 'auto' uses a mobile pill; 'card' keeps the 16:9 preview box on all viewports
+ * @param {boolean} [props.inline=false] - Uses inline compact 16:9 card layout on all viewports (e.g. season header)
  * @param {string|null} [props.fallbackImage=null]
  * @param {string} [props.ctaLabel='']
  * @returns {import('react').ReactElement|null}
  */
 export default function MediaTrailerCard({
   media,
-  placement = 'corner',
-  variant = 'auto',
+  inline = false,
   fallbackImage = null,
   ctaLabel = ''
 }) {
@@ -70,12 +68,12 @@ export default function MediaTrailerCard({
     setIsOpen(true);
   };
 
-  const showMobilePill = isMobile && variant !== 'card';
+  const showMobilePill = isMobile && !inline;
 
   return (
     <div
-      className={`media-trailer-wrapper position-relative d-inline-flex flex-column align-items-end media-trailer-wrapper--${placement}${
-        variant === 'card' ? ' media-trailer-wrapper--card' : ''
+      className={`media-trailer-wrapper position-relative d-inline-flex flex-column align-items-end${
+        inline ? ' media-trailer-wrapper--inline' : ''
       }`}
     >
       {showMobilePill ? (
@@ -172,8 +170,7 @@ export default function MediaTrailerCard({
 
 MediaTrailerCard.propTypes = {
   media: PropTypes.object,
-  placement: PropTypes.oneOf(['corner', 'inline']),
-  variant: PropTypes.oneOf(['auto', 'card']),
+  inline: PropTypes.bool,
   fallbackImage: PropTypes.string,
   ctaLabel: PropTypes.string
 };

@@ -1,6 +1,6 @@
 import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import CastCarousel from '../components/media/CastCarousel.jsx';
 import CameoCarousel from '../components/cameo/CameoCarousel.jsx';
@@ -10,7 +10,7 @@ import MediaDetail from '../components/media/MediaDetail.jsx';
 import MediaProvidersSection from '../components/media/MediaProvidersSection.jsx';
 import MediaTrailerCard from '../components/media/MediaTrailerCard.jsx';
 import MediaPreferencesBar from '../components/media/MediaPreferencesBar.jsx';
-import { DetailBackdrop } from '../components/media/MediaDetailLayout.jsx';
+import DetailBackdrop from '../components/media/DetailBackdrop.jsx';
 import PageNotFound from './PageNotFound.jsx';
 import CrewCredits from '../components/media/CrewCredits.jsx';
 import ReviewSection from '../components/media/ReviewSection.jsx';
@@ -36,8 +36,6 @@ export default function MovieDetail() {
   const loading = isMovieLoading(id);
   const activeMovieError = String(requestedMovieId) === String(id) ? movieError : null;
 
-  const [isProvidersModalOpen, setIsProvidersModalOpen] = useState(false);
-
   const refreshMovie = useCallback((force = false) => {
     return loadMovieDetails({ movieId: id, language: normalizedLang, force });
   }, [id, normalizedLang, loadMovieDetails]);
@@ -58,8 +56,6 @@ export default function MovieDetail() {
     [movie, getRelatedMovies]
   );
 
-  const backdropSrc = movie?.getBackdropUrl(getDetailBackdropSize(isMobile));
-
   useScrollToTop(id, Boolean(movie));
 
   const goBack = useGoBack(APP_ROUTES.movies);
@@ -72,6 +68,7 @@ export default function MovieDetail() {
     return <LoadingScreen />;
   }
 
+  const backdropSrc = movie.getBackdropUrl(getDetailBackdropSize(isMobile));
   const movieTitle = movie.title;
   const movieTagline = movie.tagline;
 
@@ -115,7 +112,7 @@ export default function MovieDetail() {
             <div className="col-12 col-lg-8">
 
               <div className="mb-1 mb-md-3">
-                <MediaOverview media={movie} type="movie" />
+                <MediaOverview media={movie} />
               </div>
 
               {!isMobile && (
@@ -125,44 +122,24 @@ export default function MovieDetail() {
               )}
 
               {/* BARRA PULSANTI PREFERENZE */}
-              <MediaPreferencesBar target={movie} variant={isMobile ? 'icons-plain' : 'default'}>
-                {isMobile && (
-                  <button
-                    type="button"
-                    onClick={() => setIsProvidersModalOpen(true)}
-                    className="media-pref-platforms-btn"
-                    aria-label={t('detail.platforms')}
-                  >
-                    <i className="bi bi-tv text-success" aria-hidden="true" />
-                    <span>{t('detail.platforms')}</span>
-                  </button>
-                )}
+              <MediaPreferencesBar target={movie}>
+                {isMobile && <MediaProvidersSection media={movie} isModal />}
               </MediaPreferencesBar>
             </div>
             <div className="col-12 col-lg-4">
-              <MediaDetail media={movie} type="movie" />
+              <MediaDetail media={movie} />
             </div>
           </section>
         </div>
-
-        {/* MODALE PIATTAFORME PER MOBILE */}
-        {isMobile && (
-          <MediaProvidersSection
-            media={movie}
-            isModal
-            isOpen={isProvidersModalOpen}
-            onClose={() => setIsProvidersModalOpen(false)}
-          />
-        )}
 
         {/* PORZIONE INFERIORE: CAROUSEL ATTORI & REGIA */}
         <CastCarousel cast={cast} title={t('cast.title')} />
 
         {/* REGIA & SCENEGGIATURA: DUE LISTE ORIZZONTALI DI NOMI */}
-        <CrewCredits directors={directors} writers={writers} className="mb-4 mb-md-5" />
+        <CrewCredits directors={directors} writers={writers} />
 
         {/* CAROUSEL CAMEO */}
-        <CameoCarousel cameos={cameos} title={t('cameos.title')} />
+        <CameoCarousel cameos={cameos} />
 
         {/* CAROUSEL CORRELATI: POTREBBE INTERESSARTI ANCHE */}
         <MediaCarousel
