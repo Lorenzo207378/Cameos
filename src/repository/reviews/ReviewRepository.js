@@ -2,12 +2,11 @@ import { BaseRepository, STORES } from '../base/BaseRepository.js';
 import { reviewBackend as defaultReviewBackend } from '../../backend/reviews/ReviewBackend.js';
 import { indexedDBService as defaultStorage } from '../../storage/IndexedDBService.js';
 import { MediaStats } from '../../models/MediaStats.js';
-import { normalizeMediaReference } from '../../utils/media/mediaReference.js';
 
 const SESSION_USER_KEY = 'session:current_user';
 const reviewKey = (reviewId) => `review:${reviewId}`;
 const reviewRecord = (review) => ({
-  cacheKey: reviewKey(review.id), uid: review.uid, targetKey: review.targetKey, data: { ...review }
+  cacheKey: reviewKey(review.id), uid: review.uid, targetKey: review.targetKey, mediaId: review.mediaId, data: { ...review }
 });
 const statsKey = (targetKey) => `stats:${targetKey}`;
 const userKey = (uid) => `user:${uid}`;
@@ -123,12 +122,10 @@ export class ReviewRepository extends BaseRepository {
 
   /**
    * Recupera le statistiche della community di un'opera (Network-First + IndexedDB Fallback).
-   * @param {Object|string} targetInput
+   * @param {import('../../utils/media/mediaReference.js').MediaReference} target
    * @returns {Promise<MediaStats>}
    */
-  async getMediaStats(targetInput) {
-    const target = normalizeMediaReference(targetInput);
-
+  async getMediaStats(target) {
     return this.executeWithFallback({
       context: statsKey(target.targetKey),
       fetchRemote: () => this.backend.getMediaStats(target),
@@ -143,7 +140,7 @@ export class ReviewRepository extends BaseRepository {
   /**
    * Sincronizza i contatori delle preferenze (watchlist, favorites, watched).
    * @param {string} uid
-   * @param {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }} target
+   * @param {import('../../utils/media/mediaReference.js').MediaReference} target
    * @param {string} listName
    * @param {boolean} isAdded
    * @returns {Promise<MediaStats|null>}

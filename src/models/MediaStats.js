@@ -1,33 +1,28 @@
-import { normalizeMediaReference } from '../utils/media/mediaReference.js';
-import { normalizeTimestamp, uniqueStrings } from '../utils/formatters/itemFormatters.js';
-
 /**
  * MediaStats
- * Domain model tracking community likes, ratings, and preference lists (watchlist, favorites, watched)
+ * Domain model tracking community ratings and preference lists (watchlist, favorites, watched)
  * for a specific Movie, TV Series, Season, or Episode in Firestore (`media_stats` collection).
  */
 export class MediaStats {
   /**
-   * @param {Object} [data={}]
-   * @param {ReturnType<typeof normalizeMediaReference>} [target] Canonical reference already resolved by the caller.
+   * @param {Object} data
+   * @param {Omit<import('../utils/media/mediaReference.js').MediaReference, 'id'>} [target=data] Standard target already resolved by the caller.
    */
-  constructor(data = {}, target = normalizeMediaReference(data)) {
-    this.id = target.targetKey;
+  constructor(data, target = data) {
     this.targetKey = target.targetKey;
     this.mediaType = target.mediaType;
     this.mediaId = target.mediaId;
     this.seasonNumber = target.seasonNumber;
     this.episodeNumber = target.episodeNumber;
 
-    this.likedBy = uniqueStrings(data.likedBy);
-    this.favoritedBy = uniqueStrings(data.favoritedBy);
-    this.watchlistedBy = uniqueStrings(data.watchlistedBy);
-    this.watchedBy = uniqueStrings(data.watchedBy);
+    this.favoritedBy = Array.isArray(data.favoritedBy) ? [...data.favoritedBy] : [];
+    this.watchlistedBy = Array.isArray(data.watchlistedBy) ? [...data.watchlistedBy] : [];
+    this.watchedBy = Array.isArray(data.watchedBy) ? [...data.watchedBy] : [];
 
     this.ratingCount = Number(data.ratingCount) || 0;
     this.ratingSum = Number(data.ratingSum) || 0;
 
-    this.updatedAt = normalizeTimestamp(data.updatedAt) || new Date().toISOString();
+    this.updatedAt = data.updatedAt || new Date().toISOString();
   }
 
   /** @returns {number} Average rating rounded to 2 decimals (0 when no rating exists) */

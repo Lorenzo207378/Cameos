@@ -49,7 +49,7 @@ export default function ProfileReviews() {
   }
 
   if (!user) {
-    return <ProfileGuestCard onBack={goBack} />;
+    return <ProfileGuestCard onBack={goBack} className="flex-grow-1" />;
   }
 
   if (isVisitor) {
@@ -78,6 +78,7 @@ export default function ProfileReviews() {
           loading={vmLoading && loadedUid !== ownUid}
           error={vmError}
           onRetry={handleRetry}
+          className="w-100"
         />
       </div>
     </div>

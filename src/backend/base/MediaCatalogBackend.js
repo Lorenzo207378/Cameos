@@ -26,12 +26,15 @@ export class MediaCatalogBackend {
 
   /**
    * Solo per i dettagli completi. Una lettura fallita lascia disponibile l'altra.
-   * @param {string} targetKey
+   * @param {import('../../utils/media/mediaReference.js').MediaReference} target
    */
-  async _getCommunityData(targetKey) {
+  async _getCommunityData(target) {
+    const reviewsRequest = target.mediaType === 'tv'
+      ? this.reviewBackend.getSeriesReviews(target.mediaId)
+      : this.reviewBackend.getMediaReviews(target.targetKey);
     const [stats, reviews] = await Promise.all([
-      this.reviewBackend.getMediaStats(targetKey).catch(() => null),
-      this.reviewBackend.getMediaReviews(targetKey).catch(() => null)
+      this.reviewBackend.getMediaStats(target).catch(() => null),
+      reviewsRequest.catch(() => null)
     ]);
     return { stats, reviews };
   }

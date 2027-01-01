@@ -10,13 +10,7 @@ import '../../css/common/carouselControls.css';
 import '../../css/common/text.css';
 import '../../css/media/trendingMediaCardSlider.css';
 
-/**
- * Prepara i soli dati usati dalle card dal modello nella lingua attiva.
- * @param {import('../../models/Movie.js').Movie|import('../../models/Series.js').Series} item
- * @param {(path: string) => string} t
- * @param {(text: string, params?: Object<string, *>) => string} formatTranslation
- * @returns {Object|null}
- */
+// Estrae dal modello i soli dati visualizzati dalle card dello slider.
 function extractMediaPresentation(item, t, formatTranslation) {
   if (!item) return null;
 
@@ -36,19 +30,8 @@ function extractMediaPresentation(item, t, formatTranslation) {
   };
 }
 
-/** @type {Array<any>} */
-const EMPTY_ITEMS = [];
-
-/**
- * TrendingMediaCardSlider
- * Slider / Carousel superiore per i top trend con rotazione automatica (7s) e supporto sliding touch.
- * @param {Object} props
- * @param {Array<import('../../models/Movie.js').Movie|import('../../models/Series.js').Series>} [props.items=[]] - Top 10 titoli
- * @param {boolean} [props.loading=false]
- * @param {Error|string|Object|null} [props.error=null]
- * @param {() => void} [props.onRetry]
- */
-export default function TrendingMediaCardSlider({ items = EMPTY_ITEMS, loading = false, error = null, onRetry }) {
+// Slider superiore dei titoli in tendenza con rotazione automatica ogni 7s e swipe touch.
+export default function TrendingMediaCardSlider({ items = [], loading = false, error = null, onRetry, className = '' }) {
   const { isDesktop } = useDevice();
   const { t, formatTranslation } = useTranslation();
 
@@ -94,7 +77,7 @@ export default function TrendingMediaCardSlider({ items = EMPTY_ITEMS, loading =
   if (total === 0) {
     if (!loading && !error) return null;
     return (
-      <section className="trending-carousel-wrapper mb-3" aria-busy={loading} data-catalog-loading={loading && !error}>
+      <section className={`trending-carousel-wrapper${className ? ` ${className}` : ''}`} aria-busy={loading} data-catalog-loading={loading && !error}>
         <div className={`trending-card-active ${error ? '' : 'catalog-placeholder '}mx-auto d-flex flex-column align-items-center justify-content-center gap-2 text-center px-3`.trim()}>
           <span role={error ? 'alert' : 'status'} className={error ? 'text-warning' : 'text-white'}>
             {t(error ? 'common.error' : 'common.loading')}
@@ -118,7 +101,7 @@ export default function TrendingMediaCardSlider({ items = EMPTY_ITEMS, loading =
 
   return (
     <section
-      className="trending-carousel-wrapper position-relative mb-3"
+      className={`trending-carousel-wrapper position-relative${className ? ` ${className}` : ''}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onFocus={() => setIsFocused(true)}
@@ -211,5 +194,6 @@ TrendingMediaCardSlider.propTypes = {
     PropTypes.string,
     PropTypes.object
   ]),
-  onRetry: PropTypes.func
+  onRetry: PropTypes.func,
+  className: PropTypes.string
 };

@@ -5,21 +5,13 @@ import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { filterAndRankByQuery } from '../../utils/media/search.js';
 import FriendCard from './FriendCard.jsx';
 
-/**
- * FriendsList
- * Griglia responsiva degli amici dell'utente con filtro locale e stato vuoto dedicato.
- * @param {Object} props
- * @param {Array<import('../../models/User.js').User>} props.friends
- * @param {(friendUid: string) => (void|Promise<any>)} props.onRemoveFriend
- * @param {string} [props.searchRoute]
- * @param {boolean} props.disabled
- * @returns {import('react').JSX.Element}
- */
+// Griglia degli amici con filtro locale e stato vuoto.
 export default function FriendsList({
   friends,
   onRemoveFriend,
   searchRoute,
-  disabled
+  disabled,
+  className = ''
 }) {
   const { t } = useTranslation();
   const [filterQuery, setFilterQuery] = useState('');
@@ -31,7 +23,7 @@ export default function FriendsList({
   );
 
   return (
-    <section>
+    <section className={className || undefined}>
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div className="d-flex align-items-center gap-2">
           <h3 className="text-white fw-bold mb-0 friends-section-title">{t('social.friendsTab')}</h3>
@@ -97,6 +89,7 @@ export default function FriendsList({
               subtitle={friend.username ? friend.email : undefined}
               onDismiss={() => onRemoveFriend(friend.uid)}
               disabled={disabled}
+              className="w-100"
             />
           ))}
         </div>
@@ -109,5 +102,6 @@ FriendsList.propTypes = {
   friends: PropTypes.array.isRequired,
   onRemoveFriend: PropTypes.func.isRequired,
   searchRoute: PropTypes.string,
-  disabled: PropTypes.bool.isRequired
+  disabled: PropTypes.bool.isRequired,
+  className: PropTypes.string
 };

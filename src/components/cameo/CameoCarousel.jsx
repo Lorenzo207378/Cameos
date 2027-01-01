@@ -5,19 +5,14 @@ import PersonCard from '../person/PersonCard.jsx';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import '../../css/media/castCarousel.css';
 
-/**
- * CameoCarousel
- * Carosello orizzontale dei camei con avatar circolari (PersonCard variant="cameo").
- * @param {Object} props
- * @param {Array<Object>} props.cameos
- * @returns {import('react').JSX.Element|null}
- */
-export default function CameoCarousel({ cameos }) {
+// Carosello orizzontale dei camei con avatar circolari (PersonCard variante "cameo").
+export default function CameoCarousel({ cameos, className = '' }) {
   const { t } = useTranslation();
   if (!cameos.length) return null;
 
   return (
     <Carousel
+      className={className}
       header={<CarouselHeading title={t('cameos.title')} />}
       headerClassName="align-items-center mb-0"
       trackClassName="cast-carousel-track carousel-edge-track"
@@ -30,6 +25,7 @@ export default function CameoCarousel({ cameos }) {
           key={cameo.id ?? `missing-${idx}`}
           member={cameo}
           variant="cameo"
+          className="flex-shrink-0"
         />
       ))}
     </Carousel>
@@ -37,5 +33,6 @@ export default function CameoCarousel({ cameos }) {
 }
 
 CameoCarousel.propTypes = {
-  cameos: PropTypes.array.isRequired
+  cameos: PropTypes.array.isRequired,
+  className: PropTypes.string
 };

@@ -5,7 +5,6 @@
   overflow-x: clip;
   overflow-y: visible;
   position: relative;
-  margin-top: -0.75rem;
   padding-block-start: 0.35rem;
   padding-block-end: 0.5rem;
   touch-action: pan-y;
@@ -207,10 +206,6 @@
 
 /* In mobile: layout compatto fronte (badge + titolo ridotto + pulsante in basso a destra) */
 @media (max-width: 767.98px) {
-  .trending-carousel-wrapper {
-    margin-top: 0;
-  }
-
   .trending-card-badges {
     gap: clamp(0.15rem, 0.5vw, 0.35rem) !important;
   }

@@ -4,7 +4,7 @@ import { indexedDBService as defaultStorage, STORES } from '../../storage/Indexe
 import { Series } from '../../models/Series.js';
 import { Season } from '../../models/Season.js';
 import { Episode } from '../../models/Episode.js';
-import { isMediaUpcoming, mediaKey } from '../../utils/media/mediaReference.js';
+import { buildMediaReference, isMediaUpcoming } from '../../utils/media/mediaReference.js';
 
 /**
  * SeriesRepository
@@ -165,7 +165,7 @@ export class SeriesRepository extends MediaCatalogRepository {
     return this._executeMediaDetails(Series, {
       storeName: STORES.SERIES,
       entityKey: this._seriesKey(seriesId, lang),
-      targetKey: mediaKey('tv', seriesId),
+      target: buildMediaReference('tv', seriesId),
       id: seriesId,
       language: lang,
       isComplete: params.appendAggregateCredits !== false,
@@ -191,10 +191,9 @@ export class SeriesRepository extends MediaCatalogRepository {
     }
     const lang = this.normalizeLanguage(language);
 
-    return this._executeMediaDetails(Season, {
+    return this._executeEntityDetails(Season, {
       storeName: STORES.SEASONS,
       entityKey: this._seasonKey(seriesId, seasonNumber, lang),
-      targetKey: mediaKey('season', seriesId, seasonNumber),
       extraFields: {
         seriesId: Number(seriesId),
         seasonNumber: Number(seasonNumber)
@@ -245,7 +244,7 @@ export class SeriesRepository extends MediaCatalogRepository {
     const episode = await this._executeMediaDetails(Episode, {
       storeName: STORES.EPISODES,
       entityKey: this._episodeKey(seriesId, seasonNumber, episodeNumber, lang),
-      targetKey: mediaKey('episode', seriesId, seasonNumber, episodeNumber),
+      target: buildMediaReference('episode', seriesId, seasonNumber, episodeNumber),
       extraFields: {
         seriesId: Number(seriesId),
         seasonNumber: Number(seasonNumber),

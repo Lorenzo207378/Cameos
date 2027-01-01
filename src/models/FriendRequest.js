@@ -1,5 +1,3 @@
-import { normalizeTimestamp } from '../utils/formatters/itemFormatters.js';
-
 /**
  * FriendRequest
  * Domain model representing a pending friend request stored in the `friend_requests` Firestore collection.
@@ -17,7 +15,6 @@ export class FriendRequest {
     this.fromPhotoURL = data.fromPhotoURL || null;
     this.toUsername = data.toUsername || null;
     this.toPhotoURL = data.toPhotoURL || null;
-    this.status = data.status || 'pending';
-    this.createdAt = normalizeTimestamp(data.createdAt) || new Date().toISOString();
+    this.createdAt = data.createdAt || new Date().toISOString();
   }
 }

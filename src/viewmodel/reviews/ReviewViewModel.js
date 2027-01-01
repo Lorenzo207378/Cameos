@@ -20,19 +20,15 @@ export class ReviewViewModel extends BaseViewModel {
   }
 
   /**
-   * Salva o aggiorna una recensione; validazione e normalizzazione avvengono nel backend dentro `runAsync`.
+   * Salva o aggiorna una recensione. Il backend la valida dentro `runAsync`.
    * @param {string} uid
    * @param {Object} reviewInput
    * @returns {Promise<{ review: import('../../models/Review.js').Review, stats: import('../../models/MediaStats.js').MediaStats, userReviews: Array<Object> }|null>}
    */
-  saveReview = (uid, reviewInput) => {
-    const targetKey = reviewInput?.targetKey
-      || `${reviewInput?.mediaType}:${reviewInput?.mediaId}:${reviewInput?.seasonNumber ?? ''}:${reviewInput?.episodeNumber ?? ''}`;
-    return this.runAsync(
-      `saveReview:${targetKey}`,
-      () => this.repository.saveReview(uid, reviewInput)
-    );
-  };
+  saveReview = (uid, reviewInput) => this.runAsync(
+    `saveReview:${reviewInput?.targetKey}`,
+    () => this.repository.saveReview(uid, reviewInput)
+  );
 
   /**
    * Elimina una recensione.

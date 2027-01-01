@@ -6,7 +6,6 @@
 
 /* Search Bar integrata nei colori della app */
 .navbar-search {
-    flex: 1 1 0;
     min-width: 0;
     height: 2.5rem;
     border-radius: 9999px;
@@ -38,12 +37,16 @@
     min-width: 0;
 }
 
+.navbar-search-wrapper .navbar-search {
+    flex: 1 1 0;
+}
+
 @media (min-width: 768px) {
     .navbar-search-wrapper {
         margin-inline: clamp(0.75rem, 2vw, 2.5rem);
     }
 
-    .navbar-search {
+    .navbar-search-wrapper .navbar-search {
         width: 100%;
         max-width: 900px;
     }
@@ -133,9 +136,6 @@
     flex: 0 0 auto;
     border-radius: 9999px;
     font-size: 0.875rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
     transition: color 200ms ease, background-color 200ms ease;
     cursor: pointer;
 }
@@ -249,9 +249,12 @@
     .navbar-search {
         height: 2.125rem;
         border-radius: 9999px;
+        padding: 0 0.2rem 0 0;
+    }
+
+    .navbar-search-wrapper .navbar-search {
         max-width: 22rem;
         margin-inline: auto;
-        padding: 0 0.2rem 0 0;
     }
 
     .navbar-search .navSearchBar-button {
@@ -281,16 +284,11 @@
         height: 1.85rem;
     }
 
-    .navbar-brand-name {
-        font-size: 1.35rem;
-    }
-
     .navbar-search {
         height: 2.35rem;
     }
 
     .navbar-login-btn {
-        font-size: 0.92rem;
         padding: 0.3rem 0.75rem;
     }
 }

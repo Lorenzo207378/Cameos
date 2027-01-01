@@ -6,7 +6,6 @@ import {
   getDocs,
   query,
   runTransaction as firebaseRunTransaction,
-  serverTimestamp,
   setDoc,
   where
 } from 'firebase/firestore';
@@ -56,10 +55,6 @@ export const defaultFirestoreAdapter = {
       };
       return updateFunction(tx);
     });
-  },
-
-  timestamp() {
-    return serverTimestamp();
   }
 };
 

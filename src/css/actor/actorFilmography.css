@@ -1,9 +1,5 @@
 /* actorFilmography.css - 2-row Grid Filmography for Actor Detail View */
 
-.actor-filmography {
-  margin-top: clamp(1.5rem, 3.5vw, 2.5rem);
-}
-
 .actor-filmography-track {
   display: grid !important;
   grid-template-rows: auto auto;

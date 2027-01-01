@@ -2,7 +2,7 @@ import { MediaCatalogRepository } from '../base/MediaCatalogRepository.js';
 import { movieBackend as defaultMovieBackend } from '../../backend/movies/MovieBackend.js';
 import { indexedDBService as defaultStorage, STORES } from '../../storage/IndexedDBService.js';
 import { Movie } from '../../models/Movie.js';
-import { isMediaUpcoming, mediaKey } from '../../utils/media/mediaReference.js';
+import { buildMediaReference, isMediaUpcoming } from '../../utils/media/mediaReference.js';
 
 /**
  * MovieRepository
@@ -142,7 +142,7 @@ export class MovieRepository extends MediaCatalogRepository {
     return this._executeMediaDetails(Movie, {
       storeName: STORES.MOVIES,
       entityKey: this._movieKey(movieId, lang),
-      targetKey: mediaKey('movie', movieId),
+      target: buildMediaReference('movie', movieId),
       id: movieId,
       language: lang,
       isComplete: params.appendCredits !== false,

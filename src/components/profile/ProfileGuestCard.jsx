@@ -1,29 +1,20 @@
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { useGoBack } from '../../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import SpotlightCard from '../reactbits/SpotlightCard.jsx';
 
-/**
- * ProfileGuestCard
- * Prompt mostrato nella pagina profilo quando l'utente non è autenticato.
- * @param {Object} [props]
- * @param {() => void} [props.onBack]
- * @returns {import('react').ReactElement}
- */
-export default function ProfileGuestCard({ onBack = undefined } = {}) {
+// Card mostrata nella pagina profilo quando l'utente non è autenticato.
+export default function ProfileGuestCard({ onBack, className = '' }) {
   const { t } = useTranslation();
-  const fallbackBack = useGoBack(APP_ROUTES.home);
-  const handleBack = onBack || fallbackBack;
 
   return (
-    <div className="profile-page d-flex flex-column flex-grow-1">
+    <div className={`profile-page d-flex flex-column${className ? ` ${className}` : ''}`}>
       <div className="profile-container w-100 mx-auto d-flex flex-column flex-grow-1">
         <div className="profile-top-bar d-flex align-items-center mb-3">
           <button
             type="button"
-            onClick={handleBack}
+            onClick={onBack}
             className="btn btn-dark rounded-circle shadow-lg d-flex align-items-center justify-content-center border border-secondary border-opacity-50 back-btn flex-shrink-0"
             aria-label={t('detail.goBack')}
             title={t('detail.goBack')}
@@ -37,18 +28,14 @@ export default function ProfileGuestCard({ onBack = undefined } = {}) {
             spotlightSize={260}
             intensity={0.2}
             borderGlow={0.65}
-            className="profile-guest-card glass-card card-border-primary text-center"
+            className="profile-guest-card glass-card card-border-primary text-center text-white"
           >
-            <div className="card border-0 bg-transparent text-white">
-              <div className="card-body p-0">
-                <i className="bi bi-person-circle text-success d-block profile-guest-icon" aria-hidden="true" />
-                <h1 className="card-title h5 fw-bold profile-guest-title mb-2">{t('profile.notLoggedInTitle')}</h1>
-                <p className="card-text text-white-50 profile-guest-text">{t('profile.notLoggedInText')}</p>
-                <Link to={APP_ROUTES.login} className="btn btn-success rounded-pill fw-semibold profile-guest-btn">
-                  {t('profile.loginBtn')}
-                </Link>
-              </div>
-            </div>
+            <i className="bi bi-person-circle text-success d-block profile-guest-icon" aria-hidden="true" />
+            <h1 className="h5 fw-bold profile-guest-title mb-2">{t('profile.notLoggedInTitle')}</h1>
+            <p className="text-white-50 profile-guest-text">{t('profile.notLoggedInText')}</p>
+            <Link to={APP_ROUTES.login} className="btn btn-success rounded-pill fw-semibold profile-guest-btn">
+              {t('profile.loginBtn')}
+            </Link>
           </SpotlightCard>
         </div>
       </div>
@@ -57,5 +44,6 @@ export default function ProfileGuestCard({ onBack = undefined } = {}) {
 }
 
 ProfileGuestCard.propTypes = {
-  onBack: PropTypes.func
+  onBack: PropTypes.func.isRequired,
+  className: PropTypes.string
 };

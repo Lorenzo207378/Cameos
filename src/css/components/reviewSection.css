@@ -4,7 +4,6 @@
    ========================================================================== */
 
 .review-section {
-  margin-top: clamp(1.25rem, 3.5vw, 2.5rem) !important;
   padding-top: clamp(0.5rem, 1.5vw, 1rem) !important;
 }
 
@@ -206,6 +205,19 @@
   color: var(--app-primary-soft-color, #34d399);
   background: rgba(16, 185, 129, 0.12);
   border: 1px solid rgba(16, 185, 129, 0.32);
+}
+
+.review-target-badge {
+  font-size: clamp(var(--text-min-size, 0.6875rem), 1.3vw, 0.75rem);
+  font-weight: 600;
+  padding: 0.2rem 0.6rem;
+  color: var(--app-text-primary, #f8fafc);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.16));
+}
+
+.review-target-menu {
+  max-height: 10.5rem;
 }
 
 .review-like-btn {

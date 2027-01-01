@@ -180,6 +180,7 @@ Anteprima compatta (desktop) o pillola (mobile) che apre un `<dialog>` nativo vi
 | `inline` | `boolean` | `false` | `false` = corner (pillola su mobile, card 16:9 su desktop/tablet); `true` = card 16:9 inline su tutti i viewport |
 | `fallbackImage` | `string \| null` | `null` | Immagine di ripiego se backdrop/still non disponibili |
 | `ctaLabel` | `string` | `''` | Etichetta custom (default `t('detail.watchTrailer')`) |
+| `className` | `string` | `''` | Classi spaziali/allineamento esterne (es. `"align-items-end"` nei detail header) |
 
 #### 3. `MediaOverview` ([MediaOverview.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaOverview.jsx))
 Mostra generi localizzati (`media.getGenres(langKey)`), sinossi espandibile/collassabile su mobile, badge tipo/upcoming, anno, durata (`media.getRuntime(langKey)`) e pillole rating TMDb + Cameos (`MediaRatingPill`, con icona vettoriale unificata `app-icon.svg`).
@@ -187,6 +188,7 @@ Mostra generi localizzati (`media.getGenres(langKey)`), sinossi espandibile/coll
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
 | `media` | `Object` | — | Modello `Movie`, `Series` o `Episode` (`media.mediaType` adatta campi mostrati; include `media.stats` per il rating Cameos) |
+| `className` | `string` | `''` | Classi spaziali esterne (es. `"mb-1 mb-md-3"`) |
 
 #### 4. `MediaDetail` ([MediaDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaDetail.jsx))
 Scheda tecnica laterale (collassabile su mobile) con poster responsive (`buildTmdbSrcSet` + `sizes` + `onError` che azzera `srcset` prima del fallback `IMAGE_PLACEHOLDERS`), titolo originale, data di uscita formattata, durata, lingua originale, budget, incassi, stato localizzato e case di produzione.
@@ -194,6 +196,7 @@ Scheda tecnica laterale (collassabile su mobile) con poster responsive (`buildTm
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
 | `media` | `Object \| null` | — | Modello `Movie`, `Series` o `Episode` (`media.mediaType` seleziona lo schema di righe tecniche) |
+| `className` | `string` | `''` | Classi spaziali esterne (es. `"h-100"` nella colonna laterale) |
 
 #### 5. `MediaProvidersSection` ([MediaProvidersSection.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaProvidersSection.jsx)) e `MediaProviders` ([MediaProviders.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaProviders.jsx))
 Visualizza le piattaforme streaming per categoria (`subscription`, `freeStream`, `rent`, `buy`) consumando istanze [WatchProvider](file:///C:/GitHub_Repositories/Cameos/src/models/WatchProvider.js) già normalizzate/reidratate dal modello `Movie`.
@@ -202,11 +205,13 @@ Visualizza le piattaforme streaming per categoria (`subscription`, `freeStream`,
 | :--- | :--- | :--- | :--- | :--- |
 | `MediaProvidersSection` | `media` | `Object` | — | Modello contenente `watchProviders` |
 | `MediaProvidersSection` | `isModal` | `boolean` | `false` | `false` = card inline desktop; `true` = pulsante mobile + `<dialog>` via `createPortal` con stato locale |
+| `MediaProvidersSection` | `className` | `string` | `''` | Classi spaziali esterne sulla card inline (es. `"mb-3"`) |
 | `MediaProviders` | `label` | `string` *(req)* | — | Etichetta localizzata della categoria |
 | `MediaProviders` | `badgeClass` | `string` *(req)* | — | Classe badge Bootstrap |
 | `MediaProviders` | `items` | `Array<WatchProvider>` *(req)* | — | Lista provider con `displayName` e `getLogoUrl()` |
+| `MediaProviders` | `className` | `string` | `''` | Classi spaziali esterne opzionali |
 
 #### 6. `CastCarousel`, `CrewCredits`, `CameoCarousel`
-- **`CastCarousel`** ([CastCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CastCarousel.jsx)): props `{ title, cast, showRoles=true, onLoadMore, hasMore=false, isLoadingMore=false }` (`title` e `cast` obbligatori). Renderizza paginazione locale da 20 elementi (o l'intero array con `onLoadMore`) usando [PersonCard](file:///C:/GitHub_Repositories/Cameos/src/components/person/PersonCard.jsx) (`variant="cast"`).
-- **`CrewCredits`** ([CrewCredits.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CrewCredits.jsx)): props `{ directors=[], writers=[], creators=[] }`. Deduplica via `dedupeCrew` e renderizza badge linkati a `/person/:id`.
-- **`CameoCarousel`** ([CameoCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/cameo/CameoCarousel.jsx)): props `{ cameos }` (array obbligatorio). Ritorna `null` se vuoto; usa `t('cameos.title')`, `t('cameos.scrollPrevious')` e `t('cameos.scrollNext')`, e renderizza avatar circolari `PersonCard` (`variant="cameo"`).
+- **`CastCarousel`** ([CastCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CastCarousel.jsx)): props `{ title, cast, showRoles=true, onLoadMore, hasMore=false, isLoadingMore=false, className='' }` (`title` e `cast` obbligatori). Renderizza paginazione locale da 20 elementi (o l'intero array con `onLoadMore`) usando [PersonCard](file:///C:/GitHub_Repositories/Cameos/src/components/person/PersonCard.jsx) (`variant="cast"`, `className="flex-shrink-0"`).
+- **`CrewCredits`** ([CrewCredits.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/CrewCredits.jsx)): props `{ directors=[], writers=[], creators=[], className='' }`. Deduplica via `dedupeCrew` e renderizza badge linkati a `/person/:id`.
+- **`CameoCarousel`** ([CameoCarousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/cameo/CameoCarousel.jsx)): props `{ cameos, className='' }` (`cameos` obbligatorio). Ritorna `null` se vuoto; usa `t('cameos.title')`, `t('cameos.scrollPrevious')` e `t('cameos.scrollNext')`, e renderizza avatar circolari `PersonCard` (`variant="cameo"`, `className="flex-shrink-0"`).

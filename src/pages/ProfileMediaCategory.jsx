@@ -3,9 +3,9 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useNetwork } from '../contexts/NetworkContext.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
-import { useMovieViewModel, useSeriesViewModel, useUserViewModel } from '../viewmodel/useViewModel.js';
-import { PREFERENCE_FIELDS } from '../models/User.js';
+import { useProfileMediaViewModel, useUserViewModel } from '../viewmodel/useViewModel.js';
 import { filterByMediaType } from '../utils/media/mediaLabels.js';
+import { PREFERENCE_FIELDS } from '../models/User.js';
 import { useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
 import LoadingScreen from '../components/LoadingScreen.jsx';
@@ -18,7 +18,9 @@ import '../css/common/elements.css';
 
 /** @type {Array<any>} */
 const EMPTY_LIST = [];
-const VALID_MEDIA_FILTERS = new Set(['movie', 'tv', 'season', 'episode']);
+/** @type {Array<import('../utils/media/mediaReference.js').MediaReference>} */
+const EMPTY_REFS = [];
+const VALID_MEDIA_FILTERS = new Set(['all', 'movie', 'tv', 'season', 'episode']);
 
 /**
  * ProfileMediaCategory
@@ -39,8 +41,8 @@ export default function ProfileMediaCategory() {
 
   const [mediaTypeFilter, setMediaTypeFilter] = useState(() => {
     const initial = searchParams.get('type');
-    return /** @type {'movie'|'tv'|'season'|'episode'} */ (
-      initial && VALID_MEDIA_FILTERS.has(initial) ? initial : 'movie'
+    return /** @type {'all'|'movie'|'tv'|'season'|'episode'} */ (
+      initial && VALID_MEDIA_FILTERS.has(initial) ? initial : 'all'
     );
   });
 
@@ -54,23 +56,20 @@ export default function ProfileMediaCategory() {
     shared: !isVisitor
   });
   const {
-    categoryMovies,
-    categoryPagination: moviePagination,
-    loadMoviesFromRefs
-  } = useMovieViewModel({ language: normalizedLang });
-  const {
-    categorySeries,
-    categoryPagination: seriesPagination,
-    loadSeriesMediaFromRefs
-  } = useSeriesViewModel({ language: normalizedLang });
+    categoryMedia,
+    categoryPagination,
+    loadMediaFromRefs
+  } = useProfileMediaViewModel({
+    language: normalizedLang,
+    shared: !isVisitor
+  });
 
-  const activeUser = currentUser?.uid === targetUid ? currentUser : null;
-  const isMovieFilter = mediaTypeFilter === 'movie';
-  const loadMedia = isMovieFilter ? loadMoviesFromRefs : loadSeriesMediaFromRefs;
+  const activeUser = /** @type {import('../models/User.js').User|null} */ (currentUser?.uid === targetUid ? currentUser : null);
   const categoryKey = collectionKey && targetUid ? `profile:${targetUid}:${collectionKey}:${mediaTypeFilter}` : '';
-  const filteredRawRefs = useMemo(
-    () => filterByMediaType(collectionKey ? (activeUser?.[collectionKey] || EMPTY_LIST) : EMPTY_LIST, mediaTypeFilter),
-    [activeUser, collectionKey, mediaTypeFilter]
+  const collectionRefs = collectionKey ? (activeUser?.[collectionKey] ?? EMPTY_REFS) : EMPTY_REFS;
+  const filteredTargets = useMemo(
+    () => filterByMediaType(collectionRefs, mediaTypeFilter),
+    [collectionRefs, mediaTypeFilter]
   );
 
   useEffect(() => {
@@ -80,49 +79,40 @@ export default function ProfileMediaCategory() {
 
   useEffect(() => {
     if (!collectionKey || !user?.uid || !targetUid || loadedUid !== targetUid || !activeUser) return;
-    void loadMedia(categoryKey, filteredRawRefs, { page: 1, language: normalizedLang });
-  }, [collectionKey, user?.uid, targetUid, loadedUid, activeUser, categoryKey, filteredRawRefs, normalizedLang, loadMedia]);
+    void loadMediaFromRefs(categoryKey, filteredTargets, { page: 1, language: normalizedLang });
+  }, [collectionKey, user?.uid, targetUid, loadedUid, activeUser, categoryKey, filteredTargets, normalizedLang, isOffline, loadMediaFromRefs]);
 
-  const mediaItems = (activeUser && categoryKey
-    ? (isMovieFilter ? categoryMovies[categoryKey] : categorySeries[categoryKey])
-    : EMPTY_LIST) || EMPTY_LIST;
-  const pagination = activeUser && categoryKey
-    ? (isMovieFilter ? moviePagination[categoryKey] : seriesPagination[categoryKey])
-    : undefined;
-  const hasMore = Boolean(pagination?.hasMore);
-  const isLoadingMore = Boolean(pagination?.loadingMore);
+  const pagination = activeUser && categoryKey ? categoryPagination[categoryKey] : undefined;
   const isWrongLanguage = Boolean(pagination?.language && pagination.language !== normalizedLang);
+  const mediaItems = (activeUser && categoryKey && !isWrongLanguage ? categoryMedia[categoryKey] : EMPTY_LIST) || EMPTY_LIST;
+  const hasMore = !vmError && !isWrongLanguage && Boolean(pagination?.hasMore);
+  const isLoadingMore = Boolean(pagination?.loadingMore);
 
   const isUserLoading = Boolean(collectionKey && user?.uid && targetUid && loadedUid !== targetUid && !vmError);
-  const isInitialLoading = isUserLoading || Boolean(
-    collectionKey
-    && user?.uid
-    && targetUid
+  const isCollectionLoading = Boolean(
+    !vmError
     && loadedUid === targetUid
-    && !vmError
-    && filteredRawRefs.length > 0
-    && mediaItems.length === 0
-    && (!pagination || pagination.loading)
+    && filteredTargets.length > 0
+    && (!pagination || pagination.loading || (isWrongLanguage && !pagination.error))
   );
 
   const goBack = useGoBack(APP_ROUTES.profileOf(isVisitor ? routeUid : undefined));
-  useScrollToTop(`${targetUid || 'me'}-${collection || 'invalid'}`, !authLoading && !isInitialLoading);
+  useScrollToTop(`${targetUid || 'me'}-${collection || 'invalid'}`, !authLoading && !isUserLoading);
 
-  const handleLoadMore = useCallback(async () => {
-    if (!collectionKey || !activeUser || !categoryKey || isLoadingMore || !hasMore) return;
-    const params = isWrongLanguage
-      ? { page: 1, language: normalizedLang, force: true }
-      : { append: true, language: normalizedLang };
-    await loadMedia(categoryKey, filteredRawRefs, params);
-  }, [collectionKey, activeUser, categoryKey, isLoadingMore, hasMore, isWrongLanguage, filteredRawRefs, normalizedLang, loadMedia]);
+  const handleLoadMore = useCallback(() => {
+    if (!hasMore || isLoadingMore) return;
+    void loadMediaFromRefs(categoryKey, filteredTargets, { append: true, language: normalizedLang });
+  }, [hasMore, isLoadingMore, categoryKey, filteredTargets, normalizedLang, loadMediaFromRefs]);
 
-  const handleRetry = useCallback(async () => {
-    if (!collectionKey || !user?.uid || !targetUid || !categoryKey) return;
-    const loaded = await loadUser(targetUid, { isVisitor, force: true });
-    if (!loaded) return;
-    const freshRefs = filterByMediaType(loaded[collectionKey] || EMPTY_LIST, mediaTypeFilter);
-    await loadMedia(categoryKey, freshRefs, { page: 1, language: normalizedLang, force: true });
-  }, [collectionKey, user?.uid, targetUid, categoryKey, isVisitor, mediaTypeFilter, normalizedLang, loadUser, loadMedia]);
+  const handleRetryUser = useCallback(() => {
+    if (!collectionKey || !user?.uid || !targetUid) return;
+    void loadUser(targetUid, { isVisitor, force: true });
+  }, [collectionKey, user?.uid, targetUid, isVisitor, loadUser]);
+
+  const handleRetryMedia = useCallback(() => {
+    if (!activeUser || !categoryKey) return;
+    void loadMediaFromRefs(categoryKey, filteredTargets, { page: 1, language: normalizedLang, force: true });
+  }, [activeUser, categoryKey, filteredTargets, normalizedLang, loadMediaFromRefs]);
 
   if (!collectionKey) {
     return <PageNotFound />;
@@ -133,15 +123,14 @@ export default function ProfileMediaCategory() {
   }
 
   if (!user) {
-    return <ProfileGuestCard onBack={goBack} />;
+    return <ProfileGuestCard onBack={goBack} className="flex-grow-1" />;
   }
 
-  if (isInitialLoading) {
+  if (isUserLoading) {
     return <LoadingScreen />;
   }
 
-  const profileData = currentUser || (isVisitor ? null : userProfile);
-  if (isVisitor && !profileData && !vmError) {
+  if (isVisitor && !currentUser && !vmError) {
     return <PageNotFound />;
   }
 
@@ -164,11 +153,16 @@ export default function ProfileMediaCategory() {
       items={mediaItems}
       type="mixed"
       showRating={false}
+      loading={isCollectionLoading}
       hasMore={hasMore}
       isLoadingMore={isLoadingMore}
       error={vmError || pagination?.error || null}
       isOffline={isOffline}
-      emptyMessage={(profileData?.[collectionKey]?.length ?? 0) > 0 ? t('profile.noFilteredMedia') : collectionEmptyMessage}
+      emptyMessage={
+        collectionRefs.length > 0 && filteredTargets.length === 0
+          ? t('profile.noFilteredMedia')
+          : collectionEmptyMessage
+      }
       headerActions={
         <ProfileMediaFilter
           value={mediaTypeFilter}
@@ -177,7 +171,7 @@ export default function ProfileMediaCategory() {
       }
       onBack={goBack}
       onLoadMore={handleLoadMore}
-      onRetry={handleRetry}
+      onRetry={vmError ? handleRetryUser : handleRetryMedia}
     />
   );
 }

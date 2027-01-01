@@ -7,15 +7,7 @@ import GlareHover from '../reactbits/GlareHover.jsx';
 import '../../css/media/mediaDetail.css';
 import '../../css/common/mediaIconButton.css';
 
-/**
- * Build the technical metadata rows for a Movie, Series, or Episode model.
- * @param {Object<string, any>} media
- * @param {string} title
- * @param {string} langKey
- * @param {string} locale
- * @param {string} unavailable
- * @returns {Array<{ key: string, value: string|number, className?: string }>}
- */
+// Prepara le righe della scheda tecnica per film, serie o episodio.
 function buildDetailRows(media, title, langKey, locale, unavailable) {
   if (media.mediaType === 'episode') {
     return [
@@ -78,13 +70,8 @@ function buildDetailRows(media, title, langKey, locale, unavailable) {
   ];
 }
 
-/**
- * Technical details for a Movie, Series, or Episode model.
- * @param {Object} props
- * @param {Object|null} props.media
- * @returns {import('react').ReactElement|null}
- */
-export default function MediaDetail({ media }) {
+// Scheda tecnica laterale per un film, una serie o un episodio.
+export default function MediaDetail({ media, className = '' }) {
   const { t, langKey, normalizedLang } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(true);
 
@@ -98,7 +85,7 @@ export default function MediaDetail({ media }) {
   const rows = buildDetailRows(media, title, langKey, normalizedLang, t('common.notAvailable'));
 
   return (
-    <div className={`glass-card rounded-4 p-3 p-md-4 shadow-sm text-white h-100 position-relative media-detail-card ${isCollapsed ? 'media-detail-collapsed' : ''}`.trim()}>
+    <div className={`glass-card rounded-4 p-3 p-md-4 shadow-sm text-white position-relative media-detail-card${isCollapsed ? ' media-detail-collapsed' : ''}${className ? ` ${className}` : ''}`}>
       <button
         type="button"
         onClick={() => setIsCollapsed((prev) => !prev)}
@@ -168,5 +155,6 @@ export default function MediaDetail({ media }) {
 }
 
 MediaDetail.propTypes = {
-  media: PropTypes.object
+  media: PropTypes.object,
+  className: PropTypes.string
 };

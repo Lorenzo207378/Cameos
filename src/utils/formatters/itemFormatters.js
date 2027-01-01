@@ -53,29 +53,6 @@ export function formatMillions(amount, lang = getSavedLanguage()) {
 }
 
 /**
- * Normalize a timestamp value (Firestore Timestamp, Date, number, or ISO string)
- * into a serializable ISO string or number suitable for both Firestore and IndexedDB.
- * @param {*} value
- * @returns {string|number|null}
- */
-export function normalizeTimestamp(value) {
-  if (!value) return null;
-  if (typeof value.toDate === 'function') {
-    return value.toDate().toISOString();
-  }
-  if (value instanceof Date) {
-    return value.toISOString();
-  }
-  if (typeof value === 'object' && typeof value.seconds === 'number') {
-    return new Date(value.seconds * 1000).toISOString();
-  }
-  if (typeof value === 'string' || typeof value === 'number') {
-    return value;
-  }
-  return null;
-}
-
-/**
  * Format a complete date according to the selected language.
  * Handles YYYY-MM-DD cleanly without timezone offset shift.
  * @param {string|Date|number} date

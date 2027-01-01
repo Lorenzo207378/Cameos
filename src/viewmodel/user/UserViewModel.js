@@ -132,7 +132,7 @@ export class UserViewModel extends BaseViewModel {
    * con `operationKey` isolata per target, aggiornando lo stato solo dopo conferma remota.
    * Restituisce `{ user: null, error: null }` se l'operazione è stata superata o appartiene a un altro account.
    * @param {'watchlist'|'favorites'|'watched'} listKey
-   * @param {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }} target
+   * @param {import('../../utils/media/mediaReference.js').MediaReference} target
    * @returns {Promise<{ user: import('../../models/User.js').User|null, error: string|null }>}
    */
   togglePreference = async (listKey, target) => {

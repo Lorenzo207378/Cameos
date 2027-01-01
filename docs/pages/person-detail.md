@@ -148,26 +148,28 @@ flowchart TD
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
 | `person` | `Person \| null` | — | Modello persona da cui legge `name`, `knownForDepartment` (localizzato sui 5 ruoli principali `Acting`/`Directing`/`Writing`/`Production`/`Creator`), `isAlive`, `deathday`, `popularity` (1 solo `<CountUp>`), `birthday`, `placeOfBirth`, `alsoKnownAs` (deduplicati, max 4) e `getProfileUrl('h632' / 'w185')`. |
-| `onGoBack` | `() => void` | `undefined` | Callback del pulsante indietro; se omessa il pulsante non viene renderizzato. |
-| `className` | `string` | `''` | Classi utility di spaziatura esterna (`mb-3 mb-md-4`). |
+| `onGoBack` | `() => void` *(req)* | — | Callback del pulsante indietro. |
+| `className` | `string` | `''` | Classi spaziali esterne (`"w-100 mb-3 mb-md-4"` da `PersonDetail`). |
 
 #### `PersonBiography` ([PersonBiography.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/person/PersonBiography.jsx))
 
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
-| `person` | `Person \| null` | — | Modello persona; se `biography` è assente mostra il fallback localizzato `detail.bioUnavailable`, se supera 120 caratteri abilita il pulsante espandi/comprimi con `aria-expanded` e `aria-controls`. |
-| `className` | `string` | `''` | Classi utility di spaziatura esterna (`mb-4 mb-md-5`). |
+| `person` | `Person \| null` | — | Modello persona; se `biography` è assente mostra il fallback localizzato `detail.bioUnavailable`, se supera 120 caratteri abilita il pulsante espandi/comprimi con `aria-expanded` e `aria-controls` (altrimenti mostra il testo integrale senza troncamento). |
+| `className` | `string` | `''` | Classi spaziali esterne (`"mb-4 mb-md-5"` da `PersonDetail`). |
 
 #### `PersonFilmography` ([PersonFilmography.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/person/PersonFilmography.jsx))
 
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
-| `credits` | `Array<Object>` | `[]` | Crediti di recitazione o creativi (se vuoto il componente ritorna `null`); renderizza card `MediaCard` con `variant="filmography"` e chiavi di dominio stabili. |
+| `credits` | `Array<Object>` | `[]` | Crediti di recitazione o creativi (se vuoto il componente ritorna `null`); renderizza card `MediaCard` (modalità filmografia attivata automaticamente da `role`) e chiavi canoniche `getMediaTargetKey(item)`. |
 | `title` | `string` | `undefined` | Titolo del carosello (`t('detail.filmography')` se omesso; `t('detail.directingAndWriting')` per la sezione creativa). |
 | `rows` | `1 \| 2` | `2` | Layout del track: `2` righe a griglia per la recitazione, `1` riga singola flex per regia/sceneggiatura. |
+| `className` | `string` | `''` | Classi spaziali esterne (`"mt-4 mt-md-5 mb-3 mb-md-4"` da `PersonDetail`). |
 
 #### `PersonCameos` ([PersonCameos.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/person/PersonCameos.jsx))
 
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
 | `cameos` | `Array<Cameo>` | `[]` | Lista di camei di carriera derivati via Opzione 1A (se vuota ritorna `null`); legge `cameo.mediaTitle`, mostra la didascalia del ruolo e l'eventuale badge `uncredited`. |
+| `className` | `string` | `''` | Classi spaziali esterne (`"mt-2 mt-md-3 mb-3 mb-md-4"` da `PersonDetail`). |

@@ -1,6 +1,6 @@
 # Documentazione Pagina `Profile.jsx`
 
-Documentazione tecnica della pagina [Profile.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/Profile.jsx), responsabile del profilo personale (`/Cameos/profile`) e della vista visitatore in sola lettura (`/Cameos/profile/:uid`), con collezioni multi-media (`Watchlist`, `Preferiti`, `Watched`), filtro per tipo media su desktop/tablet e colonna laterale recensioni collassabile.
+Documentazione tecnica della pagina [Profile.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/Profile.jsx), responsabile del profilo personale (`/Cameos/profile`) e della vista visitatore in sola lettura (`/Cameos/profile/:uid`), con caroselli misti paginati (`Watchlist`, `Preferiti`, `Watched`), filtro a cinque opzioni su desktop e mobile (`Tutti`, `Film`, `Serie TV`, `Stagioni`, `Episodi`) e colonna laterale recensioni collassabile.
 
 ---
 
@@ -8,70 +8,72 @@ Documentazione tecnica della pagina [Profile.jsx](file:///C:/GitHub_Repositories
 
 ### 1.1 Architettura e interazione tra i layer
 
-La pagina applica l'architettura **MVVM unidirezionale** (`View -> Contexts / ViewModel -> Repository -> Backend -> Firestore / IndexedDB / TMDB -> Models`): `Profile.jsx` non importa mai `UserRepository`, `UserBackend`, `ApiService`, `IndexedDBService` o utility di normalizzazione dei riferimenti media.
+La pagina applica l'architettura **MVVM unidirezionale** (`View -> Contexts / ViewModel -> Repository -> Backend -> Firestore / IndexedDB / TMDB -> Models`): `Profile.jsx` non importa mai `UserRepository`, `UserBackend`, `ApiService` o `IndexedDBService`.
 
 ```mermaid
 flowchart LR
-    View["Profile.jsx (View)"] --> Auth["AuthContext\n(sessione + avatar + lingua)"]
-    View --> Loader["useProfileLoader\n(useViewModel.js)"]
-    Loader --> UVM["UserViewModel\n(sharedUserVM proprio / locale visitatore)"]
+    View["Profile.jsx (View)"] --> Auth["AuthContext\n(sessione + profilo + lingua)"]
+    View --> UVM["UserViewModel\n(shared proprio / locale visitatore)"]
+    View --> PMVM["ProfileMediaViewModel\n(shared 'profileMedia' proprio / locale visitatore)"]
     UVM --> URepo["UserRepository\n(STORES.USERS)"]
     URepo <--> IDB[("IndexedDBService\nUSERS")]
     URepo --> UBack["UserBackend\n(Firestore users)"]
-    UVM --> MRepo["MovieRepository / SeriesRepository"]
+    PMVM --> MRepo["MovieRepository / SeriesRepository"]
     MRepo <--> IDB2[("IndexedDBService\nMOVIES / SERIES / SEASONS / EPISODES")]
     MRepo --> TMDB[("TMDB API v3 (Lingua attiva)")]
 ```
 
-La pagina coordina **due flussi principali**:
-1. Nel **profilo proprio** (`/Cameos/profile`), `useProfileLoader` riusa `sharedUserVM`. Al primo accesso o quando cambiano le liste, `UserViewModel.loadProfile` recupera i riferimenti da `UserRepository.getUser`. `_hydrateUserMediaLists` prepara le card nella lingua attiva.
-2. **Profilo visitatore (`/Cameos/profile/:uid`)**: `useProfileLoader` istanzia un `UserViewModel` isolato (`shared: false`) affinché i dati di un altro utente non sovrascrivano mai `sharedUserVM`. `UserViewModel.loadProfile(..., { isVisitor: true })` legge direttamente `UserRepository.getVisitorProfile(uid)` → `UserBackend.getUserById(uid)` (solo online, senza dipendenza laterale da `SocialRepository`) e risolve le sue collezioni media nella lingua attiva; non modifica mai `this._language` né mostra la sezione Recensioni.
-
-Il **cambio lingua** dal controllo segmentato `IT / EN` in `ProfileHeader` passa esclusivamente da `LanguageContext.setLanguage(nextLang)` (che aggiorna stato UI, `localStorage` e persiste `language` su Firestore tramite `AuthContext.updateUserProfile`), senza doppie scritture su `UserViewModel.switchLanguage`: al cambio di `normalizedLang`, `loadProfile` riutilizza `currentUser` già in memoria (**0 nuove letture Firestore `getUser`** e nessun `<LoadingScreen />`) e ri-idrata le sole liste media nella nuova lingua tramite `MovieRepository`/`SeriesRepository` (TTL hit immediato se già presenti in cache, altrimenti 1 GET per media).
-
----
-
-### 1.2 Layer ViewModel (`UserViewModel`, `useProfileLoader`, `BaseViewModel`)
-
-- **Condivisione e isolamento ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L189-L256))**:
-  - `getSharedUserViewModel()` mantiene in memoria `sharedUserVM` tra `Profile.jsx` e `ProfileMediaCategory.jsx` (azzerabile con `resetSharedViewModels()`).
-  - `useProfileLoader` monitora `[enabled, user?.uid, targetUid, isVisitor, loadedUid, loadedLanguage, normalizedLang, loadProfile]`: salta il caricamento quando `loadedUid === targetUid && loadedLanguage === normalizedLang`, mentre sul cambio lingua re-idrata i media nella nuova lingua senza rileggere l'utente da Firestore.
-  - Espone `isInitialLoading` (`enabled && user?.uid && targetUid && loadedUid !== targetUid && !error`), eliminando il flash iniziale di 1 frame di stato vuoto prima dell'avvio dell'effetto e tra caricamento utente e risoluzione liste (e senza flash al cambio lingua, perché `loadedUid` resta valorizzato).
-- **Orchestrazione e anti-stale ([UserViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/user/UserViewModel.js))**:
-  - `loadProfile(uid, { isVisitor, language, force })` esegue caricamento utente + `_hydrateUserMediaLists` con un singolo contatore sequenziale `_latestProfileRequest` (scarta risposte obsolete su cambi rapidi di profilo) e imposta `loadedUid: uid` e `loadedLanguage: targetLang` solo a completamento (oppure su visitatore inesistente senza errore).
-  - Se `!force && this.state.loadedUid === uid && this.state.loadedLanguage === targetLang`, ritorna immediatamente `currentUser` con `0` chiamate al Repository. Se cambia solo la lingua (`this.state.loadedUid === uid && this.state.currentUser`), salta `getUser`/`getVisitorProfile` e ri-idrata le liste media nella nuova lingua.
-  - `syncFromUser(user)` confronta le liste tramite `isSameMediaTarget`: una modifica della sola lingua/anagrafica non invalida `loadedUid`, mentre aggiunta/rimozione/sostituzione di elementi nelle liste invalida `loadedUid: null` (e il cambio UID svuota anche `resolved*`).
-  - `_hydrateUserMediaLists` usa `targetKey` per caricare una volta sola le opere presenti in più liste. `_loadMediaDetails` richiede i dati leggeri tramite `MovieRepository` e `SeriesRepository`. Per stagioni ed episodi recupera anche la serie e completa nome e immagini mancanti senza modificare i modelli in cache.
-  - `filterByMediaType(items, filter)` filtra direttamente su `item.mediaType` (`'movie' | 'tv' | 'season' | 'episode'`) esposto da tutti i modelli di dominio e dai riferimenti Firestore.
+La pagina separa nettamente la gestione dell'utente dalla risoluzione delle card:
+1. **Profilo utente (`UserViewModel`)**: sul profilo proprio (`/Cameos/profile`) usa l'istanza condivisa (`shared: true`), mentre sul profilo visitatore (`/Cameos/profile/:uid`) istanzia un `UserViewModel` locale (`shared: false`) per non sovrascrivere lo stato personale. Ad ogni ingresso `loadUser(targetUid, { isVisitor, force: true })` sincronizza il documento utente (`UserRepository.getUser` con fallback IndexedDB per il profilo proprio; `UserRepository.getVisitorProfile` online-only per i visitatori).
+2. **Card miste (`ProfileMediaViewModel`)**: sul profilo proprio condivide l'istanza registrata come `profileMedia` in `sharedViewModels` (`shared: true`) con `ProfileMediaCategory.jsx`; sui profili visitati usa un'istanza locale (`shared: false`).
+3. **Caricamento della sola selezione attiva**: le liste `watchlist`, `favorites` e `watched` di `activeUser` arrivano da Firestore già nel formato standard unico (`MediaReference`: `{ targetKey, id, mediaType, mediaId, seasonNumber, episodeNumber }`) senza alcuna normalizzazione in lettura. Al cambio filtro `filterByMediaType` filtra l'intera collezione prima di paginarla in blocchi da 20 card (`MEDIA_REFS_PAGE_SIZE = 20`). I contatori dei tre tab riflettono il filtro sull'intera collezione, mentre `loadMediaFromRefs` risolve i dettagli **solo per la tab attiva**.
+4. **Cambio lingua (`IT / EN`)**: passa esclusivamente da `LanguageContext.setLanguage(nextLang)`. Non riesegue `loadUser` su Firestore; `ProfileMediaViewModel` ricarica pagina 1 della sola selezione attiva nella nuova lingua, nascondendo le card nella lingua precedente (`isWrongLanguage`) e bloccando eventuali append cross-lingua fino al completamento.
 
 ---
 
-### 1.3 Snodo Centrale: Layer Repository (`UserRepository`, `MovieRepository`, `SeriesRepository`)
+### 1.2 Layer ViewModel (`UserViewModel`, `ProfileMediaViewModel`, `useViewModel`)
 
-| Flusso | Store IndexedDB | Strategia | Note |
+- **`UserViewModel` ([UserViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/user/UserViewModel.js))**:
+  - Gestisce `currentUser`, `loadedUid`, `error`, `loadUser`, `syncFromUser` e `togglePreference` con protezione anti-stale (`BaseViewModel.runAsync`) e guardia recency `isOlderSnapshot`.
+  - Al cambio utente o logout `_invalidateAndReset` invalida le operazioni in volo.
+- **`ProfileMediaViewModel` ([ProfileMediaViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/profile/ProfileMediaViewModel.js))**:
+  - Estende `MediaCatalogViewModel` (riutilizzando `loadPagination` in [pagination.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/pagination.js)) e inietta `MovieRepository` e `SeriesRepository` (stesso pattern di `SearchViewModel`).
+  - Consuma direttamente riferimenti media standard `MediaReference` (mantenendo distinti `movie:42` e `tv:42`).
+  - `loadMediaFromRefs(categoryKey, targets, { page, append, language, force })`:
+    - Chiave isolata `profile:${targetUid}:${activeSection}:${mediaTypeFilter}`.
+    - Nel ramo non-append calcola la firma `_loadedRefKeys` solo se serve: se una pagina successiva (`loadingMore`) è già in volo per stessa chiave, firma e lingua (e `!force`), restituisce i risultati correnti lasciando terminare l'append senza perdere i progressi.
+    - Nel ramo `append: true` salta del tutto calcolo firma e scansione errori.
+    - Rileva variazioni alla lista (`!sameSignature`) o errori risolvibili al ritorno online (`hasFailedItems && isNetworkOnline()`), ricomponendo pagina 1 senza forzare la rete (`forceRemote: false`, rispettando il TTL dei Repository).
+  - `_loadMediaSummary`: interroga solo le varianti leggere (`appendCredits: false` / `appendAggregateCredits: false`). Per stagioni ed episodi avvia **in parallelo** la richiesta dell'elemento e quella leggera della serie padre, completando nome e immagine mancanti su una copia superficiale senza mutare la cache; se fallisce la sola serie padre la card resta comunque disponibile.
+  - `_resolveMediaRef`: isola gli errori sul singolo elemento restituendo un fallback con `resolutionError` (senza compromettere le altre card).
+- **Hook React ([useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js))**:
+  - `useUserViewModel({ initialUser, shared })` e `useProfileMediaViewModel({ language, repositories, shared })` collegano i ViewModel tramite `useSyncExternalStore`.
+
+---
+
+### 1.3 Snodo Centrale: Layer Repository, Sorgente Remota e Limiti Offline
+
+| Flusso | Store IndexedDB | Strategia | Note e limiti offline |
 | :--- | :--- | :--- | :--- |
-| `getUser(uid)` | `STORES.USERS` (`user:<uid>`, `session:current_user`) | Firestore con fallback locale | Il profilo personale può essere letto offline. |
-| `getVisitorProfile(uid)` | Nessuno (solo online) | Chiamata diretta a `UserBackend.getUserById(uid)` | Nessuna cache locale di utenti terzi e nessun accoppiamento laterale con `SocialRepository`; lancia errore controllato se offline. |
-| `UserViewModel._hydrateUserMediaLists` | `STORES.MOVIES`, `STORES.SERIES`, `STORES.SEASONS`, `STORES.EPISODES` | `Promise.all` e gestione degli errori per singola opera | Un solo record per opera e lingua. Il profilo riusa anche i dettagli completi entro il TTL di 5 minuti. |
+| `UserRepository.getUser(uid)` | `STORES.USERS` (`user:<uid>`, `session:current_user`) | Network-First + fallback locale | Il profilo proprio resta leggibile offline se già in cache. |
+| `UserRepository.getVisitorProfile(uid)` | Nessuno (solo online) | Chiamata diretta a `UserBackend.getUserById(uid)` | Nessuna cache locale di utenti terzi; offline lancia errore controllato. |
+| `MovieRepository.getMovieDetails` (`appendCredits: false`) | `STORES.MOVIES` | TTL 5 min per lingua + fallback offline nella sola lingua attiva | Nessuna chiamata Firestore community; riusa eventuali dettagli completi freschi. |
+| `SeriesRepository.getSeriesDetails` / `getSeasonDetails` / `getEpisodeDetails` (`appendAggregateCredits: false` / `appendCredits: false`) | `STORES.SERIES`, `STORES.SEASONS`, `STORES.EPISODES` | TTL 5 min per lingua + fallback offline nella sola lingua attiva | Offline, una card assente nella lingua attiva produce `resolutionError` (senza fallback cross-lingua) e si auto-ripristina al successivo caricamento online. |
+
+- **Costo di rete stimato**: fino a 20 card per pagina; a cache fredda una pagina di 20 film/serie effettua al più 20 GET TMDB, mentre 20 stagioni/episodi di serie distinte possono arrivare fino a 40 GET (elemento più serie padre, al netto di deduplicazione in-flight e cache TTL di 5 minuti).
+- **Limite della stagione 0**: `season:1418:0` resta valido nel modello e nella card, ma `APP_ROUTES.seriesOf` apre la serie con stagione 1 predefinita; `episode:1418:0:1` conserva invece `/season/0/episode/1`.
 
 ---
 
-### 1.4 Layer Backend & Sorgente Remota (`UserBackend`, `ApiService`)
-
-- **`UserBackend.getUserById(uid)`** ([UserBackend.js](file:///C:/GitHub_Repositories/Cameos/src/backend/user/UserBackend.js#L55-L59)): legge il documento Firestore `users/{uid}` e lo idrata in [User](file:///C:/GitHub_Repositories/Cameos/src/models/User.js).
-- Il profilo richiede `appendCredits: false` per film ed episodi e `appendAggregateCredits: false` per serie e stagioni. Con una copia fresca il repository evita la chiamata a TMDB. Se la copia in cache è scaduta, la risposta leggera la sostituisce con il nuovo record fresco; un dettaglio completo ancora fresco resta invece protetto. Vedi la [guida della cache](../repository-and-cache.md).
-
----
-
-### 1.5 Giustificazione dei parametri impiegati
+### 1.4 Giustificazione dei parametri impiegati
 
 | Parametro | Layer / Chiamata | Valore in `Profile.jsx` | Motivazione tecnica |
 | :--- | :--- | :--- | :--- |
-| `routeUid` | `useParams().uid` → `useProfileLoader` | `undefined` (proprio) o UID stringa | Determina `isVisitor` (`routeUid && routeUid !== user.uid`) e seleziona `sharedUserVM` vs istanza isolata visitatore. |
-| `user`, `userProfile` | `useAuth()` → `useProfileLoader` | Utente autenticato e profilo cached | Pre-popola immediatamente nome/email/liste sul profilo proprio e consente di rilevare variazioni alle preferenze apportate da altre pagine. |
-| `normalizedLang` | `useTranslation()` → `useProfileLoader` | `'it-IT'` o `'en-US'` | Passato al `UserViewModel` e confrontato con `loadedLanguage`: al cambio lingua salta la lettura Firestore `getUser` e ri-idrata le liste media nella nuova lingua (da cache TTL per lingua o rete). |
-| `force` | `retry()` → `loadProfile` | `true` (solo su Retry) | Bypassa `loadedUid === uid` e la cache TTL dei repository media su tentativo esplicito dell'utente. |
-| `effectiveMediaFilter` | `Profile.jsx` → `filterByMediaType` & `APP_ROUTES.profileCollectionOf` | `'all'` su mobile, `mediaTypeFilter` su desktop/tablet | Filtra simultaneamente carosello attivo, conteggi dei tab e costruisce il link `/collection/:collection?type=...` per pre-filtrare `ProfileMediaCategory.jsx`. |
+| `routeUid` | `useParams().uid` | `undefined` (proprio) o UID stringa | Determina `isVisitor` e imposta `shared: !isVisitor` sia su `useUserViewModel` sia su `useProfileMediaViewModel`. |
+| `activeUser` | `currentUser?.uid === targetUid ? currentUser : null` | Utente validato per la route corrente | Alimenta `filteredCollections` e `loadMediaFromRefs`: se il caricamento termina senza utente, i contatori tornano a zero ed evitano spinner bloccati su vecchi dati di sessione. |
+| `mediaTypeFilter` | Stato locale (`'all' \| 'movie' \| 'tv' \| 'season' \| 'episode'`) | Default `'all'` | Applicato via `filterByMediaType` direttamente sulle liste di `activeUser` su tutti i tab e passato a `APP_ROUTES.profileCollectionOf` (omettendo `?type=` per `'all'`). |
+| `normalizedLang` | `useTranslation()` -> `useProfileMediaViewModel` | `'it-IT'` o `'en-US'` | Guida il caricamento della sola selezione attiva nella lingua corrente senza rileggere il profilo da Firestore. |
+| `handleRetryUser` / `handleRetryMedia` | Retry separati | `force: true` sul solo layer fallito | `PageNotFound` e `ProfileReviewsList` ritentano solo `loadUser`; `ProfileMediaGrid` usa `vmError ? handleRetryUser : handleRetryMedia`, evitando doppi caricamenti e uso di snapshot superati. |
 
 ---
 
@@ -79,14 +81,14 @@ Il **cambio lingua** dal controllo segmentato `IT / EN` in `ProfileHeader` passa
 
 ### 2.1 Struttura della pagina e gestione degli stati
 
-Le route `/Cameos/profile` e `/Cameos/profile/:uid` in [App.jsx](file:///C:/GitHub_Repositories/Cameos/src/App.jsx#L56-L57) montano `<Profile key={pathname} />`, resettando tab, filtro e stato collassato al cambio profilo.
+Le route `/Cameos/profile` e `/Cameos/profile/:uid` in [App.jsx](file:///C:/GitHub_Repositories/Cameos/src/App.jsx) montano `<Profile key={pathname} />`, resettando scheda, filtro (`Tutti`) e collasso recensioni al cambio profilo.
 
 ```mermaid
 flowchart TD
     Route["Profile.jsx (/profile | /profile/:uid)"]
     Route -->|"authLoading"| Loader["LoadingScreen"]
     Route -->|"!user"| Guest["ProfileGuestCard"]
-    Route -->|"isVisitor && !isInitialLoading && !profileData"| VisState["PageNotFound (404 generica o errore + Riprova)"]
+    Route -->|"isVisitor && !isUserLoading && !profileData"| VisState["PageNotFound (404 o errore + handleRetryUser)"]
     Route -->|"autenticato"| Split["profile-split-layout"]
 
     Split --> Main["profile-main-column (scroll indipendente su desktop/tablet)"]
@@ -94,16 +96,16 @@ flowchart TD
 
     Main --> TopBar["profile-top-bar: back-btn + CTA recensioni mobile / expand-btn desktop"]
     Main --> Header["ProfileHeader (avatar, nome/email, stat Amici, lingua IT/EN, logout)"]
-    Main --> Toolbar["profile-tabs-toolbar: ProfileTabs + ProfileMediaFilter (desktop/tablet)"]
+    Main --> Toolbar["profile-tabs-toolbar: ProfileTabs + ProfileMediaFilter (desktop e mobile)"]
     Main --> Panel["div#profile-collection-tabpanel (role='tabpanel'): ProfileMediaGrid"]
     RevCol --> RevList["ProfileReviewsList"]
 ```
 
 #### Stati di visualizzazione
-- **Auth loading / Ospite**: `authLoading` mostra `<LoadingScreen />`; `!user` mostra `<ProfileGuestCard onBack={goBack} />`.
-- **Visitatore non trovato vs Errore/Offline**: delega a [PageNotFound](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx) passando `onRetry={vmError ? retry : undefined}` (vista 404 generica se utente inesistente; stato errore `role="alert"` + `Riprova` + Home/Indietro se errore rete/offline).
-- **Collezioni (`ProfileMediaGrid`)**: gestisce `loading` (spinner + `profile.loading*`), `error` (`role="alert"` + icona offline/errore + messaggio localizzato + `Riprova`), `empty` (`profile.noFilteredMedia` se filtrato o `profile.no*` multi-media) e successo (`MediaCarousel` a 2 righe `type="mixed"` con link al titolo verso `ProfileMediaCategory`).
-- **Split-view desktop/tablet**: `.profile-main-column` scorre indipendentemente dalla colonna recensioni (`height: calc(100dvh - var(--profile-navbar-offset))`); il collasso/espansione della colonna recensioni transiziona orizzontalmente `grid-template-columns` senza spostamento verticale e applica `aria-hidden` + `inert`. In modalità visitatore la colonna recensioni e tutti i controlli correlati sono omessi.
+- **Auth loading / Ospite**: `authLoading` mostra `<LoadingScreen />`; `!user` mostra `<ProfileGuestCard onBack={goBack} />` con `0` richieste di profilo o media.
+- **Visitatore non trovato vs Errore/Offline**: delega a [PageNotFound](file:///C:/GitHub_Repositories/Cameos/src/pages/PageNotFound.jsx) passando `onRetry={vmError ? handleRetryUser : undefined}`.
+- **Collezioni (`ProfileMediaGrid`)**: gestisce caricamento (`role="status"` + `loadingLabel`), errore (`role="alert"` + icona offline/errore + `Riprova`, anche quando ci sono già card visibili), stato vuoto (`profile.noFilteredMedia` solo quando `activeTotalValid > 0 && activeTargets.length === 0`, altrimenti messaggio della collezione) e carosello `MediaCarousel` a 2 righe `type="mixed"` con paginazione incrementale (`onLoadMore`).
+- **Split-view desktop/tablet**: `.profile-main-column` scorre indipendentemente dalla colonna recensioni (`height: calc(100dvh - var(--profile-navbar-offset))`); al collasso della colonna recensioni il focus si sposta sul pulsante di espansione (`expandReviewsBtnRef`). In modalità visitatore la colonna recensioni e tutti i controlli correlati sono omessi.
 
 ---
 
@@ -111,16 +113,16 @@ flowchart TD
 
 | Hook | Codice / Dipendenze | Come funziona e perché viene usato |
 | :--- | :--- | :--- |
-| `useAuth()` | `{ user, userProfile, avatarDataUrl, loading, logout }` | Fornisce stato sessione Firebase, profilo in memoria, avatar offline in cache e azione logout. |
-| `useDevice()` | `{ isMobile }` | Governa lo split-view desktop/tablet, la visibilità di `ProfileMediaFilter` e la posizione del pulsante Recensioni mobile. |
+| `useAuth()` | `{ user, userProfile, loading, logout }` | Stato sessione Firebase, profilo cached e azione logout. |
+| `useDevice()` | `{ isMobile }` | Governa lo split-view desktop/tablet e la CTA Recensioni mobile. |
+| `useNetwork()` | `{ isOffline }` | Propaga lo stato di connettività a `ProfileMediaGrid` per l'icona offline. |
 | `useTranslation()` | `{ t, normalizedLang, setLanguage }` | Traduzioni live e unico punto di aggiornamento della lingua utente (`setLanguage`). |
-| `useReducedMotion()` | `motion/react` | Disattiva le transizioni di ingresso del pulsante di espansione recensioni per utenti con preferenza `prefers-reduced-motion`. |
-| `useProfileLoader(...)` | [useViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/useViewModel.js#L189-L256) | Carica e idrata il profilo target (condiviso se proprio, isolato se visitatore), ri-idratando le sole liste media via Repository al cambio lingua senza rileggere Firestore, ed esponendo `isInitialLoading`, `isOffline` e `retry`. |
-| `useGoBack(...)` | `isVisitor ? APP_ROUTES.friends : APP_ROUTES.home` | Navigazione indietro coerente con history interna o fallback su Amici/Home. |
-| `useScrollToTop(...)` | `useScrollToTop(targetUid \|\| 'me', !authLoading && isMobile)` | Resetta `window` su mobile; su desktop/tablet un `useEffect` dedicato azzera `mainColumnRef.current.scrollTop` al cambio profilo. |
-| `useElementOuterHeight(...)` | `'.navbar-top-bar', !isMobile` | Misura l'altezza live della navbar via `ResizeObserver` per bloccare esattamente la viewport dello split-view desktop/tablet. |
-| `useMemo` (`collectionCounts`, `activeItems`) | Deps minime su liste e `effectiveMediaFilter` | Evita di ricalcolare i filtri su render puramente UI (es. apertura/chiusura colonna recensioni). |
-| `useCallback` (`handleLanguageChange`, `handleLogout`) | Deps minime | Mantiene stabili le callback passate a `ProfileHeader`. |
+| `useReducedMotion()` | `motion/react` | Disattiva le transizioni del pulsante di espansione recensioni con `prefers-reduced-motion`. |
+| `useUserViewModel(...)` | `{ initialUser, shared: !isVisitor }` | Carica e osserva il profilo target (`sharedUserVM` sul profilo proprio, isolato per visitatori). |
+| `useProfileMediaViewModel(...)` | `{ language: normalizedLang, shared: !isVisitor }` | Carica e pagina le card miste della sola collezione/filtro attivi (`profileMedia` condiviso sul profilo proprio, isolato per visitatori). |
+| `useMemo` (`normalizedCollections`, `filteredCollections`) | `[activeUser]` e `[normalizedCollections, mediaTypeFilter]` | Separa la normalizzazione/deduplica (eseguita solo al cambio utente) dal filtro (eseguito al cambio filtro) mantenendo stabile `activeTargets` per gli effetti. |
+| `useGoBack(...)`, `useScrollToTop(...)`, `useElementOuterHeight(...)` | [domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/domUtils.js) | Navigazione indietro coerente, reset scroll e misura live della navbar per lo split-view. |
+| `useCallback` (`handleLoadMore`, `handleRetryUser`, `handleRetryMedia`, `handleSelectSection`, `handleLanguageChange`, `handleLogout`) | Deps minime | Mantiene stabili le callback passate ai componenti figli. |
 
 ---
 
@@ -129,38 +131,43 @@ flowchart TD
 #### 1. `ProfileHeader` ([ProfileHeader.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/profile/ProfileHeader.jsx))
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
-| `avatarUrl` | `string \| null` | `undefined` | URL immagine o Data URL cached per `FriendAvatar` |
+| `avatarUrl` | `string \| null` | `undefined` | URL immagine per `FriendAvatar` |
 | `displayName` | `string` *(req)* | — | Username principale (`<h1>`) |
 | `displayEmail` | `string` | `''` | Indirizzo email sottostante |
 | `friendsCount` | `number` | `0` | Contatore amici su due righe (link a `/friends` sul profilo proprio, statico per visitatore) |
-| `isVisitor` | `boolean` | `false` | Nasconde selettore lingua e pulsante logout, rende non cliccabile il contatore amici |
+| `isVisitor` | `boolean` | `false` | Nasconde selettore lingua e logout, rende non cliccabile il contatore amici |
 | `onLanguageChange` | `(lang: string) => void \| Promise<void>` | `undefined` | Callback cambio lingua `IT / EN` |
 | `onLogout` | `() => void \| Promise<void>` | `undefined` | Callback disconnessione |
+| `className` | `string` | `''` | Classi spaziali esterne (`"mb-3 mb-md-4"` in `Profile.jsx`) |
 
 #### 2. `ProfileTabs` ([ProfileTabs.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/profile/ProfileTabs.jsx))
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
 | `activeSection` | `'watchlist' \| 'favorites' \| 'watched'` *(req)* | — | Tab attiva (`aria-selected`, collegata via `aria-controls="profile-collection-tabpanel"`) |
-| `onSelectSection` | `(section) => void` | `undefined` | Selezione collezione attiva |
-| `watchlistCount` / `favoritesCount` / `watchedCount` | `number` | `0` | Conteggi filtrati mostrati accanto al titolo di ciascuna tab |
+| `onSelectSection` | `(section) => void` *(req)* | — | Selezione collezione attiva |
+| `counts` | `{ watchlist?: number, favorites?: number, watched?: number }` *(req)* | — | Conteggi filtrati mostrati accanto a ciascuna tab |
+| `className` | `string` | `''` | Classi spaziali/allineamento esterne (`"justify-content-center"` in `Profile.jsx`) |
 
 #### 3. `ProfileMediaFilter` ([ProfileMediaFilter.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/profile/ProfileMediaFilter.jsx))
-Usa `useDropdownMenu` ([domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/domUtils.js#L383-L445)) per apertura/chiusura, click esterno, `Escape` e navigazione tastiera `ArrowUp`/`ArrowDown`/`Home`/`End`; stili dedicati in [profileMediaFilter.css](file:///C:/GitHub_Repositories/Cameos/src/css/profile/profileMediaFilter.css).
+Espone sempre le 5 opzioni (`Tutti`, `Film`, `Serie TV`, `Stagioni`, `Episodi`) tramite `useDropdownMenu` ([domUtils.js](file:///C:/GitHub_Repositories/Cameos/src/utils/dom/domUtils.js)).
 
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
-| `value` | `'all' \| 'movie' \| 'tv' \| 'season' \| 'episode'` | `'all'` | Filtro tipo media selezionato |
-| `onChange` | `(nextValue) => void` *(req)* | — | Aggiorna lo stato locale del filtro |
+| `value` | `'all' \| 'movie' \| 'tv' \| 'season' \| 'episode'` *(req)* | — | Filtro tipo media selezionato |
+| `onChange` | `(nextValue) => void` *(req)* | — | Aggiorna lo stato locale del filtro solo se il valore cambia |
+| `className` | `string` | `''` | Classi spaziali esterne (es. `"flex-shrink-0"` in `ProfileReviewsList`) |
 
 #### 4. `ProfileMediaGrid` ([ProfileMediaGrid.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/profile/ProfileMediaGrid.jsx))
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
-| `title` / `titleLink` | `string` | `''` / `undefined` | Titolo carosello e link verso `ProfileMediaCategory` (con `?type=...` se filtrato) |
-| `items` | `Array<Object>` | `[]` | Modelli `Movie`/`Series`/`Season`/`Episode` filtrati, passati direttamente a `MediaCarousel` (`type="mixed"`, `rows={2}`) |
-| `loading` / `error` / `isOffline` | `boolean` / `Error\|string\|Object\|null` / `boolean` | `false` / `null` / `false` | Stati di caricamento, errore localizzato e icona offline |
+| `title` / `titleLink` | `string` | `''` / `undefined` | Titolo carosello e link verso `ProfileMediaCategory` (senza `?type=` per `'all'`) |
+| `items` | `Array<Object>` | `[]` | Modelli `Movie`/`Series`/`Season`/`Episode` (o fallback `resolutionError`) passati a `MediaCarousel` (`type="mixed"`, `rows={2}`, `showRating={false}`) |
+| `loading` / `error` / `isOffline` | `boolean` / `Error\|string\|Object\|null` / `boolean` | `false` / `null` / `false` | Stati di caricamento, errore (anche in coda con card già visibili) e icona offline |
 | `loadingLabel` / `errorLabel` / `emptyLabel` | `string` | `''` | Messaggi localizzati per ciascuno stato |
-| `onRetry` | `() => void` | `undefined` | Mostra il pulsante `Riprova` (`force: true`) nello stato errore |
+| `hasMore` / `isLoadingMore` / `onLoadMore` | `boolean` / `boolean` / `() => void` | `false` / `false` / `undefined` | Controllo paginazione incrementale a 20 card per pagina |
+| `onRetry` | `() => void` | `undefined` | Retry isolato (`handleRetryUser` se `vmError`, altrimenti `handleRetryMedia`) |
+| `className` | `string` | `''` | Classi spaziali esterne inoltrate al carosello o al box di stato |
 
 #### 5. Componenti di supporto e sezioni fuori perimetro
-- **`ProfileGuestCard`** ([ProfileGuestCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/profile/ProfileGuestCard.jsx)): card di invito al login quando `!user`.
-- **`ProfileReviewsList`** ([ProfileReviewsList.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/profile/ProfileReviewsList.jsx)): colonna laterale recensioni del profilo proprio; la vertical slice Recensioni (`ReviewSection`, `ReviewViewModel`, `ProfileReviews.jsx`) resta fuori perimetro secondo `AGENTS.md` §3.
+- **`ProfileGuestCard`** ([ProfileGuestCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/profile/ProfileGuestCard.jsx)): card di invito al login quando `!user` (`onBack`, `className="flex-grow-1"`).
+- **`ProfileReviewsList`** ([ProfileReviewsList.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/profile/ProfileReviewsList.jsx)): colonna laterale recensioni del profilo proprio con `onCollapse`, `onRetry={handleRetryUser}` e `className="w-100 h-100"` (`"w-100"` in `ProfileReviews`); opera sui record `Review` già in `users/{uid}.reviews` con `0` chiamate TMDB.

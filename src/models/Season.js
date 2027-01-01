@@ -21,9 +21,6 @@ export class Season {
 
   /**
    * @param {Object} [data={}]
-   * @param {number|string|null} [data.id]
-   * @param {import('./MediaStats.js').MediaStats|null} [data.stats]
-   * @param {import('./Review.js').Review[]|null} [data.reviews]
    * @param {number|string|null} [data.seriesId]
    * @param {string|null} [data.seriesName]
    * @param {number|string|null} [data.seasonNumber]
@@ -43,10 +40,7 @@ export class Season {
    * @param {Array<Object>|{ results?: Array<Object> }} [data.videos]
    */
   constructor(data = {}) {
-    this.id = data.id ?? null;
     this.mediaType = 'season';
-    if (data.stats !== undefined) this.stats = data.stats;
-    if (data.reviews !== undefined) this.reviews = data.reviews;
     this.seriesId = data.seriesId ?? null;
     this.seasonNumber = data.seasonNumber ?? data.season_number ?? 0;
 

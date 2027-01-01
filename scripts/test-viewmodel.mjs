@@ -19,9 +19,11 @@ import { SocialBackend } from '../src/backend/social/SocialBackend.js';
 import { ReviewBackend } from '../src/backend/reviews/ReviewBackend.js';
 import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
 import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
+import { SearchViewModel } from '../src/viewmodel/search/SearchViewModel.js';
 import { extractAllActorCareerCameos } from '../src/utils/media/cameoClassification.js';
 import { PersonViewModel } from '../src/viewmodel/person/PersonViewModel.js';
 import { UserViewModel } from '../src/viewmodel/user/UserViewModel.js';
+import { ProfileMediaViewModel } from '../src/viewmodel/profile/ProfileMediaViewModel.js';
 import { SocialViewModel } from '../src/viewmodel/social/SocialViewModel.js';
 import { ReviewViewModel } from '../src/viewmodel/reviews/ReviewViewModel.js';
 import { User } from '../src/models/User.js';
@@ -31,7 +33,7 @@ import { Episode } from '../src/models/Episode.js';
 import { Movie } from '../src/models/Movie.js';
 import { Person } from '../src/models/Person.js';
 import { Cameo } from '../src/models/Cameo.js';
-import { normalizeMediaReference } from '../src/utils/media/mediaReference.js';
+import { buildMediaReference, createMediaReference } from '../src/utils/media/mediaReference.js';
 
 function divider(title) {
   console.log('\n' + '='.repeat(70));
@@ -164,11 +166,10 @@ async function main() {
   assert.ok(Array.isArray(actorAllCameos) && actorAllCameos.length > 0, 'extractAllActorCareerCameos must derive a non-empty array from loaded Person');
   console.log(`extractAllActorCareerCameos: ${actorAllCameos.length} camei derivati in memoria`);
 
-  // 4. UserViewModel (Profilo e Preferenze Leggere) + risoluzione media nei ViewModel dedicati
+  // 4. UserViewModel gestisce le preferenze, ProfileMediaViewModel risolve i riferimenti.
   divider('4. USER VIEWMODEL: Gestione Profilo, Rete Sociale e Recensioni');
   const userVm = new UserViewModel(userRepo, { language: 'it-IT' });
-  const refMovieVm = new MovieViewModel(movieRepo, { language: 'it-IT' });
-  const refSeriesVm = new SeriesViewModel(seriesRepo, { language: 'it-IT' });
+  const profileVm = new ProfileMediaViewModel({ movies: movieRepo, series: seriesRepo });
   await userRepo.saveUser({ uid: 'uid_vm_2', email: 'friend@cameos.app' }, 'friend_user');
   await userRepo.saveUser({ uid: 'uid_vm_1', email: 'test@cameos.app' }, 'cameo_fan');
   await userVm.loadUser('uid_vm_1');
@@ -177,16 +178,50 @@ async function main() {
   userVm.setLanguage('en');
   assert.equal(userVm.state.language, 'en-US', 'Language must normalize and update to en-US');
 
-  await userVm.togglePreference('watchlist', normalizeMediaReference({ id: 299534, mediaType: 'movie' }));
+  await userVm.togglePreference('watchlist', createMediaReference({ id: 299534, mediaType: 'movie' }));
   assert.equal(userVm.state.currentUser?.watchlist.length, 1, 'togglePreference watchlist (add) must add item');
 
-  await userVm.togglePreference('favorites', normalizeMediaReference({ id: 1418, mediaType: 'tv' }));
+  await userVm.togglePreference('favorites', createMediaReference({ id: 1418, mediaType: 'tv' }));
   assert.equal(userVm.state.currentUser?.favorites.length, 1, 'togglePreference favorites (add) must add item');
 
-  const resolvedMovies = await refMovieVm.loadMoviesFromRefs('profile:uid_vm_1:watchlist:movie', userVm.state.currentUser?.watchlist || [], { language: 'it-IT' });
-  const resolvedSeries = await refSeriesVm.loadSeriesMediaFromRefs('profile:uid_vm_1:favorites:tv', userVm.state.currentUser?.favorites || [], { language: 'it-IT' });
-  assert.ok(resolvedMovies[0] instanceof Movie, 'loadMoviesFromRefs must resolve movie ID to Movie instance');
-  assert.ok(resolvedSeries[0] instanceof Series, 'loadSeriesMediaFromRefs must resolve series ID to Series instance');
+  const { watchlist, favorites } = userVm.state.currentUser;
+  const [resolvedMovie] = await profileVm.loadMediaFromRefs('profile:uid_vm_1:watchlist:all', watchlist);
+  const [resolvedSeries] = await profileVm.loadMediaFromRefs('profile:uid_vm_1:favorites:all', favorites);
+  assert.ok(resolvedMovie instanceof Movie, 'Profile watchlist must resolve a movie ID to a Movie');
+  assert.ok(resolvedSeries instanceof Series, 'Profile favorites must resolve a series ID to a Series');
+
+  // Verify catalog and search ViewModels no longer carry profile ref tracking state
+  const searchVm = new SearchViewModel({ movies: movieRepo, series: seriesRepo, people: personRepo });
+  assert.equal('_loadedRefKeys' in movieVm, false, 'MovieViewModel must not instantiate _loadedRefKeys');
+  assert.equal('_loadedRefKeys' in seriesVm, false, 'SeriesViewModel must not instantiate _loadedRefKeys');
+  assert.equal('_loadedRefKeys' in searchVm, false, 'SearchViewModel must not instantiate _loadedRefKeys');
+
+  // Verify ProfileMediaViewModel routes all 4 types and preserves original order despite out-of-order responses
+  const delayed = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
+  const orderedProfileVm = new ProfileMediaViewModel({
+    movies: {
+      getMovieDetails: ({ movieId }) => delayed(35, new Movie({ id: movieId, title: 'Delayed Movie' }))
+    },
+    series: {
+      getSeriesDetails: ({ seriesId }) => delayed(10, new Series({ id: seriesId, name: 'Fast Series' })),
+      getSeasonDetails: ({ seriesId, seasonNumber }) => delayed(25, new Season({ id: 301, seriesId, seasonNumber, name: 'Season 1' })),
+      getEpisodeDetails: ({ seriesId, seasonNumber, episodeNumber }) => delayed(5, new Episode({ id: 401, seriesId, seasonNumber, episodeNumber, name: 'Fast Ep' }))
+    }
+  });
+  const orderedItems = await orderedProfileVm.loadMediaFromRefs(
+    'profile:uid_vm_1:mixed:all',
+    [
+      buildMediaReference('movie', 10),
+      buildMediaReference('season', 20, 1),
+      buildMediaReference('tv', 20),
+      buildMediaReference('episode', 20, 1, 2)
+    ]
+  );
+  assert.deepEqual(
+    orderedItems.map((item) => item.mediaType),
+    ['movie', 'season', 'tv', 'episode'],
+    'ProfileMediaViewModel must route all 4 media types and preserve original order under out-of-order responses'
+  );
 
   console.log(`UserViewModel: utente "${userVm.state.currentUser.username}" | watchlist: ${userVm.state.currentUser.watchlist.length}`);
 
@@ -333,29 +368,22 @@ async function main() {
   // ReviewViewModel
   const reviewVm = new ReviewViewModel(reviewRepo);
   const invalidSave = await reviewVm.saveReview('uid_vm_1', {
-    mediaType: 'movie',
-    mediaId: 299535
+    ...buildMediaReference('movie', 299535)
   });
   assert.equal(invalidSave, null, 'Invalid review must return null through runAsync instead of throwing synchronously');
   assert.match(String(reviewVm.state.error), /rating from 1 to 5/);
   const movieReviewSaved = await reviewVm.saveReview('uid_vm_1', {
-    mediaType: 'movie',
-    mediaId: 299535,
+    ...buildMediaReference('movie', 299535),
     rating: 4.5
   });
   assert.equal(movieReviewSaved?.review?.text, '');
   assert.equal(movieReviewSaved?.stats?.averageRating, 4.5);
   const seasonReview = await reviewVm.saveReview('uid_vm_1', {
-    mediaType: 'season',
-    mediaId: 1418,
-    seasonNumber: 3,
+    ...buildMediaReference('season', 1418, 3),
     rating: 4
   });
   const episodeReview = await reviewVm.saveReview('uid_vm_1', {
-    mediaType: 'episode',
-    mediaId: 1418,
-    seasonNumber: 3,
-    episodeNumber: 16,
+    ...buildMediaReference('episode', 1418, 3, 16),
     rating: 4.5
   });
   assert.equal(seasonReview?.review?.targetKey, 'season:1418:3');

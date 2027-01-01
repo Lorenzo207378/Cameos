@@ -1,12 +1,12 @@
 import PropTypes from 'prop-types';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Modal } from 'react-bootstrap';
+import { Dropdown, Modal } from 'react-bootstrap';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useNetwork } from '../../contexts/NetworkContext.jsx';
 import { useReviewViewModel } from '../../viewmodel/useViewModel.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
-import { normalizeMediaReference } from '../../utils/media/mediaReference.js';
+import { buildMediaReference, createMediaReference } from '../../utils/media/mediaReference.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import { formatDate } from '../../utils/formatters/itemFormatters.js';
 import CountUp from '../reactbits/CountUp/CountUp.jsx';
@@ -14,38 +14,55 @@ import ConfirmDialog from '../ConfirmDialog.jsx';
 import '../../css/common/text.css';
 import '../../css/components/reviewSection.css';
 
-/**
- * Return the Bootstrap star icon class for a half-star rating value.
- * @param {number} value
- * @param {number} star
- * @returns {string}
- */
+// Restituisce la classe icona Bootstrap per la stella (piena, mezza o vuota).
 function getStarIcon(value, star) {
   if (value >= star) return 'bi-star-fill';
   if (value >= star - 0.5) return 'bi-star-half';
   return 'bi-star';
 }
 
+// Restituisce l'etichetta stagione/episodio per recensioni aggregate nella pagina serie TV.
+function formatReviewTargetLabel(review, parentMediaType, t, formatTranslation) {
+  if (parentMediaType !== 'tv') return null;
+  if (review.mediaType === 'episode') {
+    return `${formatTranslation(t('detail.seasonLabel'), { number: review.seasonNumber })} - ${formatTranslation(t('detail.episodeLabel'), { number: review.episodeNumber })}`;
+  }
+  if (review.mediaType === 'season') {
+    return formatTranslation(t('detail.seasonLabel'), { number: review.seasonNumber });
+  }
+  return null;
+}
+
+// Ricava il riferimento effettivo (serie, stagione o episodio) dalla selezione nel modale.
+function resolveReviewTarget(baseRef, season, episode) {
+  if (baseRef.mediaType !== 'tv' || !season) return baseRef;
+  if (!episode) return buildMediaReference('season', baseRef.mediaId, season);
+  return buildMediaReference('episode', baseRef.mediaId, season, episode);
+}
+
 /**
- * Community ratings and optional comments for one media target.
+ * Sezione recensioni e voti della community collegata a ReviewViewModel.
  * @param {Object} props
  * @param {Object} props.media
- * @param {Function} props.onRefresh
+ * @param {(force?: boolean) => *} props.onRefresh
  * @param {string} [props.mediaTitle]
  * @param {string} [props.title]
  * @param {boolean} [props.collapsible=false]
+ * @param {string} [props.className='']
  */
 export default function ReviewSection({
   media,
   onRefresh,
-  mediaTitle = undefined,
-  title = undefined,
-  collapsible = false
+  mediaTitle,
+  title,
+  collapsible = false,
+  className = ''
 }) {
   const { user, userProfile, syncProfileReviews } = useAuth();
   const { isOffline } = useNetwork();
   const { t, normalizedLang, formatTranslation } = useTranslation();
-  const { targetKey } = normalizeMediaReference(media);
+  const mediaRef = createMediaReference(media);
+  const { targetKey } = mediaRef;
   const reviews = media.reviews ?? [];
   const reviewsLoadError = media.reviews === null;
   const [isReviewsLoading, setReviewsLoading] = useState(false);
@@ -55,14 +72,17 @@ export default function ReviewSection({
     toggleReviewLike
   } = useReviewViewModel();
   const commentInputId = useId();
+  const seasonSelectId = useId();
+  const episodeSelectId = useId();
   const [modalOpen, setModalOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(true);
+  const [targetState, setTargetState] = useState({ season: '', episode: '', locked: false });
   const [rating, setRating] = useState(/** @type {number|null} */ (null));
   const [hoverRating, setHoverRating] = useState(0);
   const [commentText, setCommentText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [reviewToDelete, setReviewToDelete] = useState(/** @type {Object|null} */ (null));
   const [errorState, setErrorState] = useState({ targetKey: '', message: '' });
   const [submitError, setSubmitError] = useState('');
   const mountedRef = useRef(true);
@@ -77,21 +97,41 @@ export default function ReviewSection({
   const sectionError = errorState.targetKey === targetKey ? errorState.message : '';
   const setSectionError = (message) => setErrorState({ targetKey, message });
 
+  const isTvSeries = mediaRef.mediaType === 'tv';
+  const seasonsCount = isTvSeries ? Number(media.numberOfSeasons) || 0 : 0;
+  const selectedSeasonEpisodes = targetState.season
+    ? Number(media.seasons?.find((s) => Number(s.seasonNumber) === Number(targetState.season))?.episodeCount) || 0
+    : 0;
+  const effectiveRef = resolveReviewTarget(mediaRef, targetState.season, targetState.episode);
+
   const sectionTitle = title || t('reviews.sectionTitle');
-  const ownReview = reviews.find((review) => review.uid === user?.uid);
+  const ownReview = !isTvSeries
+    ? reviews.find((review) => review.uid === user?.uid && review.targetKey === targetKey)
+    : null;
+
+  const prefillForTarget = (season, episode, locked = false) => {
+    const ref = resolveReviewTarget(mediaRef, season, episode);
+    const existing = reviews.find((review) => review.uid === user?.uid && review.targetKey === ref.targetKey);
+    setTargetState({ season, episode, locked });
+    setRating(existing?.rating ?? null);
+    setCommentText(existing?.text || '');
+    setSubmitError('');
+  };
 
   const closeModal = () => {
     setModalOpen(false);
+    setTargetState({ season: '', episode: '', locked: false });
     setRating(null);
     setHoverRating(0);
     setCommentText('');
     setSubmitError('');
   };
 
-  const openModal = () => {
-    setRating(ownReview?.rating ?? null);
-    setCommentText(ownReview?.text || '');
-    setSubmitError('');
+  /** @param {Object|null} [review=null] */
+  const openModal = (review = null) => {
+    const season = review?.mediaType === 'season' || review?.mediaType === 'episode' ? String(review.seasonNumber) : '';
+    const episode = review?.mediaType === 'episode' ? String(review.episodeNumber) : '';
+    prefillForTarget(season, episode, Boolean(isTvSeries && review));
     setModalOpen(true);
   };
 
@@ -114,18 +154,19 @@ export default function ReviewSection({
     else setSectionError(t('reviews.likeError'));
   };
 
-  const handleDeleteClick = () => {
-    if (!user?.uid || !ownReview?.id || isDeleting || isSubmitting) return;
+  const handleDeleteClick = (review) => {
+    if (!user?.uid || !review?.id || isDeleting || isSubmitting) return;
     if (isOffline) {
       setSectionError(t('reviews.offlineError'));
       return;
     }
-    setConfirmDeleteOpen(true);
+    setReviewToDelete(review);
   };
 
   const handleConfirmDeleteReview = async () => {
-    setConfirmDeleteOpen(false);
-    if (!user?.uid || !ownReview?.id || isDeleting || isSubmitting) return;
+    const targetReview = reviewToDelete;
+    setReviewToDelete(null);
+    if (!user?.uid || !targetReview?.id || isDeleting || isSubmitting) return;
     if (isOffline) {
       setSectionError(t('reviews.offlineError'));
       return;
@@ -134,7 +175,7 @@ export default function ReviewSection({
     setIsDeleting(true);
     setSectionError('');
     setSubmitError('');
-    const deleted = await removeReview(user.uid, ownReview.id);
+    const deleted = await removeReview(user.uid, targetReview.id);
     if (!deleted) {
       if (mountedRef.current) {
         setSectionError(t('common.error'));
@@ -143,7 +184,7 @@ export default function ReviewSection({
       return;
     }
 
-    syncProfileReviews?.(deleted.stats ? deleted.userReviews : null, ownReview.id, user.uid);
+    syncProfileReviews?.(deleted.stats ? deleted.userReviews : null, targetReview.id, user.uid);
     if (!mountedRef.current) return;
     void onRefresh();
     setIsDeleting(false);
@@ -167,7 +208,7 @@ export default function ReviewSection({
       || media?.name
       || '';
     const saved = await saveReview(user.uid, {
-      targetKey,
+      ...effectiveRef,
       mediaTitle: resolvedMediaTitle,
       rating,
       text: commentText.trim(),
@@ -190,7 +231,7 @@ export default function ReviewSection({
   };
 
   return (
-    <section className="review-section">
+    <section className={`review-section${className ? ` ${className}` : ''}`}>
       <div className="review-section-header d-flex justify-content-between align-items-center mb-3 mb-md-4 flex-nowrap">
         <div className="d-flex align-items-center gap-2 min-w-0 review-section-title-group">
           {collapsible && (
@@ -216,7 +257,7 @@ export default function ReviewSection({
             {ownReview && (
               <button
                 type="button"
-                onClick={handleDeleteClick}
+                onClick={() => handleDeleteClick(ownReview)}
                 disabled={isReviewsLoading || isDeleting || isSubmitting}
                 className="btn btn-sm btn-outline-danger rounded-pill fw-semibold d-inline-flex align-items-center justify-content-center shadow-sm flex-shrink-0 review-write-btn"
                 aria-label={t('reviews.delete')}
@@ -228,7 +269,7 @@ export default function ReviewSection({
             )}
             <button
               type="button"
-              onClick={openModal}
+              onClick={() => openModal()}
               disabled={isReviewsLoading || isDeleting}
               className="btn btn-sm btn-outline-success rounded-pill fw-semibold d-inline-flex align-items-center justify-content-center shadow-sm flex-shrink-0 review-write-btn"
               aria-label={ownReview ? t('reviews.edit') : t('reviews.writeReviewBtn')}
@@ -286,6 +327,7 @@ export default function ReviewSection({
                 const dateStr = review.createdAt
                   ? formatDate(review.createdAt, normalizedLang, { day: '2-digit', month: '2-digit', year: 'numeric' })
                   : '';
+                const targetLabel = formatReviewTargetLabel(review, mediaRef.mediaType, t, formatTranslation);
 
                 return (
                   <article
@@ -314,6 +356,12 @@ export default function ReviewSection({
                         </div>
                       </div>
 
+                      {targetLabel && (
+                        <span className="badge rounded-pill review-target-badge mb-2">
+                          {targetLabel}
+                        </span>
+                      )}
+
                       {review.text && <p className="mb-3 review-text text-lines">{review.text}</p>}
                     </div>
 
@@ -329,9 +377,35 @@ export default function ReviewSection({
                         <span>{formatTranslation(t('reviews.likesCount'), { count: reviewLikes.length })}</span>
                       </button>
 
-                      <span className="badge rounded-pill review-badge-verified">
-                        {t('reviews.verifiedReview')}
-                      </span>
+                      <div className="d-inline-flex align-items-center gap-2">
+                        {isTvSeries && user?.uid === review.uid && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openModal(review)}
+                              disabled={isReviewsLoading || isDeleting}
+                              className="btn btn-sm p-0 border-0 text-white-50"
+                              aria-label={t('reviews.edit')}
+                              title={t('reviews.edit')}
+                            >
+                              <i className="bi bi-pencil-square" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteClick(review)}
+                              disabled={isReviewsLoading || isDeleting || isSubmitting}
+                              className="btn btn-sm p-0 border-0 text-danger"
+                              aria-label={t('reviews.delete')}
+                              title={t('reviews.delete')}
+                            >
+                              <i className="bi bi-trash3" aria-hidden="true" />
+                            </button>
+                          </>
+                        )}
+                        <span className="badge rounded-pill review-badge-verified">
+                          {t('reviews.verifiedReview')}
+                        </span>
+                      </div>
                     </div>
                   </article>
                 );
@@ -350,6 +424,93 @@ export default function ReviewSection({
           </Modal.Header>
 
           <Modal.Body>
+            {isTvSeries && seasonsCount > 0 && (
+              <div className="row g-2 mb-3">
+                <div className="col-6">
+                  <label htmlFor={seasonSelectId} className="form-label text-white-50 small mb-1">
+                    {t('detail.season')}
+                  </label>
+                  <Dropdown className="w-100">
+                    <Dropdown.Toggle
+                      id={seasonSelectId}
+                      variant="dark"
+                      size="sm"
+                      disabled={targetState.locked}
+                      className="w-100 d-flex align-items-center justify-content-between border border-secondary border-opacity-50 text-truncate"
+                    >
+                      <span className="text-truncate">
+                        {targetState.season
+                          ? formatTranslation(t('detail.seasonLabel'), { number: targetState.season })
+                          : t('reviews.entireSeries')}
+                      </span>
+                    </Dropdown.Toggle>
+                    <Dropdown.Menu variant="dark" className="w-100 overflow-y-auto review-target-menu">
+                      <Dropdown.Item
+                        as="button"
+                        type="button"
+                        active={!targetState.season}
+                        onClick={() => prefillForTarget('', '', false)}
+                      >
+                        {t('reviews.entireSeries')}
+                      </Dropdown.Item>
+                      {Array.from({ length: seasonsCount }, (_, index) => index + 1).map((num) => (
+                        <Dropdown.Item
+                          key={num}
+                          as="button"
+                          type="button"
+                          active={targetState.season === String(num)}
+                          onClick={() => prefillForTarget(String(num), '', false)}
+                        >
+                          {formatTranslation(t('detail.seasonLabel'), { number: num })}
+                        </Dropdown.Item>
+                      ))}
+                    </Dropdown.Menu>
+                  </Dropdown>
+                </div>
+                <div className="col-6">
+                  <label htmlFor={episodeSelectId} className="form-label text-white-50 small mb-1">
+                    {t('detail.episode')}
+                  </label>
+                  <Dropdown className="w-100">
+                    <Dropdown.Toggle
+                      id={episodeSelectId}
+                      variant="dark"
+                      size="sm"
+                      disabled={targetState.locked || !targetState.season || selectedSeasonEpisodes === 0}
+                      className="w-100 d-flex align-items-center justify-content-between border border-secondary border-opacity-50 text-truncate"
+                    >
+                      <span className="text-truncate">
+                        {targetState.episode
+                          ? formatTranslation(t('detail.episodeLabel'), { number: targetState.episode })
+                          : t('reviews.entireSeason')}
+                      </span>
+                    </Dropdown.Toggle>
+                    <Dropdown.Menu variant="dark" className="w-100 overflow-y-auto review-target-menu">
+                      <Dropdown.Item
+                        as="button"
+                        type="button"
+                        active={!targetState.episode}
+                        onClick={() => prefillForTarget(targetState.season, '', false)}
+                      >
+                        {t('reviews.entireSeason')}
+                      </Dropdown.Item>
+                      {Array.from({ length: selectedSeasonEpisodes }, (_, index) => index + 1).map((num) => (
+                        <Dropdown.Item
+                          key={num}
+                          as="button"
+                          type="button"
+                          active={targetState.episode === String(num)}
+                          onClick={() => prefillForTarget(targetState.season, String(num), false)}
+                        >
+                          {formatTranslation(t('detail.episodeLabel'), { number: num })}
+                        </Dropdown.Item>
+                      ))}
+                    </Dropdown.Menu>
+                  </Dropdown>
+                </div>
+              </div>
+            )}
+
             <div className="mb-3 text-center">
               <span className="form-label text-white-50 small d-block mb-2">{t('reviews.yourRating')}</span>
               <div className="d-flex justify-content-center gap-2 fs-3 text-warning" role="group" aria-label={t('reviews.yourRating')}>
@@ -418,10 +579,10 @@ export default function ReviewSection({
       </Modal>
 
       <ConfirmDialog
-        isOpen={confirmDeleteOpen}
+        isOpen={Boolean(reviewToDelete)}
         message={t('reviews.deleteConfirm')}
         onConfirm={() => void handleConfirmDeleteReview()}
-        onCancel={() => setConfirmDeleteOpen(false)}
+        onCancel={() => setReviewToDelete(null)}
       />
     </section>
   );
@@ -432,5 +593,6 @@ ReviewSection.propTypes = {
   onRefresh: PropTypes.func.isRequired,
   mediaTitle: PropTypes.string,
   title: PropTypes.string,
-  collapsible: PropTypes.bool
+  collapsible: PropTypes.bool,
+  className: PropTypes.string
 };

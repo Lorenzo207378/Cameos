@@ -24,7 +24,7 @@ function App() {
 
     return (
         <div className="app background-color d-flex flex-column w-100 min-vh-100">
-            <Navbar />
+            <Navbar className="sticky-top w-100" />
             <main className="flex-grow-1 d-flex flex-column w-100">
                 <Routes>
                     {/* QUATTRO PAGINE PRINCIPALI: FILMS (DEFAULT), TV SERIES, PROFILE, FRIENDS */}

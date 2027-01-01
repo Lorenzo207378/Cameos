@@ -28,7 +28,7 @@ import {
 
 import { Movie } from '../src/models/Movie.js';
 import { User } from '../src/models/User.js';
-import { normalizeMediaReference } from '../src/utils/media/mediaReference.js';
+import { buildMediaReference, createMediaReference } from '../src/utils/media/mediaReference.js';
 
 function divider(title) {
   console.log('\n' + '='.repeat(75));
@@ -222,7 +222,7 @@ async function main() {
   const cachedUser = await userRepo.getUser('sync_user');
   assert.equal(cachedUser?.uid, 'sync_user', 'La lettura offline deve servire la cache IndexedDB');
   await assert.rejects(
-    () => userRepo.changePreference('sync_user', 'watchlist', normalizeMediaReference({ id: 550, mediaType: 'movie' }), true),
+    () => userRepo.changePreference('sync_user', 'watchlist', createMediaReference({ id: 550, mediaType: 'movie' }), true),
     /offline/i,
     'Le scritture preferenze offline devono essere rifiutate'
   );
@@ -284,7 +284,6 @@ async function main() {
   });
 
   printContract('Season (Dettaglio Stagione con Episodi)', {
-    id: seasonDetails.id,
     seriesId: seasonDetails.seriesId,
     seasonNumber: seasonDetails.seasonNumber,
     name: seasonDetails.name,
@@ -340,8 +339,7 @@ async function main() {
     totalCameosFound: movieCameos.length,
     sampleCameo: {
       name: movieCameos[0]?.name,
-      character: movieCameos[0]?.character,
-      order: movieCameos[0]?.order
+      character: movieCameos[0]?.character
     }
   });
 
@@ -384,13 +382,12 @@ async function main() {
 
   // 2.6 Contratto Utente, Social e Recensioni
   const reviewResult = await reviewRepo.saveReview('sync_user', {
-    mediaType: 'movie',
-    mediaId: 299534,
+    ...buildMediaReference('movie', 299534),
     rating: 4.5,
     text: 'Recensione test per verifica contratto UI'
   });
 
-  const mediaStats = await reviewRepo.getMediaStats({ mediaType: 'movie', mediaId: 299534 });
+  const mediaStats = await reviewRepo.getMediaStats(createMediaReference({ mediaType: 'movie', mediaId: 299534 }));
 
   printContract('Review (Recensione utente)', {
     id: reviewResult.review.id,
@@ -407,7 +404,6 @@ async function main() {
     ratingCount: mediaStats.ratingCount,
     ratingSum: mediaStats.ratingSum,
     averageRating: mediaStats.averageRating,
-    likesCount: mediaStats.likedBy.length,
     watchlistedCount: mediaStats.watchlistedBy.length
   });
 

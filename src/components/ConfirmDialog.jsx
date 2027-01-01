@@ -4,16 +4,7 @@ import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useElementOuterHeight, useModal } from '../utils/dom/domUtils.js';
 import '../css/common/confirmDialog.css';
 
-/**
- * Compact opaque top confirmation dialog replacing native browser confirm() prompts.
- * Anchors right below the sticky top navbar without dimming the page behind.
- * @param {Object} props
- * @param {boolean} [props.isOpen=false]
- * @param {import('react').ReactNode} props.message
- * @param {() => void} props.onConfirm
- * @param {() => void} props.onCancel
- * @returns {import('react').JSX.Element|null}
- */
+// Finestra di conferma compatta ancorata sotto la navbar senza oscurare la pagina.
 export default function ConfirmDialog({
   isOpen = false,
   message,

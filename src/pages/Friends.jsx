@@ -186,6 +186,7 @@ function FriendsContent({ uid }) {
       onSend={handleSendRequest}
       onCancel={handleCancelOutgoing}
       onRemoveFriend={handleRemoveFriend}
+      className="w-100 h-100"
     />
   );
   const [beforeRemoveName, afterRemoveName = ''] = formatTranslation(

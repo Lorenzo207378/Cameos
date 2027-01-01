@@ -9,17 +9,15 @@ import '../../css/media/castCarousel.css';
 const LOCAL_PAGE_SIZE = 20;
 
 /**
- * CastCarousel
- * Carosello orizzontale scrollabile di persone/attori del cast.
- * Usa paginazione remota quando `onLoadMore` è fornito, altrimenti paginazione locale a blocchi di 20.
+ * Carosello del cast: paginazione remota con onLoadMore, altrimenti locale a blocchi di 20.
  * @param {Object} props
  * @param {string} props.title
  * @param {Array<Object>} props.cast
- * @param {boolean} [props.showRoles=true] Show character/role captions below the names.
- * @param {() => any} [props.onLoadMore]
+ * @param {boolean} [props.showRoles=true]
+ * @param {() => *} [props.onLoadMore]
  * @param {boolean} [props.hasMore=false]
  * @param {boolean} [props.isLoadingMore=false]
- * @returns {import('react').ReactElement|null}
+ * @param {string} [props.className='']
  */
 export default function CastCarousel({
   title,
@@ -27,7 +25,8 @@ export default function CastCarousel({
   showRoles = true,
   onLoadMore,
   hasMore = false,
-  isLoadingMore = false
+  isLoadingMore = false,
+  className = ''
 }) {
   const { t } = useTranslation();
   const [localPagination, setLocalPagination] = useState({ cast, count: LOCAL_PAGE_SIZE });
@@ -47,7 +46,7 @@ export default function CastCarousel({
 
   return (
     <Carousel
-      className="cast-carousel"
+      className={`cast-carousel${className ? ` ${className}` : ''}`}
       headerClassName="align-items-center mb-0"
       trackClassName="cast-carousel-track carousel-edge-track"
       previousLabel={t('cast.scrollPrevious')}
@@ -62,8 +61,8 @@ export default function CastCarousel({
         <PersonCard
           key={member.id ?? `missing-${idx}`}
           member={member}
-          variant="cast"
           showRole={showRoles}
+          className="flex-shrink-0"
         />
       ))}
     </Carousel>
@@ -76,5 +75,6 @@ CastCarousel.propTypes = {
   showRoles: PropTypes.bool,
   onLoadMore: PropTypes.func,
   hasMore: PropTypes.bool,
-  isLoadingMore: PropTypes.bool
+  isLoadingMore: PropTypes.bool,
+  className: PropTypes.string
 };

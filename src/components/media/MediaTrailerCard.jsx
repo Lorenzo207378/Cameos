@@ -9,27 +9,19 @@ import { getDetailBackdropSize } from '../../utils/dom/imageUtils.js';
 import '../../css/media/mediaTrailer.css';
 import '../../css/common/mediaIconButton.css';
 
-/**
- * Compact trailer preview box (or mobile pill) that opens a fullscreen video modal.
- * Supports YouTube/Vimeo selector when both exist and shows an offline notice when disconnected.
- * @param {Object} props
- * @param {Object|null} props.media - Movie, Series, Season, or Episode domain model
- * @param {boolean} [props.inline=false] - Uses inline compact 16:9 card layout on all viewports (e.g. season header)
- * @param {string|null} [props.fallbackImage=null]
- * @param {string} [props.ctaLabel='']
- * @returns {import('react').ReactElement|null}
- */
+// Anteprima trailer (o pill mobile) che apre il player video in una modale.
 export default function MediaTrailerCard({
   media,
   inline = false,
   fallbackImage = null,
-  ctaLabel = ''
+  ctaLabel = '',
+  className = ''
 }) {
   const { t, langKey } = useTranslation();
   const { isMobile } = useDevice();
   const { isOffline } = useNetwork();
   const [isOpen, setIsOpen] = useState(false);
-  const [selectedSite, setSelectedSite] = useState(/** @type {string | null} */ (null));
+  const [selectedSite, setSelectedSite] = useState(null);
   const [showOfflineNotice, setShowOfflineNotice] = useState(false);
   const [prevIsOffline, setPrevIsOffline] = useState(isOffline);
 
@@ -39,7 +31,6 @@ export default function MediaTrailerCard({
     setShowOfflineNotice(false);
   }
 
-  /** @type {Array<{ site: string, name?: string, embedUrl: string }>} */
   const platformTrailers = media?.getTrailersByPlatform?.(langKey) || [];
   const activeTrailer = platformTrailers.find((item) => item.site === selectedSite) || platformTrailers[0] || null;
   const showOfflineBox = isOffline && showOfflineNotice;
@@ -72,9 +63,7 @@ export default function MediaTrailerCard({
 
   return (
     <div
-      className={`media-trailer-wrapper position-relative d-inline-flex flex-column align-items-end${
-        inline ? ' media-trailer-wrapper--inline' : ''
-      }`}
+      className={`media-trailer-wrapper position-relative d-inline-flex flex-column${inline ? ' media-trailer-wrapper--inline' : ''}${className ? ` ${className}` : ''}`}
     >
       {showMobilePill ? (
         <button
@@ -116,7 +105,7 @@ export default function MediaTrailerCard({
         </div>
       )}
 
-      {isOpen && !isOffline && typeof document !== 'undefined' && createPortal(
+      {isOpen && !isOffline && createPortal(
         <dialog
           ref={dialogRef}
           className="media-trailer-modal-backdrop m-0 border-0 w-100 h-100"
@@ -172,5 +161,6 @@ MediaTrailerCard.propTypes = {
   media: PropTypes.object,
   inline: PropTypes.bool,
   fallbackImage: PropTypes.string,
-  ctaLabel: PropTypes.string
+  ctaLabel: PropTypes.string,
+  className: PropTypes.string
 };

@@ -15,7 +15,6 @@ const SUPPORTED_TRAILER_TYPES = Object.freeze(['Trailer', 'Teaser']);
 export class Trailer {
   /**
    * @param {Object} [data={}]
-   * @param {string|null} [data.id]
    * @param {string} [data.key]
    * @param {string} [data.name]
    * @param {string} [data.site]
@@ -28,7 +27,6 @@ export class Trailer {
    * @param {string} [data.embedUrl]
    */
   constructor(data = {}) {
-    this.id = data.id ?? null;
     this.key = String(data.key || '').trim();
     this.name = data.name || '';
     this.site = data.site || '';

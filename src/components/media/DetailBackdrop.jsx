@@ -1,11 +1,6 @@
 import PropTypes from 'prop-types';
 
-/**
- * Shared top backdrop shell for Movie, TVSeries, and Episode detail pages.
- * @param {Object} props
- * @param {string} props.src
- * @returns {import('react').ReactElement}
- */
+// Sfondo backdrop condiviso dalle pagine di dettaglio film, serie ed episodio.
 export default function DetailBackdrop({ src }) {
   return (
     <div className="film-detail-backdrop-wrapper">

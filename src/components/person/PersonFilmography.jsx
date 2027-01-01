@@ -3,15 +3,10 @@ import CarouselHeading from '../CarouselHeading.jsx';
 import Carousel from '../Carousel.jsx';
 import MediaCard from '../media/MediaCard.jsx';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
+import { getMediaTargetKey } from '../../utils/media/mediaReference.js';
 import '../../css/actor/actorFilmography.css';
 
-/**
- * Format a filmography credit entry into MediaCard props and localized role caption.
- * @param {Record<string, any>} item
- * @param {Record<string, string>} roleLabels
- * @param {(key: string) => string} t
- * @param {(text: string, params?: Object<string, *>) => string} formatTranslation
- */
+// Prepara l'oggetto media e la didascalia localizzata del ruolo per MediaCard.
 function buildFilmographyCard(item, roleLabels, t, formatTranslation) {
   const hasCreativeRoles = Boolean(item.creditRoleKeys?.length);
   const media = hasCreativeRoles ? item : { ...item, episodeCount: undefined };
@@ -31,14 +26,7 @@ function buildFilmographyCard(item, roleLabels, t, formatTranslation) {
   return { media, role };
 }
 
-/**
- * @param {Object} props
- * @param {Array<Record<string, any>>} [props.credits=[]]
- * @param {string} [props.title]
- * @param {1|2} [props.rows=2]
- * @returns {import('react').ReactElement|null}
- */
-export default function PersonFilmography({ credits = [], title = undefined, rows = 2 }) {
+export default function PersonFilmography({ credits = [], title, rows = 2, className = '' }) {
   const { t, formatTranslation } = useTranslation();
 
   if (!credits.length) return null;
@@ -49,27 +37,21 @@ export default function PersonFilmography({ credits = [], title = undefined, row
     'detail.creation': t('detail.creation')
   };
 
-  const cards = credits.map((item) => ({
-    item,
-    ...buildFilmographyCard(item, roleLabels, t, formatTranslation)
-  }));
-
   return (
     <Carousel
-      className="actor-filmography"
+      className={`actor-filmography${className ? ` ${className}` : ''}`}
       trackClassName={`${rows === 1 ? 'actor-filmography-track-single-row' : 'actor-filmography-track'} carousel-edge-track pb-3`}
-      itemCount={cards.length}
-      header={<CarouselHeading as="h2" title={title || t('detail.filmography')} />}
+      itemCount={credits.length}
+      header={<CarouselHeading title={title || t('detail.filmography')} />}
     >
-      {cards.map(({ item, media, role }, index) => (
-        <div className="actor-filmography-item" key={item.id ? `${item.mediaType}-${item.id}` : `${item.mediaType}-idx-${index}`}>
-          <MediaCard
-            item={media}
-            role={role}
-            showType
-          />
-        </div>
-      ))}
+      {credits.map((item) => {
+        const { media, role } = buildFilmographyCard(item, roleLabels, t, formatTranslation);
+        return (
+          <div className="actor-filmography-item" key={getMediaTargetKey(item)}>
+            <MediaCard item={media} role={role} showType />
+          </div>
+        );
+      })}
     </Carousel>
   );
 }
@@ -77,5 +59,6 @@ export default function PersonFilmography({ credits = [], title = undefined, row
 PersonFilmography.propTypes = {
   credits: PropTypes.array,
   title: PropTypes.string,
-  rows: PropTypes.oneOf([1, 2])
+  rows: PropTypes.oneOf([1, 2]),
+  className: PropTypes.string
 };

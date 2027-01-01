@@ -4,27 +4,16 @@ import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import FriendAvatar from '../friends/FriendAvatar.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 
-/**
- * ProfileHeader
- * Banner identità profilo con avatar spotlight, contatore amici, lingua e logout.
- * @param {Object} props
- * @param {string|null} [props.avatarUrl]
- * @param {string} props.displayName
- * @param {string} [props.displayEmail='']
- * @param {number} [props.friendsCount=0]
- * @param {boolean} [props.isVisitor=false]
- * @param {(lang: string) => (void|Promise<void>)} [props.onLanguageChange]
- * @param {() => (void|Promise<void>)} [props.onLogout]
- * @returns {import('react').ReactElement}
- */
+// Banner profilo con avatar, contatore amici, selettore lingua e logout.
 export default function ProfileHeader({
-  avatarUrl = undefined,
+  avatarUrl,
   displayName,
   displayEmail = '',
   friendsCount = 0,
   isVisitor = false,
-  onLanguageChange = undefined,
-  onLogout = undefined
+  onLanguageChange,
+  onLogout,
+  className = ''
 }) {
   const { t, langKey } = useTranslation();
 
@@ -54,7 +43,7 @@ export default function ProfileHeader({
   );
 
   return (
-    <section className="profile-identity-banner text-white">
+    <section className={`profile-identity-banner text-white${className ? ` ${className}` : ''}`}>
       <div className="profile-identity-main d-flex align-items-center min-w-0">
         <div className="profile-avatar-wrap">
           <FriendAvatar
@@ -89,9 +78,7 @@ export default function ProfileHeader({
                   type="button"
                   aria-pressed={langKey === option.code}
                   className={`profile-lang-option ${langKey === option.code ? 'is-active' : ''}`.trim()}
-                  onClick={() => {
-                    void onLanguageChange?.(option.code);
-                  }}
+                  onClick={() => onLanguageChange?.(option.code)}
                 >
                   {option.label}
                 </button>
@@ -102,9 +89,7 @@ export default function ProfileHeader({
           <button
             type="button"
             className="btn btn-danger btn-sm rounded-pill fw-semibold profile-logout-btn"
-            onClick={() => {
-              void onLogout?.();
-            }}
+            onClick={onLogout}
           >
             <i className="bi bi-box-arrow-right me-1" aria-hidden="true" />
             {t('nav.logout')}
@@ -122,5 +107,6 @@ ProfileHeader.propTypes = {
   friendsCount: PropTypes.number,
   isVisitor: PropTypes.bool,
   onLanguageChange: PropTypes.func,
-  onLogout: PropTypes.func
+  onLogout: PropTypes.func,
+  className: PropTypes.string
 };

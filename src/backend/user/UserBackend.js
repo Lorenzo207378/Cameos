@@ -8,8 +8,7 @@ const USER_ALLOWED_FIELDS = [
   'email',
   'username',
   'photoURL',
-  'language',
-  ...PREFERENCE_FIELDS
+  'language'
 ];
 
 /**
@@ -34,7 +33,7 @@ export class UserBackend {
   async getUserById(uid) {
     if (!uid) throw new Error('uid is required');
     const raw = await this.adapter.getDocument(this.db, USERS_COLLECTION, uid);
-    return raw ? new User({ ...raw, uid: raw.uid || raw.id || uid }) : null;
+    return raw ? new User(raw) : null;
   }
 
   /**
@@ -51,8 +50,8 @@ export class UserBackend {
       raws,
       trimmed,
       (raw) => [raw.username],
-      (raw) => raw.uid || raw.id
-    ).map((raw) => new User({ ...raw, uid: raw.uid || raw.id }));
+      (raw) => raw.uid
+    ).map((raw) => new User(raw));
   }
 
   /**
@@ -66,7 +65,7 @@ export class UserBackend {
     if (trimmed.length < 3) return false;
 
     const matches = await this.adapter.queryByField(this.db, USERS_COLLECTION, 'username', trimmed);
-    return !matches.some((match) => (match.uid || match.id) !== excludeUid);
+    return !matches.some((match) => match.uid !== excludeUid);
   }
 
   /**
@@ -82,7 +81,6 @@ export class UserBackend {
     return this.adapter.runTransaction(this.db, async (tx) => {
       const existing = await tx.getDocument(USERS_COLLECTION, uid);
       const nowIso = new Date().toISOString();
-      const nowServer = this.adapter.timestamp();
 
       if (!existing) {
         const newUser = new User({
@@ -93,16 +91,11 @@ export class UserBackend {
           updatedAt: nowIso
         });
 
-        tx.setDocument(USERS_COLLECTION, uid, {
-          ...newUser,
-          createdAt: nowServer,
-          updatedAt: nowServer
-        });
-
+        tx.setDocument(USERS_COLLECTION, uid, { ...newUser });
         return newUser;
       }
 
-      const updates = { updatedAt: nowServer };
+      const updates = { updatedAt: nowIso };
       const trimmedUsername = typeof username === 'string' ? username.trim() : '';
       if (trimmedUsername) updates.username = trimmedUsername;
       if (userInput.photoURL) updates.photoURL = userInput.photoURL;
@@ -110,7 +103,7 @@ export class UserBackend {
       if (userInput.language && !existing.language) updates.language = userInput.language;
 
       tx.setDocument(USERS_COLLECTION, uid, updates, { merge: true });
-      return new User({ ...existing, ...updates, uid, updatedAt: nowIso });
+      return new User({ ...existing, ...updates });
     });
   }
 
@@ -128,18 +121,17 @@ export class UserBackend {
       if (!existing) throw new Error('User profile not found');
 
       const nowIso = new Date().toISOString();
-      const nowServer = this.adapter.timestamp();
 
       const updatedUser = new User({
         ...existing,
         ...updates,
         uid,
-        createdAt: existing.createdAt || nowIso,
+        createdAt: existing.createdAt,
         updatedAt: nowIso
       });
 
       /** @type {Record<string, any>} */
-      const payload = { uid, updatedAt: nowServer };
+      const payload = { uid, updatedAt: nowIso };
       for (const field of USER_ALLOWED_FIELDS) {
         if (updates[field] !== undefined) {
           payload[field] = updatedUser[field];
@@ -155,7 +147,7 @@ export class UserBackend {
    * Aggiunge o rimuove atomicamente un riferimento media da una lista di preferenze utente.
    * @param {string} uid
    * @param {'watchlist'|'favorites'|'watched'} listName
-   * @param {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }} target
+   * @param {import('../../utils/media/mediaReference.js').MediaReference} target
    * @param {boolean} isAdded
    * @returns {Promise<User>}
    */
@@ -173,24 +165,22 @@ export class UserBackend {
       if (!existing) throw new Error('User profile not found');
 
       const nowIso = new Date().toISOString();
-      const nowServer = this.adapter.timestamp();
 
-      const currentList = Array.isArray(existing[listName]) ? existing[listName] : [];
-      const filtered = currentList.filter((entry) => entry.targetKey !== target.targetKey);
+      const filtered = existing[listName].filter((entry) => entry.targetKey !== target.targetKey);
       const nextList = isAdded ? [...filtered, target] : filtered;
 
       const updatedUser = new User({
         ...existing,
         uid,
         [listName]: nextList,
-        createdAt: existing.createdAt || nowIso,
+        createdAt: existing.createdAt,
         updatedAt: nowIso
       });
 
       tx.setDocument(
         USERS_COLLECTION,
         uid,
-        { uid, [listName]: nextList, updatedAt: nowServer },
+        { uid, [listName]: nextList, updatedAt: nowIso },
         { merge: true }
       );
       return updatedUser;

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
@@ -10,104 +10,18 @@ import { APP_ROUTES } from '../../utils/appRoutes.js';
 import '../../css/common/mediaIconButton.css';
 import '../../css/tv/tvSeasonsSection.css';
 
-function resolveEpisodeView(episode, details, { epNum, normalizedLang, t, formatTranslation }) {
-  const airDate = details?.airDate || episode.airDate;
-  const vote = details?.voteAverage ?? episode.voteAverage;
-  return {
-    epTitle: details?.name || episode.name || formatTranslation(t('detail.episodeLabel'), { number: epNum }),
-    epOverview: details?.overview || episode.overview || t('detail.overviewUnavailable'),
-    stillSrc: details?.getStillUrl?.() || episode.getStillUrl?.() || details?.stillUrl || episode.stillUrl || IMAGE_PLACEHOLDERS.STILL,
-    runtime: details?.runtime ?? episode.runtime,
-    formattedAirDate: airDate ? formatDate(airDate, normalizedLang) : null,
-    rating: vote > 0 ? Number(vote).toFixed(1) : null
-  };
-}
-
 /**
- * TVEpisodeCard
- * Scheda episodio con supporto collasso/espansione, fotogramma still,
- * messa in onda, valutazione a pillola e pulsante dettagli episodio.
+ * Scheda episodio espandibile con still, data messa in onda, voto e link al dettaglio.
  * @param {Object} props
- * @param {import('../../models/Episode.js').Episode|Object<string, *>} props.episode
- * @param {number|string} [props.seriesId]
- * @param {number|string} [props.seasonNumber]
- * @param {boolean} [props.defaultExpanded=false]
- * @param {(params: Object) => Promise<import('../../models/Episode.js').Episode|null>} [props.onLoadEpisodeDetails]
- * @returns {import('react').ReactElement|null}
+ * @param {import('../../models/Episode.js').Episode|Object} props.episode
+ * @param {string} [props.className='']
  */
-export default function TVEpisodeCard({
-  episode,
-  seriesId = undefined,
-  seasonNumber = undefined,
-  defaultExpanded = false,
-  onLoadEpisodeDetails = undefined
-}) {
+export default function TVEpisodeCard({ episode, className = '' }) {
   const { t, normalizedLang, formatTranslation } = useTranslation();
   const { isMobile } = useDevice();
 
-  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
-  const [detailsState, setDetailsState] = useState(
-    /** @type {{ lang: string, data: import('../../models/Episode.js').Episode }|null} */ (null)
-  );
-  const details = detailsState?.lang === normalizedLang ? detailsState.data : null;
+  const [isExpanded, setIsExpanded] = useState(false);
   const cardRef = useRef(/** @type {HTMLDivElement|null} */ (null));
-  const mountedRef = useRef(true);
-  const fetchingLangRef = useRef(/** @type {string|null} */ (null));
-
-  const epNum = episode?.episodeNumber ?? 1;
-  const sId = episode?.seriesId || seriesId;
-  const sNum = episode?.seasonNumber ?? seasonNumber;
-  const episodePreferenceTarget = useMemo(() => ({
-    mediaType: 'episode',
-    seriesId: sId,
-    seasonNumber: sNum,
-    episodeNumber: epNum
-  }), [sId, sNum, epNum]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const fetchDetailsIfMissing = useCallback(() => {
-    const hasData = Boolean(episode?.airDate && episode?.voteAverage);
-    if (
-      hasData
-      || details
-      || fetchingLangRef.current === normalizedLang
-      || !onLoadEpisodeDetails
-      || !sId
-      || sNum === null
-      || sNum === undefined
-    ) {
-      return;
-    }
-    const targetLang = normalizedLang;
-    fetchingLangRef.current = targetLang;
-    onLoadEpisodeDetails({
-      seriesId: sId, seasonNumber: sNum, episodeNumber: epNum,
-      language: targetLang, appendCredits: false, force: true
-    })
-      .then((fetched) => {
-        if (mountedRef.current && fetched) {
-          setDetailsState({ lang: targetLang, data: fetched });
-        }
-      })
-      .catch((err) => {
-        console.warn('[TVEpisodeCard] Error fetching episode details:', err);
-      })
-      .finally(() => {
-        if (fetchingLangRef.current === targetLang) {
-          fetchingLangRef.current = null;
-        }
-      });
-  }, [episode?.airDate, episode?.voteAverage, details, onLoadEpisodeDetails, sId, sNum, epNum, normalizedLang]);
-
-  useEffect(() => {
-    if (isExpanded) fetchDetailsIfMissing();
-  }, [isExpanded, fetchDetailsIfMissing]);
 
   useEffect(() => {
     if (isExpanded && cardRef.current && !cardRef.current.nextElementSibling) {
@@ -115,24 +29,24 @@ export default function TVEpisodeCard({
     }
   }, [isExpanded]);
 
-  if (!episode) return null;
-
-  const { epTitle, epOverview, stillSrc, runtime, formattedAirDate, rating } = resolveEpisodeView(
-    episode, details, { epNum, normalizedLang, t, formatTranslation }
-  );
-  const episodeLink = sId && sNum !== null && sNum !== undefined ? APP_ROUTES.episode(sId, sNum, epNum) : '#';
+  const epNum = episode.episodeNumber ?? 1;
+  const epTitle = episode.name || formatTranslation(t('detail.episodeLabel'), { number: epNum });
+  const epOverview = episode.overview || t('detail.overviewUnavailable');
+  const stillSrc = episode.getStillUrl();
+  const stillSrcSet = buildTmdbSrcSet(stillSrc, true);
+  const formattedAirDate = episode.airDate ? formatDate(episode.airDate, normalizedLang) : null;
+  const rating = episode.voteAverage > 0 ? Number(episode.voteAverage).toFixed(1) : null;
+  const expandLabel = isExpanded ? t('detail.collapse') : t('detail.expand');
 
   const toggleExpand = () => {
     setIsExpanded((prev) => !prev);
   };
 
-  const stillSrcSet = buildTmdbSrcSet(stillSrc, true);
-
   const stillImage = (
     <img
       src={stillSrc}
       srcSet={stillSrcSet}
-      sizes={stillSrcSet ? '(max-width: 767.98px) 140px, 240px' : undefined}
+      sizes={stillSrcSet ? '(max-width: 767.98px) 148px, 168px' : undefined}
       alt={epTitle}
       className="w-100 h-100 object-fit-cover"
       loading="lazy"
@@ -150,7 +64,11 @@ export default function TVEpisodeCard({
     </span>
   ) : null;
 
-  const detailsLink = (
+  const episodeLink = episode.seriesId && episode.seasonNumber !== null && episode.seasonNumber !== undefined
+    ? APP_ROUTES.episode(episode.seriesId, episode.seasonNumber, epNum)
+    : '#';
+
+  const detailsLink = isExpanded ? (
     <Link
       to={episodeLink}
       onClick={(e) => e.stopPropagation()}
@@ -158,14 +76,12 @@ export default function TVEpisodeCard({
     >
       {t('detail.episodeDetails')} <i className="bi bi-chevron-right" aria-hidden="true" />
     </Link>
-  );
+  ) : null;
 
   return (
     <div
       ref={cardRef}
-      className={`tv-episode-card bg-dark bg-opacity-50 border border-secondary border-opacity-25 rounded-3 p-2 p-md-3 w-100 ${
-        isExpanded ? 'is-expanded' : ''
-      }`}
+      className={`tv-episode-card bg-dark bg-opacity-50 border border-secondary border-opacity-25 rounded-3 p-2 p-md-3${isExpanded ? ' is-expanded' : ''}${className ? ` ${className}` : ''}`}
       onClick={toggleExpand}
     >
       {/* Riga superiore (pill numero, titolo, durata e pulsante collasso) */}
@@ -180,9 +96,9 @@ export default function TVEpisodeCard({
         </div>
 
         <div className="d-flex align-items-center gap-2 flex-shrink-0 ms-auto tv-episode-header-actions">
-          {runtime ? (
+          {episode.runtime ? (
             <span className="text-white-50 small fw-medium tv-episode-meta-text">
-              {runtime}{t('detail.minShort')}
+              {episode.runtime}{t('detail.minShort')}
             </span>
           ) : null}
 
@@ -193,9 +109,9 @@ export default function TVEpisodeCard({
               toggleExpand();
             }}
             className="media-icon-button tv-episode-collapse-btn"
-            aria-label={isExpanded ? t('detail.collapse') : t('detail.expand')}
+            aria-label={expandLabel}
             aria-expanded={isExpanded}
-            title={isExpanded ? t('detail.collapse') : t('detail.expand')}
+            title={expandLabel}
           >
             <i
               className={`bi bi-chevron-up text-white media-card-collapse-icon tv-episode-collapse-icon ${
@@ -239,7 +155,7 @@ export default function TVEpisodeCard({
                         className="tv-episode-preferences tv-episode-preferences--mobile"
                         onClick={(event) => event.stopPropagation()}
                       >
-                        <MediaPreferencesBar target={episodePreferenceTarget} variant="icons-plain" />
+                        <MediaPreferencesBar target={episode} variant="icons-plain" />
                       </div>
                     )}
                   </div>
@@ -277,7 +193,7 @@ export default function TVEpisodeCard({
 
               {isExpanded && (
                 <div className="tv-episode-preferences mt-2" onClick={(event) => event.stopPropagation()}>
-                  <MediaPreferencesBar target={episodePreferenceTarget}>
+                  <MediaPreferencesBar target={episode}>
                     {detailsLink}
                   </MediaPreferencesBar>
                 </div>
@@ -291,9 +207,6 @@ export default function TVEpisodeCard({
 }
 
 TVEpisodeCard.propTypes = {
-  episode: PropTypes.object,
-  seriesId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  seasonNumber: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  defaultExpanded: PropTypes.bool,
-  onLoadEpisodeDetails: PropTypes.func
+  episode: PropTypes.object.isRequired,
+  className: PropTypes.string
 };

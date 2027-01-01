@@ -1,15 +1,7 @@
 import PropTypes from 'prop-types';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 
-/**
- * Card preview laterale per un contenuto in tendenza.
- * @param {Object} props
- * @param {Object} props.media - Dati di presentazione del contenuto
- * @param {number} props.rank - Posizione del contenuto nel carousel
- * @param {'left'|'right'} props.side - Lato della card nel carousel
- * @param {string} [props.animationClass=''] - Classe di animazione opzionale
- * @param {() => void} props.onSelect - Callback per selezionare la card
- */
+// Anteprima laterale di un contenuto nello slider dei trend.
 export default function TrendingMediaCardLateral({
   media,
   rank,
@@ -37,7 +29,7 @@ export default function TrendingMediaCardLateral({
     >
       <span
         className={`trending-side-backdrop d-block ${media.backdropSrc ? 'has-backdrop' : ''}`.trim()}
-        style={media.backdropSrc ? /** @type {import('react').CSSProperties} */ ({ '--card-backdrop-img': `url("${media.backdropSrc}")` }) : undefined}
+        style={media.backdropSrc ? { '--card-backdrop-img': `url("${media.backdropSrc}")` } : undefined}
         aria-hidden="true"
       />
 

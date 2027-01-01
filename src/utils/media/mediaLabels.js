@@ -150,7 +150,7 @@ export function isExcludedMedia(item, allowGenres = undefined) {
 }
 
 /**
- * Filter a list of media references or domain models by canonical `mediaType`.
+ * Filter a list of media references or domain models by standard `mediaType`.
  * @template {{ mediaType?: string }} T
  * @param {Array<T>} items
  * @param {'all'|'movie'|'tv'|'season'|'episode'} filter

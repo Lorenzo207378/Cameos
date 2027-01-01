@@ -7,33 +7,25 @@ import { buildTmdbSrcSet, IMAGE_PLACEHOLDERS, resolveImageUrl } from '../../util
 import '../../css/common/text.css';
 import '../../css/media/mediaCard.css';
 
-const TYPE_BADGE_STYLE = Object.freeze({
+const TYPE_BADGE_STYLE = {
   movie: { iconClass: 'bi-film', badgeClass: 'bg-success' },
   tv: { iconClass: 'bi-tv', badgeClass: 'bg-primary' },
   season: { iconClass: 'bi-layers', badgeClass: 'media-card-type--season' },
   episode: { iconClass: 'bi-play-btn', badgeClass: 'media-card-type--episode' }
-});
+};
 
-/**
- * Resolve localized title, route, subtitle metadata, and artwork for a normalized media card item.
- * @param {Object<string, any>} item
- * @param {{ t: (key: string) => string, formatTranslation: (text: string, params?: Object<string, *>) => string, showType: boolean }} options
- */
+// Ricava titolo, link, metadati secondari e immagine per una card multimediale.
 function resolveMediaCardData(item, { t, formatTranslation, showType }) {
-  /** @type {keyof typeof TYPE_BADGE_STYLE} */
   const kind = item.mediaType;
   const isEpisode = kind === 'episode';
   const mediaId = item.mediaId ?? item.id;
   const fallbackPoster = isEpisode ? IMAGE_PLACEHOLDERS.STILL : IMAGE_PLACEHOLDERS.POSTER;
 
-  /** @type {string} */
   let title;
   let typeLabel = '';
   let seriesTitle = '';
   let episodeTitle = '';
-  /** @type {string} */
   let detailPath;
-  /** @type {string} */
   let seasonsInfo;
 
   switch (kind) {
@@ -102,24 +94,14 @@ function resolveMediaCardData(item, { t, formatTranslation, showType }) {
   };
 }
 
-/**
- * MediaCard
- * Card verticale con poster, titolo sottostante e badge valutazione/tipo.
- * La modalità filmografia viene attivata automaticamente quando `role` è valorizzato.
- * @param {Object} props
- * @param {Object<string, *>} props.item Istanza Movie/Series/Season/Episode o credito filmografico normalizzato.
- * @param {boolean} [props.upcoming=false] Nasconde il rating per i media in uscita.
- * @param {boolean} [props.showType=false] Mostra il pill con il tipo di media.
- * @param {boolean} [props.showRating=true] Mostra il badge di valutazione.
- * @param {string|null} [props.role=null] Ruolo/personaggio interpretato dall'attore (attiva la modalità filmografia).
- * @returns {import('react').ReactElement|null}
- */
+// Card verticale con poster, titolo e badge;
 export default function MediaCard({
   item,
   upcoming = false,
   showType = false,
   showRating = true,
-  role = null
+  role = null,
+  className = ''
 }) {
   const { t, formatTranslation } = useTranslation();
 
@@ -135,7 +117,7 @@ export default function MediaCard({
   const posterSrcSet = buildTmdbSrcSet(posterSrc, isEpisode);
 
   return (
-    <div className={`media-card flex-shrink-0 ${isEpisode ? 'media-card--episode ' : ''}${isFilmography ? 'media-card-filmography' : ''}`.trim()}>
+    <div className={`media-card${isEpisode ? ' media-card--episode' : ''}${isFilmography ? ' media-card-filmography' : ''}${className ? ` ${className}` : ''}`}>
       <Link to={detailPath} className="media-card-link">
         <div className="media-card-poster">
           <img
@@ -242,5 +224,6 @@ MediaCard.propTypes = {
   upcoming: PropTypes.bool,
   showType: PropTypes.bool,
   showRating: PropTypes.bool,
-  role: PropTypes.string
+  role: PropTypes.string,
+  className: PropTypes.string
 };

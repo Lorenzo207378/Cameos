@@ -8,36 +8,33 @@ import { getMediaTargetKey } from '../../utils/media/mediaReference.js';
 import '../../css/media/mediaCarousel.css';
 
 const SKELETON_INDICES = [0, 1, 2, 3, 4, 5, 6, 7];
-/** @type {Array<any>} */
-const EMPTY_ITEMS = [];
 
 /**
- * MediaCarousel
- * Carosello orizzontale scrollabile di card multimediali (film, serie, stagioni o episodi).
- * Supporta navigazione verso la categoria, errori con retry e paginazione on-demand.
+ * Carosello orizzontale di card multimediali con errori, retry e paginazione on-demand.
  * @param {Object} props
  * @param {string} props.title
  * @param {string} [props.subtitle]
- * @param {string} [props.categoryKey] - Chiave della categoria per reindirizzamento al click sul titolo
- * @param {string} [props.titleLink] - Link personalizzato per il titolo
- * @param {Array<Object>} props.items
+ * @param {string} [props.categoryKey]
+ * @param {string} [props.titleLink]
+ * @param {Array<Object>} [props.items]
  * @param {'movie'|'tv'|'mixed'} [props.type='movie']
  * @param {1|2} [props.rows=1]
- * @param {boolean} [props.upcoming=false] Nasconde il rating su tutte le card del carosello.
- * @param {boolean} [props.showRating=true] Mostra il badge di valutazione sulle card.
- * @param {() => any} [props.onLoadMore]
- * @param {() => void} [props.onRetry]
+ * @param {boolean} [props.upcoming=false]
+ * @param {boolean} [props.showRating=true]
+ * @param {() => *} [props.onLoadMore]
+ * @param {() => *} [props.onRetry]
  * @param {boolean} [props.hasMore=false]
  * @param {boolean} [props.isLoadingMore=false]
  * @param {boolean} [props.loading=false]
- * @param {Error|string|Object|null} [props.error=null]
+ * @param {string|Object|null} [props.error=null]
+ * @param {string} [props.className='']
  */
 export default function MediaCarousel({
   title,
   subtitle,
   categoryKey,
   titleLink,
-  items = EMPTY_ITEMS,
+  items = [],
   type = 'movie',
   rows = 1,
   upcoming = false,
@@ -47,7 +44,8 @@ export default function MediaCarousel({
   hasMore = false,
   isLoadingMore = false,
   loading = false,
-  error = null
+  error = null,
+  className = ''
 }) {
   const { t } = useTranslation();
 
@@ -57,7 +55,7 @@ export default function MediaCarousel({
   if (!items.length) {
     if (!loading && !error && !(hasMore && onLoadMore)) return null;
     return (
-      <section className="media-carousel" aria-busy={loading} data-catalog-loading={loading && !error}>
+      <section className={`media-carousel${className ? ` ${className}` : ''}`} aria-busy={loading} data-catalog-loading={loading && !error}>
         <CarouselHeading title={title} subtitle={subtitle} titleLink={targetLink} />
         {error ? (
           <div className="d-flex flex-column align-items-start gap-2 py-2" role="alert">
@@ -100,7 +98,7 @@ export default function MediaCarousel({
   return (
     <>
       <Carousel
-        className="media-carousel"
+        className={`media-carousel${className ? ` ${className}` : ''}`}
         headerClassName="align-items-end mb-1"
         trackClassName={`${rows === 2 ? 'media-carousel-track-two-rows' : 'media-carousel-track'} pt-1 pb-2`}
         itemCount={items.length}
@@ -122,7 +120,7 @@ export default function MediaCarousel({
       </Carousel>
 
       {error && (
-        <div className="d-flex align-items-center gap-2 mt-1 mb-3" role="alert">
+        <div className="d-flex align-items-center gap-2 mt-1" role="alert">
           <span className="text-warning small">{t('common.error')}</span>
           {retry && (
             <button type="button" className="btn btn-sm btn-outline-success rounded-pill" onClick={retry}>
@@ -154,5 +152,6 @@ MediaCarousel.propTypes = {
     PropTypes.instanceOf(Error),
     PropTypes.string,
     PropTypes.object
-  ])
+  ]),
+  className: PropTypes.string
 };

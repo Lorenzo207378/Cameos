@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { useNetwork } from '../contexts/NetworkContext.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
-import { useMovieViewModel, useSeriesViewModel, useUserViewModel } from '../viewmodel/useViewModel.js';
+import { useProfileMediaViewModel, useUserViewModel } from '../viewmodel/useViewModel.js';
 import { filterByMediaType } from '../utils/media/mediaLabels.js';
 import { useElementOuterHeight, useGoBack, useScrollToTop } from '../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../utils/appRoutes.js';
@@ -24,6 +24,8 @@ import '../css/pages/profile.css';
 
 /** @type {Array<any>} */
 const EMPTY_LIST = [];
+/** @type {Array<import('../utils/media/mediaReference.js').MediaReference>} */
+const EMPTY_REFS = [];
 
 export default function Profile() {
   const { user, userProfile, loading: authLoading, logout } = useAuth();
@@ -48,15 +50,13 @@ export default function Profile() {
     shared: !isVisitor
   });
   const {
-    categoryMovies,
-    categoryPagination: moviePagination,
-    loadMoviesFromRefs
-  } = useMovieViewModel({ language: normalizedLang });
-  const {
-    categorySeries,
-    categoryPagination: seriesPagination,
-    loadSeriesMediaFromRefs
-  } = useSeriesViewModel({ language: normalizedLang });
+    categoryMedia,
+    categoryPagination,
+    loadMediaFromRefs
+  } = useProfileMediaViewModel({
+    language: normalizedLang,
+    shared: !isVisitor
+  });
 
   const prefetchedVisitor = isVisitor ? (location.state?.visitorUser || null) : null;
   const goBack = useGoBack(isVisitor ? APP_ROUTES.friends : APP_ROUTES.home);
@@ -72,13 +72,27 @@ export default function Profile() {
 
   const [activeSection, setActiveSection] = useState(/** @type {'watchlist'|'favorites'|'watched'} */ ('watchlist'));
   const [isReviewsCollapsed, setIsReviewsCollapsed] = useState(false);
-  const [mediaTypeFilter, setMediaTypeFilter] = useState(/** @type {'movie'|'tv'|'season'|'episode'} */ ('movie'));
+  const [mediaTypeFilter, setMediaTypeFilter] = useState(/** @type {'all'|'movie'|'tv'|'season'|'episode'} */ ('all'));
   const [tabPanelMinHeight, setTabPanelMinHeight] = useState({ height: 0, isMobile });
   const tabPanelRef = useRef(/** @type {HTMLDivElement|null} */ (null));
+  const expandReviewsBtnRef = useRef(/** @type {HTMLButtonElement|null} */ (null));
+  const shouldFocusExpandRef = useRef(false);
   const navbarOffset = useElementOuterHeight('.navbar-top-bar', !isMobile);
 
+  useEffect(() => {
+    if (isReviewsCollapsed && shouldFocusExpandRef.current) {
+      shouldFocusExpandRef.current = false;
+      expandReviewsBtnRef.current?.focus();
+    }
+  }, [isReviewsCollapsed]);
+
+  const handleCollapseReviews = () => {
+    shouldFocusExpandRef.current = true;
+    setIsReviewsCollapsed(true);
+  };
+
   const isUserLoading = Boolean(user?.uid && targetUid && loadedUid !== targetUid && !vmError);
-  const activeUser = currentUser?.uid === targetUid ? currentUser : null;
+  const activeUser = /** @type {import('../models/User.js').User|null} */ (currentUser?.uid === targetUid ? currentUser : null);
   const profileData = currentUser || (isVisitor ? (isUserLoading ? prefetchedVisitor : null) : userProfile);
 
   // Sincronizza il profilo utente ad ogni ingresso nella pagina (online da Firestore, offline da cache per il proprio profilo).
@@ -87,32 +101,35 @@ export default function Profile() {
     void loadUser(targetUid, { isVisitor, force: true });
   }, [user?.uid, targetUid, isVisitor, loadUser]);
 
-  const isMovieFilter = mediaTypeFilter === 'movie';
-  const loadMedia = isMovieFilter ? loadMoviesFromRefs : loadSeriesMediaFromRefs;
   const categoryKey = targetUid ? `profile:${targetUid}:${activeSection}:${mediaTypeFilter}` : '';
-  const filteredRawRefs = useMemo(
-    () => filterByMediaType(activeUser?.[activeSection] || EMPTY_LIST, mediaTypeFilter),
-    [activeUser, activeSection, mediaTypeFilter]
-  );
+  const filteredCollections = useMemo(() => ({
+    watchlist: filterByMediaType(activeUser?.watchlist ?? EMPTY_REFS, mediaTypeFilter),
+    favorites: filterByMediaType(activeUser?.favorites ?? EMPTY_REFS, mediaTypeFilter),
+    watched: filterByMediaType(activeUser?.watched ?? EMPTY_REFS, mediaTypeFilter)
+  }), [activeUser, mediaTypeFilter]);
+  const activeTotalValid = (activeUser?.[activeSection] ?? EMPTY_REFS).length;
+  const activeTargets = filteredCollections[activeSection];
 
-  // Carica la pagina della collezione attiva tramite il ViewModel di dominio competente (Film o Serie/Stagioni/Episodi).
+  // Carica la pagina della collezione attiva tramite ProfileMediaViewModel.
   useEffect(() => {
     if (!user?.uid || !targetUid || loadedUid !== targetUid || !activeUser) return;
-    void loadMedia(categoryKey, filteredRawRefs, { page: 1, language: normalizedLang });
-  }, [user?.uid, targetUid, loadedUid, activeUser, categoryKey, filteredRawRefs, normalizedLang, loadMedia]);
+    void loadMediaFromRefs(categoryKey, activeTargets, { page: 1, language: normalizedLang });
+  }, [user?.uid, targetUid, loadedUid, activeUser, categoryKey, activeTargets, normalizedLang, isOffline, loadMediaFromRefs]);
 
   const handleLoadMore = useCallback(() => {
     if (!activeUser || !categoryKey) return;
-    void loadMedia(categoryKey, filteredRawRefs, { append: true, language: normalizedLang });
-  }, [activeUser, categoryKey, filteredRawRefs, normalizedLang, loadMedia]);
+    void loadMediaFromRefs(categoryKey, activeTargets, { append: true, language: normalizedLang });
+  }, [activeUser, categoryKey, activeTargets, normalizedLang, loadMediaFromRefs]);
 
-  const handleRetry = useCallback(async () => {
+  const handleRetryUser = useCallback(() => {
     if (!user?.uid || !targetUid) return;
-    const loaded = await loadUser(targetUid, { isVisitor, force: true });
-    if (!loaded || !categoryKey) return;
-    const freshRefs = filterByMediaType(loaded[activeSection] || EMPTY_LIST, mediaTypeFilter);
-    await loadMedia(categoryKey, freshRefs, { page: 1, language: normalizedLang, force: true });
-  }, [user?.uid, targetUid, isVisitor, categoryKey, activeSection, mediaTypeFilter, normalizedLang, loadUser, loadMedia]);
+    void loadUser(targetUid, { isVisitor, force: true });
+  }, [user?.uid, targetUid, isVisitor, loadUser]);
+
+  const handleRetryMedia = useCallback(() => {
+    if (!activeUser || !categoryKey) return;
+    void loadMediaFromRefs(categoryKey, activeTargets, { page: 1, language: normalizedLang, force: true });
+  }, [activeUser, categoryKey, activeTargets, normalizedLang, loadMediaFromRefs]);
 
   const handleSelectSection = useCallback((nextSection) => {
     const currentHeight = Math.ceil(tabPanelRef.current?.getBoundingClientRect().height || 0);
@@ -126,20 +143,14 @@ export default function Profile() {
   }, [isMobile]);
   const activeTabPanelMinHeight = tabPanelMinHeight.isMobile === isMobile ? tabPanelMinHeight.height : 0;
 
-  const collectionCounts = useMemo(() => ({
-    watchlist: filterByMediaType(profileData?.watchlist || EMPTY_LIST, mediaTypeFilter).length,
-    favorites: filterByMediaType(profileData?.favorites || EMPTY_LIST, mediaTypeFilter).length,
-    watched: filterByMediaType(profileData?.watched || EMPTY_LIST, mediaTypeFilter).length
-  }), [profileData, mediaTypeFilter]);
-
-  const activeItems = (activeUser && categoryKey
-    ? (isMovieFilter ? categoryMovies[categoryKey] : categorySeries[categoryKey])
-    : EMPTY_LIST) || EMPTY_LIST;
-  const collectionPagination = activeUser && categoryKey
-    ? (isMovieFilter ? moviePagination[categoryKey] : seriesPagination[categoryKey])
-    : undefined;
+  const collectionPagination = activeUser && categoryKey ? categoryPagination[categoryKey] : undefined;
+  const isWrongLanguage = Boolean(collectionPagination?.language && collectionPagination.language !== normalizedLang);
+  const activeItems = (activeUser && categoryKey && !isWrongLanguage ? categoryMedia[categoryKey] : EMPTY_LIST) || EMPTY_LIST;
   const isCollectionLoading = isUserLoading || Boolean(
-    !vmError && loadedUid === targetUid && collectionCounts[activeSection] > 0 && (!collectionPagination || collectionPagination.loading)
+    !vmError
+    && loadedUid === targetUid
+    && activeTargets.length > 0
+    && (!collectionPagination || collectionPagination.loading || (isWrongLanguage && !collectionPagination.error))
   );
 
   const handleLanguageChange = useCallback((nextLang) => {
@@ -158,7 +169,7 @@ export default function Profile() {
   }
 
   if (!user) {
-    return <ProfileGuestCard onBack={goBack} />;
+    return <ProfileGuestCard onBack={goBack} className="flex-grow-1" />;
   }
 
   const friendsCount = profileData?.friends?.length ?? 0;
@@ -180,7 +191,7 @@ export default function Profile() {
   );
 
   if (isVisitor && !isUserLoading && !profileData) {
-    return <PageNotFound onRetry={vmError ? handleRetry : undefined} />;
+    return <PageNotFound onRetry={vmError ? handleRetryUser : undefined} />;
   }
 
   const avatarUrl = isVisitor
@@ -214,7 +225,7 @@ export default function Profile() {
       empty: t('profile.noWatched')
     }
   }[activeSection];
-  const activeEmptyLabel = (profileData?.[activeSection]?.length ?? 0) > 0
+  const activeEmptyLabel = activeTotalValid > 0 && activeTargets.length === 0
     ? t('profile.noFilteredMedia')
     : collectionLabels.empty;
 
@@ -251,6 +262,7 @@ export default function Profile() {
               {!isMobile && canShowReviews && isReviewsCollapsed && (
                 <motion.button
                   key="reviews-expand-btn"
+                  ref={expandReviewsBtnRef}
                   type="button"
                   onClick={() => setIsReviewsCollapsed(false)}
                   initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: 10, scale: 0.96 }}
@@ -278,15 +290,19 @@ export default function Profile() {
             isVisitor={isVisitor}
             onLanguageChange={handleLanguageChange}
             onLogout={handleLogout}
+            className="mb-3 mb-md-4"
           />
 
           <div className="profile-tabs-toolbar profile-tabs-toolbar--desktop">
             <ProfileTabs
               activeSection={activeSection}
               onSelectSection={handleSelectSection}
-              watchlistCount={collectionCounts.watchlist}
-              favoritesCount={collectionCounts.favorites}
-              watchedCount={collectionCounts.watched}
+              counts={{
+                watchlist: filteredCollections.watchlist.length,
+                favorites: filteredCollections.favorites.length,
+                watched: filteredCollections.watched.length
+              }}
+              className="justify-content-center"
             />
             <ProfileMediaFilter
               value={mediaTypeFilter}
@@ -312,10 +328,11 @@ export default function Profile() {
               loadingLabel={collectionLabels.loading}
               errorLabel={collectionLabels.error}
               emptyLabel={activeEmptyLabel}
-              hasMore={Boolean(collectionPagination?.hasMore)}
+              hasMore={!vmError && !isWrongLanguage && Boolean(collectionPagination?.hasMore)}
               isLoadingMore={Boolean(collectionPagination?.loadingMore)}
               onLoadMore={handleLoadMore}
-              onRetry={handleRetry}
+              onRetry={vmError ? handleRetryUser : handleRetryMedia}
+              className="mb-3 mb-md-4"
             />
           </div>
         </div>
@@ -330,9 +347,9 @@ export default function Profile() {
               reviews={userReviews}
               loading={isUserLoading}
               error={vmError}
-              onRetry={handleRetry}
-              isCollapsed={isReviewsCollapsed}
-              onToggleCollapse={() => setIsReviewsCollapsed(true)}
+              onRetry={handleRetryUser}
+              onCollapse={handleCollapseReviews}
+              className="w-100 h-100"
             />
           </div>
         )}

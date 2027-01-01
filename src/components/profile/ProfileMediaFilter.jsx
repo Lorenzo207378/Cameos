@@ -4,43 +4,32 @@ import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useDropdownMenu } from '../../utils/dom/domUtils.js';
 import '../../css/profile/profileMediaFilter.css';
 
-/**
- * ProfileMediaFilter
- * Dropdown compatto con icona filtro per isolare le liste profilo per tipo di media.
- * @param {Object} props
- * @param {'all'|'movie'|'tv'|'season'|'episode'} [props.value]
- * @param {(nextValue: any) => void} props.onChange
- * @param {boolean} [props.showAll=false]
- * @returns {import('react').ReactElement}
- */
-export default function ProfileMediaFilter({ value = undefined, onChange, showAll = false }) {
+// Dropdown compatto per filtrare le liste del profilo per tipo di media.
+export default function ProfileMediaFilter({ value, onChange, className = '' }) {
   const { t } = useTranslation();
   const prefersReducedMotion = useReducedMotion();
   const { isOpen, toggle, close, containerRef, triggerRef, optionRefs, listboxId } = useDropdownMenu();
 
-  /** @type {Array<{ value: 'all'|'movie'|'tv'|'season'|'episode', label: string, icon: string }>} */
-  const baseOptions = [
+  const options = [
+    { value: 'all', label: t('profile.filterAll'), icon: 'bi-grid' },
     { value: 'movie', label: t('profile.filterMovies'), icon: 'bi-film' },
     { value: 'tv', label: t('profile.filterSeries'), icon: 'bi-tv' },
     { value: 'season', label: t('profile.filterSeasons'), icon: 'bi-layers' },
     { value: 'episode', label: t('profile.filterEpisodes'), icon: 'bi-play-btn' }
   ];
-  const options = showAll
-    ? [{ value: /** @type {'all'} */ ('all'), label: t('profile.filterAll'), icon: 'bi-grid' }, ...baseOptions]
-    : baseOptions;
 
   const activeOption = options.find((opt) => opt.value === value) || options[0];
-  const isFiltered = showAll && activeOption.value !== 'all';
+  const isFiltered = value !== 'all';
   const activeLabel = activeOption.label;
+  const triggerAriaLabel = `${t('profile.filterLabel')}: ${activeLabel}`;
 
-  /** @param {'all'|'movie'|'tv'|'season'|'episode'} nextValue */
   const handleSelect = (nextValue) => {
     close(true);
-    onChange(nextValue);
+    if (nextValue !== value) onChange(nextValue);
   };
 
   return (
-    <div ref={containerRef} className="profile-filter-box position-relative d-inline-flex align-items-center gap-2 flex-shrink-0">
+    <div ref={containerRef} className={`profile-filter-box position-relative d-inline-flex align-items-center gap-2${className ? ` ${className}` : ''}`}>
       <span className="profile-filter-current-label fw-semibold text-nowrap">{activeLabel}</span>
       <button
         ref={triggerRef}
@@ -50,8 +39,8 @@ export default function ProfileMediaFilter({ value = undefined, onChange, showAl
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         aria-controls={isOpen ? listboxId : undefined}
-        aria-label={`${t('profile.filterLabel')}: ${activeLabel}`}
-        title={`${t('profile.filterLabel')}: ${activeLabel}`}
+        aria-label={triggerAriaLabel}
+        title={triggerAriaLabel}
       >
         <i className={`bi ${isFiltered ? 'bi-funnel-fill text-success' : 'bi-funnel'}`} aria-hidden="true" />
         <i
@@ -103,7 +92,7 @@ export default function ProfileMediaFilter({ value = undefined, onChange, showAl
 }
 
 ProfileMediaFilter.propTypes = {
-  value: PropTypes.oneOf(['all', 'movie', 'tv', 'season', 'episode']),
+  value: PropTypes.oneOf(['all', 'movie', 'tv', 'season', 'episode']).isRequired,
   onChange: PropTypes.func.isRequired,
-  showAll: PropTypes.bool
+  className: PropTypes.string
 };

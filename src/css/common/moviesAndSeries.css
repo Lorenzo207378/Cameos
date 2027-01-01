@@ -11,7 +11,7 @@
 
 .main-page {
   --main-page-gutter: clamp(0.65rem, 2.5vw, 2.5rem);
-  padding-top: calc(1.5rem + clamp(0.5rem, 1.5vw, 1.25rem));
+  padding-top: calc(0.75rem + clamp(0.5rem, 1.5vw, 1.25rem));
   padding-bottom: calc(clamp(1rem, 3vw, 2.5rem) + env(safe-area-inset-bottom, 0px));
   min-width: 0;
   padding-inline: var(--main-page-gutter);
@@ -49,14 +49,8 @@
   scroll-margin-left: var(--main-page-gutter);
 }
 
-.main-page .review-section { margin-top: clamp(1rem, 3vw, 2.5rem) !important; }
-
 @media (max-width: 767.98px) {
   .main-page {
-    padding-top: clamp(0.5rem, 1.8vw, 0.75rem);
-  }
-
-  .main-page > .trending-carousel-wrapper {
-    margin-top: 0.15rem;
+    padding-top: calc(clamp(0.5rem, 1.8vw, 0.75rem) + 0.15rem);
   }
 }

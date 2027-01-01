@@ -187,57 +187,6 @@ export class SeriesViewModel extends MediaCatalogViewModel {
   };
 
   /**
-   * Recupera il summary leggero di una singola serie, stagione o episodio (`isComplete: false` via Repository),
-   * arricchendo stagioni ed episodi con nome e poster della serie padre senza mutare la cache.
-   * @param {Object} target - Normalized media reference
-   * @param {string} language - Normalized language tag
-   * @param {boolean} force
-   * @returns {Promise<Object|null>}
-   */
-  _loadSeriesMediaSummary = async (target, language, force) => {
-    const { mediaType, mediaId, seasonNumber, episodeNumber } = target;
-    const params = { seriesId: mediaId, language, ...(force ? { force } : {}) };
-    const seriesParams = { ...params, appendAggregateCredits: false };
-
-    if (mediaType === 'tv') return this.repository.getSeriesDetails(seriesParams);
-
-    const itemRequest = mediaType === 'episode'
-      ? await this.repository.getEpisodeDetails({...params, seasonNumber, episodeNumber, appendCredits: false})
-      : await this.repository.getSeasonDetails({...seriesParams, seasonNumber});
-
-    const [item, series] = await Promise.all([
-      itemRequest,
-      this.repository.getSeriesDetails(seriesParams).catch(() => null)
-    ]);
-    if (!item || !series) return item;
-
-    const artwork = 'stillUrl' in item ? item.stillUrl : item.posterUrl;
-    const patch = {};
-    if (!item.seriesName && series.name) patch.seriesName = series.name;
-    if (!artwork && series.posterUrl) patch.posterUrl = series.posterUrl;
-
-    if (!Object.keys(patch).length) return item;
-    return { ...item, ...patch };
-  };
-
-  /**
-   * Load paginated lightweight summaries for a list of series, season, or episode references
-   * using the shared `loadPagination` mechanism (`categorySeries[categoryKey]`).
-   * @param {string} categoryKey
-   * @param {Array<*>} refs
-   * @param {import('../base/pagination.js').PaginationParams} [params={}]
-   * @returns {Promise<Array<any>>}
-   */
-  loadSeriesMediaFromRefs = (categoryKey, refs, params = {}) =>
-    this._loadMediaRefsPage({
-      categoryKey,
-      listMapProp: 'categorySeries',
-      refs,
-      loadItem: this._loadSeriesMediaSummary,
-      params
-    });
-
-  /**
    * Load full TV series details by ID
    * @param {number|string|null|undefined|{ seriesId?: number|string, id?: number|string, appendAggregateCredits?: boolean, language?: string, force?: boolean }} seriesIdOrParams
    * @param {boolean} [appendAggregateCredits=true]

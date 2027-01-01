@@ -36,36 +36,27 @@ const getMonogram = (label) => {
   return (alnum.slice(0, 2) || cleaned.charAt(0)).toUpperCase();
 };
 
-/**
- * FriendAvatar
- * Avatar utente con doppio anello cinematografico e palette deterministica su monogramma.
- * @param {Object} props
- * @param {string|null} [props.photoURL]
- * @param {string} [props.name='']
- * @param {string|null} [props.seed='']
- * @param {'sm'|'md'|'lg'} [props.size='md']
- * @param {'auto'|'emerald'|'amber'|'muted'} [props.ringVariant='auto']
- * @returns {import('react').JSX.Element}
- */
+// Avatar utente con anello colorato e monogramma deterministico di fallback.
 export default function FriendAvatar({
   photoURL,
   name = '',
   seed = '',
   size = 'md',
-  ringVariant = 'auto'
+  ringVariant = 'auto',
+  className = ''
 }) {
-  const [failedUrl, setFailedUrl] = useState(/** @type {string|null} */ (null));
+  const [failedUrl, setFailedUrl] = useState(null);
   const palette = pickCinemaPalette(seed || name);
   const ringColor = RING_VARIANTS[ringVariant] || palette.ring;
 
-  const avatarStyle = /** @type {import('react').CSSProperties} */ ({
+  const avatarStyle = {
     '--avatar-bg': palette.bg,
     '--avatar-ring': ringColor
-  });
+  };
 
   return (
     <div
-      className={`rounded-circle text-white fw-bold d-flex align-items-center justify-content-center flex-shrink-0 overflow-hidden friend-spotlight-avatar friend-avatar-${size}`}
+      className={`rounded-circle text-white fw-bold d-flex align-items-center justify-content-center overflow-hidden friend-spotlight-avatar friend-avatar-${size}${className ? ` ${className}` : ''}`}
       style={avatarStyle}
     >
       {photoURL && failedUrl !== photoURL ? (
@@ -89,5 +80,6 @@ FriendAvatar.propTypes = {
   name: PropTypes.string,
   seed: PropTypes.string,
   size: PropTypes.oneOf(['sm', 'md', 'lg']),
-  ringVariant: PropTypes.oneOf(['auto', 'emerald', 'amber', 'muted'])
+  ringVariant: PropTypes.oneOf(['auto', 'emerald', 'amber', 'muted']),
+  className: PropTypes.string
 };

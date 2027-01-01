@@ -4,27 +4,7 @@ import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useElementOuterHeight } from '../../utils/dom/domUtils.js';
 import { getMediaTargetKey } from '../../utils/media/mediaReference.js';
 
-/**
- * Shared category grid shell with fixed glass header, optional header actions, count badge,
- * empty/error state with retry, and optional Load More footer.
- * @param {Object} props
- * @param {string} props.title
- * @param {string} [props.subtitle='']
- * @param {string} [props.emptyMessage]
- * @param {import('react').ReactNode} [props.headerActions]
- * @param {Array<Object>} props.items
- * @param {'movie'|'tv'|'mixed'} props.type
- * @param {boolean} [props.upcoming=false]
- * @param {boolean} [props.showRating=true]
- * @param {boolean} [props.hasMore=false]
- * @param {boolean} [props.isLoadingMore=false]
- * @param {Error|string|Object|null} [props.error=null]
- * @param {boolean} [props.isOffline=false]
- * @param {() => void} props.onBack
- * @param {() => void} [props.onLoadMore]
- * @param {() => void} [props.onRetry]
- * @returns {import('react').ReactElement}
- */
+// Griglia condivisa per le pagine categoria con header fisso, conteggio, stati vuoti/errore e "Carica altri".
 export default function MediaCategoryLayout({
   title,
   subtitle = '',
@@ -34,6 +14,7 @@ export default function MediaCategoryLayout({
   type,
   upcoming = false,
   showRating = true,
+  loading = false,
   hasMore = false,
   isLoadingMore = false,
   error = null,
@@ -54,12 +35,13 @@ export default function MediaCategoryLayout({
     : (type === 'mixed' ? 'bi-collection' : 'bi-camera-reels');
   const loadMore = hasMore ? onLoadMore : undefined;
   const action = error ? (loadMore ?? onRetry) : loadMore;
-  const showEmptyState = items.length === 0 && (!hasMore || Boolean(error));
+  const showLoadingState = loading && items.length === 0;
+  const showEmptyState = !showLoadingState && items.length === 0 && (!hasMore || Boolean(error));
 
   return (
     <div
       className="media-category-page position-relative d-flex flex-column w-100"
-      style={navbarOffset > 0 ? /** @type {import('react').CSSProperties} */ ({ '--media-category-nav-offset': `${navbarOffset}px` }) : undefined}
+      style={navbarOffset > 0 ? { '--media-category-nav-offset': `${navbarOffset}px` } : undefined}
     >
       <header className="glass-header-fixed">
         <div className="media-category-header-content d-flex align-items-center justify-content-between gap-2 w-100 container-fluid px-2 px-sm-4 px-md-5">
@@ -117,6 +99,13 @@ export default function MediaCategoryLayout({
             </div>
           )}
 
+          {showLoadingState && (
+            <div className="d-flex flex-column align-items-center justify-content-center text-center py-5 my-5" role="status">
+              <span className="spinner-border text-success mb-3" aria-hidden="true" />
+              <p className="text-white-50 mb-0">{t('common.loading')}</p>
+            </div>
+          )}
+
           {showEmptyState && (
             <div className="text-center py-5 my-5">
               <i className={`bi ${emptyIcon} text-secondary display-3 mb-3 d-block`} aria-hidden="true" />
@@ -138,7 +127,7 @@ export default function MediaCategoryLayout({
             </p>
           )}
 
-          {action && !showEmptyState && (
+          {action && !showEmptyState && !showLoadingState && (
             <div className={`d-flex justify-content-center ${items.length > 0 && error ? 'mt-2' : 'mt-4'} mb-4`}>
               <button
                 type="button"
@@ -189,6 +178,7 @@ MediaCategoryLayout.propTypes = {
   type: PropTypes.oneOf(['movie', 'tv', 'mixed']).isRequired,
   upcoming: PropTypes.bool,
   showRating: PropTypes.bool,
+  loading: PropTypes.bool,
   hasMore: PropTypes.bool,
   isLoadingMore: PropTypes.bool,
   error: PropTypes.oneOfType([

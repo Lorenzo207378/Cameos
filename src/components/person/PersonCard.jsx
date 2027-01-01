@@ -2,38 +2,29 @@ import { useEffect, useId, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import { IMAGE_PLACEHOLDERS, getProfileSrc } from '../../utils/dom/imageUtils.js';
+import { mergeCharacterRoles } from '../../utils/formatters/personFormatters.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import '../../css/common/text.css';
 import '../../css/media/castCarousel.css';
 
-/**
- * PersonCard
- * Scheda attore per carosello orizzontale (avatar circolare, nome e ruolo).
- * Supporta varianti: 'cast' (standard) o 'cameo' (con voce uncredited sotto la card).
- *
- * @param {Object} props
- * @param {Object<string, *>} props.member - Dati persona o cameo.
- * @param {'cast'|'cameo'} [props.variant='cast'] - Variante di visualizzazione
- * @param {string} [props.className=''] - Classi CSS addizionali
- * @param {boolean} [props.showRole=true] Show the character/role caption and expansion control.
- * @returns {import('react').ReactElement|null}
- */
-export default function PersonCard({ member, variant = 'cast', className = '', showRole = true }) {
+// Scheda persona per carosello orizzontale (varianti "cast" e "cameo").
+export default function PersonCard({ member, variant = 'cast', showRole = true, className = '' }) {
   const { t } = useTranslation();
   const [rolesExpanded, setRolesExpanded] = useState(false);
   const [rolesOverflow, setRolesOverflow] = useState(false);
-  const rolesRef = useRef(/** @type {HTMLElement|null} */ (null));
+  const rolesRef = useRef(null);
   const rolesId = useId();
 
-  const roleFromRoles = Array.isArray(member?.roles) && member.roles.length > 0
-    ? member.roles.map((r) => r.character).filter(Boolean).join(' / ')
-    : '';
-  const character = member ? member.character || roleFromRoles || t('common.role') : '';
+  let character = '';
+  if (showRole) {
+    const roles = member.character ? [member.character] : member.roles?.map((role) => role.character) ?? [];
+    character = mergeCharacterRoles(...roles) || t('common.role');
+  }
 
   useEffect(() => {
     const element = rolesRef.current;
-    if (!element) return undefined;
+    if (!showRole || !element) return undefined;
 
     const observer = new ResizeObserver(() => {
       const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
@@ -43,9 +34,6 @@ export default function PersonCard({ member, variant = 'cast', className = '', s
     return () => observer.disconnect();
   }, [character, showRole]);
 
-  if (!member) return null;
-
-  const { isUncredited } = member;
   const actorName = member.name || t('common.actor');
   const profileSrc = getProfileSrc(member);
   const actorLink = member.id ? APP_ROUTES.person(member.id) : null;
@@ -79,7 +67,7 @@ export default function PersonCard({ member, variant = 'cast', className = '', s
       )}
       {variant === 'cameo' && (
         <div className="cast-card-uncredited-slot mt-1">
-          {isUncredited && (
+          {member.isUncredited && (
             <span className="cast-card-uncredited text-warning small fw-bold d-block text-truncate mb-0" title={uncreditedLabel}>
               {uncreditedLabel}
             </span>
@@ -90,7 +78,7 @@ export default function PersonCard({ member, variant = 'cast', className = '', s
   );
 
   return (
-    <div className={`cast-card flex-shrink-0 text-center ${className}`}>
+    <div className={`cast-card text-center${className ? ` ${className}` : ''}`}>
       {actorLink ? (
         <Link
           to={actorLink}
@@ -123,8 +111,8 @@ export default function PersonCard({ member, variant = 'cast', className = '', s
 }
 
 PersonCard.propTypes = {
-  member: PropTypes.object,
+  member: PropTypes.object.isRequired,
   variant: PropTypes.oneOf(['cast', 'cameo']),
-  className: PropTypes.string,
-  showRole: PropTypes.bool
+  showRole: PropTypes.bool,
+  className: PropTypes.string
 };

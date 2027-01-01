@@ -105,13 +105,9 @@ export default function Search() {
             </section>
           );
         }
-        return (
-          <div key={section.id} className="mb-4">
-            {section.kind === 'people'
-              ? <CastCarousel title={title} cast={items} showRoles={false} onLoadMore={onLoadMore} hasMore={hasMore} isLoadingMore={loadingMore} />
-              : <MediaCarousel title={title} items={items} type={section.type || undefined} onLoadMore={onLoadMore} hasMore={hasMore} isLoadingMore={loadingMore} />}
-          </div>
-        );
+        return section.kind === 'people'
+          ? <CastCarousel key={section.id} title={title} cast={items} showRoles={false} onLoadMore={onLoadMore} hasMore={hasMore} isLoadingMore={loadingMore} className="mb-4" />
+          : <MediaCarousel key={section.id} title={title} items={items} type={section.type || undefined} onLoadMore={onLoadMore} hasMore={hasMore} isLoadingMore={loadingMore} className="mb-4" />;
       })}
     </div>
   );

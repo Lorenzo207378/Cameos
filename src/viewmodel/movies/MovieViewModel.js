@@ -156,39 +156,6 @@ export class MovieViewModel extends MediaCatalogViewModel {
     };
 
     /**
-     * Load a single lightweight movie summary (`isComplete: false` via Repository cache/TMDB).
-     * @param {Object} target - Normalized media reference
-     * @param {string} language - Normalized language tag
-     * @param {boolean} force
-     * @returns {Promise<import('../../models/Movie.js').Movie|null>}
-     */
-    _loadMovieSummary = (target, language, force) =>
-        this.repository.getMovieDetails({
-            movieId: target.mediaId,
-            appendCredits: false,
-            language,
-            ...(force ? { force: true } : {})
-        });
-
-    /**
-     * Load paginated lightweight movie summaries for a list of references (e.g. user preferences)
-     * using the shared `loadPagination` mechanism (`categoryMovies[categoryKey]`).
-     * @param {string} categoryKey
-     * @param {Array<*>} refs
-     * @param {import('../base/pagination.js').PaginationParams} [params={}]
-     * @returns {Promise<Array<any>>}
-     */
-    loadMoviesFromRefs = (categoryKey, refs, params = {}) =>
-        this._loadMediaRefsPage({
-            categoryKey,
-            listMapProp: 'categoryMovies',
-            refs,
-            loadItem: this._loadMovieSummary,
-            params
-        });
-
-
-    /**
      * Load full movie details by ID
      * @param {number|string|null|undefined|{ movieId?: number|string, id?: number|string, appendCredits?: boolean, language?: string, force?: boolean }} movieIdOrParams
      * @param {boolean} [appendCredits=true]

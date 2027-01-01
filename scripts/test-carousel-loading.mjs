@@ -25,12 +25,14 @@ import { DeviceProvider } from '/src/contexts/DeviceContext.jsx';
 import '/src/css/common/elements.css';
 import TrendingMediaCardSlider from '/src/components/media/TrendingMediaCardSlider.jsx';
 import { Movie } from '/src/models/Movie.js';
+import { Season } from '/src/models/Season.js';
+import { buildMediaReference } from '/src/utils/media/mediaReference.js';
 import { Cameo } from '/src/models/Cameo.js';
 import { LanguageProvider, useTranslation } from '/src/contexts/LanguageContext.jsx';
 import { AuthContext } from '/src/contexts/AuthContext.jsx';
 import { useGoBack } from '/src/utils/dom/domUtils.js';
 import CarouselHeading from '/src/components/CarouselHeading.jsx';
-import SearchBar from '/src/components/navbar/SearchBar.jsx';
+import Navbar from '/src/components/navbar/Navbar.jsx';
 import MediaProvidersSection from '/src/components/media/MediaProvidersSection.jsx';
 import PersonFilmography from '/src/components/person/PersonFilmography.jsx';
 /** @type {(type: string|React.JSXElementConstructor<any>, props: Object|null, ...children: React.ReactNode[]) => React.ReactElement} */
@@ -58,7 +60,7 @@ window.mountSearchNavigation = origin => {
     const location = useLocation();
     const goBack = useGoBack('/Cameos/movies');
     window.navigateSearchFixture = useNavigate();
-    return h(React.Fragment,null,h(SearchBar),
+    return h(React.Fragment,null,h(AuthContext.Provider,{value:{user:null,loading:false}},h(Navbar,{className:'sticky-top w-100'})),
       h('button',{id:'search-back',onClick:goBack},'Back'),
       h('output',{id:'search-location'},location.pathname+location.search+location.hash));
   }
@@ -72,18 +74,13 @@ window.mountProviders = async (empty = false) => {
   const excluded = {provider_id:3,provider_name:'Prime Video with Ads'};
   const data = empty ? {} : {flatrate:[provider,excluded],free:[provider,store,excluded],ads:[provider,store],rent:[provider],buy:[provider]};
   function ProvidersFixture() {
-    const [open,setOpen] = useState(false);
-    const [second,setSecond] = useState(false);
     const [mounted,setMounted] = useState(true);
     window.unmountProviders = () => setMounted(false);
-    window.openSecondProviderModal = () => setSecond(true);
-    window.closeFirstProviderModal = () => setOpen(false);
     const media = new Movie({ watchProviders: { IT: data } });
     return h(React.Fragment,null,
-      h('button',{id:'open-providers',onClick:()=>setOpen(true)},'Providers'),
       h('div',{id:'inline-providers'},h(MediaProvidersSection,{media})),
-      mounted && h(MediaProvidersSection,{media,isModal:true,isOpen:open,onClose:()=>setOpen(false)}),
-      mounted && h(MediaProvidersSection,{media,isModal:true,isOpen:second,onClose:()=>setSecond(false)}));
+      mounted && h(MediaProvidersSection,{media,isModal:true}),
+      mounted && h(MediaProvidersSection,{media,isModal:true}));
   }
   root.render(h(StrictMode,{key:++generation},h(ProvidersFixture)));
 };
@@ -94,7 +91,8 @@ window.mountSeasonTimerFixture = () => {
     return mounted ? h(TVSeasonSelection, {
       seasonsCount: 30,
       selectedSeasonNumber: 1,
-      onSelectSeason: () => {}
+      onSelectSeason: () => {},
+      className: 'w-100 justify-content-center align-items-center'
     }) : null;
   }
   root.render(h(StrictMode, { key: ++generation }, h(SeasonFixtureContainer)));
@@ -153,9 +151,10 @@ window.mountAuthLifecycleFixture = async () => {
   }
   root.render(h(StrictMode, { key: ++generation }, h(SessionFixture)));
 };
+const fixtureItem = id => ({id, mediaType:'movie', title:'Film '+id, name:'Person '+id, character:'Regia / Regia'});
 function Fixture(config) {
   const [fixtureStats] = useState(() => stats);
-  const [items, setItems] = useState(() => Array.from({length:config.initial}, (_, id) => ({id:id+1,title:'Film '+(id+1),name:'Person '+(id+1),role:'Regia'})));
+  const [items, setItems] = useState(() => Array.from({length:config.initial}, (_, id) => fixtureItem(id+1)));
   const [loading, setLoading] = useState(Boolean(config.loading));
   const [hasMore, setHasMore] = useState(config.hasMore !== false);
   window.finishLoading = () => setLoading(false);
@@ -165,7 +164,7 @@ function Fixture(config) {
     fixtureStats.maxInFlight = Math.max(fixtureStats.maxInFlight, fixtureStats.inFlight);
     setLoading(true);
     await new Promise(resolve => setTimeout(resolve, config.delay || 50));
-    if (!config.noProgress) setItems(previous => [...previous, ...Array.from({length:config.batch || 1}, (_, index) => ({id:previous.length+index+1,title:'Film '+(previous.length+index+1),name:'Person '+(previous.length+index+1),role:'Regia'}))]);
+    if (!config.noProgress) setItems(previous => [...previous, ...Array.from({length:config.batch || 1}, (_, index) => fixtureItem(previous.length+index+1))]);
     if (fixtureStats.calls >= (config.maxLoads ?? Infinity)) setHasMore(false);
     fixtureStats.inFlight--;
     setLoading(false);
@@ -173,7 +172,7 @@ function Fixture(config) {
   const shared = {onLoadMore,hasMore,isLoadingMore:loading};
   const carousel = config.media
     ? h(MediaCarousel, {...shared,title:'Film',items})
-    : config.cast ? h(CastCarousel, config.localPagination ? {title:'Cast',cast:items,showRoles:config.showRoles} : {...shared,title:'Registi',cast:items,limit:items.length,showRoles:config.showRoles})
+    : config.cast ? h(CastCarousel, config.localPagination ? {title:'Cast',cast:items,showRoles:config.showRoles} : {...shared,title:'Registi',cast:items,showRoles:config.showRoles})
     : h(Carousel, {...shared,header:h('h2',null,'Film'),itemCount:items.length},
         ...items.map(item => h('div',{key:item.id,'data-id':item.id,style:{flex:'0 0 150px',width:150,height:60,scrollSnapAlign:'start',scrollMarginInlineStart:item.id === 1 ? '12px' : undefined}},item.title)),
         loading && h('div',{className:'carousel-loading',style:{flex:'0 0 150px'}},'Loading'));
@@ -185,7 +184,7 @@ window.mountFixture = config => {
 };
 window.mountTouchWidget = kind => {
   const widget = kind === 'seasons'
-    ? h(TVSeasonSelection,{seasonsCount:30,onSelectSeason:()=>{}})
+    ? h(TVSeasonSelection,{seasonsCount:30,onSelectSeason:()=>{},className:'w-100 justify-content-center align-items-center'})
     : h(TrendingMediaCardSlider,{items:[1,2,3].map(id=>new Movie({id,title:'Swipe Film '+id,release_date:'2020-01-01'}))});
   root.render(h(StrictMode,{key:++generation},h(MemoryRouter,null,widget)));
 };
@@ -206,7 +205,6 @@ window.mountTrendingEdgeFixture = () => {
     return h(DeviceProvider,null,h(Routes,null,
       h(Route,{path:'/',element:h(TrendingMediaCardSlider,{
         items,
-        type:'movie',
         error,
         onRetry:() => {
           window.trendingRetries++;
@@ -301,18 +299,18 @@ window.mountSeason = (count, loading = false, { seasonsCount = 1, withTrailer = 
     numberOfSeasons: seasonsCount,
     ...(withTrailer ? { getBackdropUrl: () => 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="%231e3a5f"/></svg>' } : {})
   };
-  const currentSeason = {
+  const currentSeason = new Season({
+    seriesId: 1,
     seasonNumber: 1,
     episodes,
     ...(withTrailer ? {
-      getName: () => 'Stagione 1',
-      getTrailersByPlatform: () => [{ site: 'YouTube', key: 'test123', name: 'Trailer S1', embedUrl: 'https://www.youtube.com/embed/test123' }]
+      videos: { results: [{ key: 'test123', site: 'YouTube', type: 'Trailer', official: true, iso_639_1: 'it', name: 'Trailer S1' }] }
     } : {})
-  };
+  });
   root.render(h(StrictMode,{key:++generation},h(MemoryRouter,null,
     h(AuthContext.Provider,{value:{user:null,userProfile:null,loading:false}},h(DeviceProvider,null,
       h('main',{style:{padding:'0 20px'}},
-        h(TVSeasonsSection,{series,currentSeason,isLoadingEpisodes:loading,className:'mb-5'}),
+        h(TVSeasonsSection,{series,onSelectSeason:()=>{},currentSeason,isLoadingEpisodes:loading,className:'mb-5'}),
         h(CastCarousel,{cast:[{id:1,name:'Attore'}],title:'Cast Principale'})))))));
 };
 window.seasonGeometry = () => {
@@ -330,8 +328,14 @@ window.seasonGeometry = () => {
     unused:track ? area.getBoundingClientRect().bottom-Math.min(track.getBoundingClientRect().bottom,track.lastElementChild.getBoundingClientRect().bottom+padBottom) : 0,
     scrollable:track ? track.scrollHeight>track.clientHeight : false};
 };
-window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = null } = {}) => {
-  const [{ default: Profile }, { default: ProfileMediaCategory }, { resetSharedViewModels }, { userRepository }, { movieRepository }, { seriesRepository }, { User }, { Series }, { Season }, { Episode }, { Cameo }] = await Promise.all([
+window.mountProfileLayoutFixture = async ({
+  visitorUid = null,
+  initialEntry = null,
+  watchlistOverride = null,
+  guest = false,
+  delayedMediaTypes = null
+} = {}) => {
+  const [{ default: Profile }, { default: ProfileMediaCategory }, { resetSharedViewModels }, { userRepository }, { movieRepository }, { seriesRepository }, { User }, { Series }, { Season }, { Episode }] = await Promise.all([
     import('/src/pages/Profile.jsx'),
     import('/src/pages/ProfileMediaCategory.jsx'),
     import('/src/viewmodel/useViewModel.js'),
@@ -341,8 +345,7 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
     import('/src/models/User.js'),
     import('/src/models/Series.js'),
     import('/src/models/Season.js'),
-    import('/src/models/Episode.js'),
-    import('/src/models/Cameo.js')
+    import('/src/models/Episode.js')
   ]);
   resetSharedViewModels();
   if (!window.__origProfileRepo) {
@@ -358,15 +361,17 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
   }
   window.__profileCounters = { getUser: 0, getVisitorProfile: 0, mediaCalls: 0, updateUser: 0 };
   const watchlistRefs = [
-    { mediaType: 'episode', mediaId: 1418, seasonNumber: 3, episodeNumber: 16 },
-    { mediaType: 'movie', mediaId: 10 },
-    { mediaType: 'tv', mediaId: 20 },
-    { mediaType: 'season', mediaId: 30, seasonNumber: 2 },
-    { mediaType: 'movie', mediaId: 11 },
-    { mediaType: 'movie', mediaId: 12 },
-    { mediaType: 'tv', mediaId: 21 },
-    { mediaType: 'episode', mediaId: 1396, seasonNumber: 5, episodeNumber: 14 }
+    { targetKey: 'episode:1418:3:16', id: 'episode:1418:3:16', mediaType: 'episode', mediaId: 1418, seasonNumber: 3, episodeNumber: 16 },
+    { targetKey: 'movie:10', id: 'movie:10', mediaType: 'movie', mediaId: 10, seasonNumber: null, episodeNumber: null },
+    { targetKey: 'tv:20', id: 'tv:20', mediaType: 'tv', mediaId: 20, seasonNumber: null, episodeNumber: null },
+    { targetKey: 'season:30:2', id: 'season:30:2', mediaType: 'season', mediaId: 30, seasonNumber: 2, episodeNumber: null },
+    { targetKey: 'movie:11', id: 'movie:11', mediaType: 'movie', mediaId: 11, seasonNumber: null, episodeNumber: null },
+    { targetKey: 'movie:12', id: 'movie:12', mediaType: 'movie', mediaId: 12, seasonNumber: null, episodeNumber: null },
+    { targetKey: 'tv:21', id: 'tv:21', mediaType: 'tv', mediaId: 21, seasonNumber: null, episodeNumber: null },
+    { targetKey: 'episode:1396:5:14', id: 'episode:1396:5:14', mediaType: 'episode', mediaId: 1396, seasonNumber: 5, episodeNumber: 14 }
   ];
+  const imgIt = 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2210%22%20height%3D%2210%22%20id%3D%22it%22%2F%3E';
+  const imgEn = 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2210%22%20height%3D%2210%22%20id%3D%22en%22%2F%3E';
   const resolvedPool = new Map([
     ['episode:1418:3:16', new Episode({
       id: 501,
@@ -375,9 +380,9 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
       seasonNumber: 3,
       episodeNumber: 16,
       name: "L'acquisizione di Excelsior e una lunghissima avventura nel negozio di fumetti",
+      stillUrl: imgIt,
       airDate: '2010-03-01',
-      voteAverage: 8.6,
-      cameos: [new Cameo({ actorId: 7624, actorName: 'Stan Lee', character: 'Himself' })]
+      voteAverage: 8.6
     })],
     ['episode:1396:5:14', new Episode({
       id: 502,
@@ -386,29 +391,48 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
       seasonNumber: 5,
       episodeNumber: 14,
       name: 'Ozymandias',
+      stillUrl: imgIt,
       airDate: '2013-09-15',
-      voteAverage: 9.8,
-      cameos: [new Cameo({ actorId: 99, actorName: 'Guest', character: 'Cameo' })]
+      voteAverage: 9.8
     })],
     ['movie:10', new Movie({
       id: 10,
       title: 'Film Profilo',
+      posterUrl: imgIt,
       release_date: '2024-01-01',
-      vote_average: 8.2,
-      cameos: [new Cameo({ actorId: 1, actorName: 'Cameo Star', character: 'Himself' })]
+      vote_average: 8.2
     })],
-    ['movie:11', new Movie({ id: 11, title: 'Film Secondo', release_date: '2023-05-01', vote_average: 7.9 })],
-    ['movie:12', new Movie({ id: 12, title: 'Film Terzo', release_date: '2022-08-01', vote_average: 8.0 })],
-    ['tv:20', new Series({ id: 20, name: 'Serie Profilo', first_air_date: '2022-01-01', numberOfSeasons: 3, vote_average: 8.5 })],
-    ['tv:21', new Series({ id: 21, name: 'Altra Serie', first_air_date: '2021-01-01', numberOfSeasons: 2, vote_average: 8.1 })],
-    ['season:30:2', new Season({ id: 301, seriesId: 30, seriesName: 'Stagione Serie', seasonNumber: 2, airDate: '2023-01-01', voteAverage: 8.7 })]
+    ['movie:11', new Movie({ id: 11, title: 'Film Secondo', posterUrl: imgIt, release_date: '2023-05-01', vote_average: 7.9 })],
+    ['movie:12', new Movie({ id: 12, title: 'Film Terzo', posterUrl: imgIt, release_date: '2022-08-01', vote_average: 8.0 })],
+    ['tv:20', new Series({ id: 20, name: 'Serie Profilo', posterUrl: imgIt, first_air_date: '2022-01-01', numberOfSeasons: 3, vote_average: 8.5 })],
+    ['tv:21', new Series({ id: 21, name: 'Altra Serie', posterUrl: imgIt, first_air_date: '2021-01-01', numberOfSeasons: 2, vote_average: 8.1 })],
+    ['season:30:2', new Season({ id: 301, seriesId: 30, seriesName: 'Stagione Serie', seasonNumber: 2, posterUrl: imgIt, airDate: '2023-01-01', voteAverage: 8.7 })]
   ]);
+  const localizedEntity = (item, language) => {
+    if (!item || !String(language || '').toLowerCase().startsWith('en')) return item;
+    if (item.mediaType === 'episode' && item.seriesId === 1418) {
+      return new Episode({ ...item, name: 'The Excelsior Acquisition', stillUrl: imgEn });
+    }
+    if (item.mediaType === 'movie' && item.id === 10) {
+      return new Movie({ ...item, title: 'Profile Movie EN', posterUrl: imgEn });
+    }
+    return item;
+  };
+  const delayedSet = new Set(delayedMediaTypes || []);
+  const pendingDelayed = [];
+  window.resolveDelayedProfileMedia = () => {
+    while (pendingDelayed.length) pendingDelayed.shift()();
+  };
+  const waitIfDelayed = (type) => (
+    delayedSet.has(type) ? new Promise((resolve) => pendingDelayed.push(resolve)) : Promise.resolve()
+  );
+  const activeWatchlist = watchlistOverride !== null ? watchlistOverride : watchlistRefs;
   const mockUser = new User({
     uid: 'u_profile_test',
     username: 'Lorenzo',
     email: 'lorenzo@cameos.app',
     friends: ['f1', 'f2', 'f3'],
-    watchlist: watchlistRefs,
+    watchlist: activeWatchlist,
     favorites: [watchlistRefs[0], watchlistRefs[1]],
     watched: [watchlistRefs[3], watchlistRefs[7]],
     reviews: [
@@ -422,7 +446,7 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
       username: 'Marco',
       email: 'marco@cameos.app',
       friends: ['u_profile_test', 'f2'],
-      watchlist: watchlistRefs,
+      watchlist: activeWatchlist,
       favorites: [watchlistRefs[0]],
       watched: [watchlistRefs[3]],
       reviews: [{ id: 'r_v1', targetKey: 'movie:10', rating: 8, text: 'Recensione privata visitatore.' }]
@@ -440,23 +464,29 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
     window.__profileCounters.updateUser += 1;
     return targetUser;
   };
-  movieRepository.getMovieDetails = async ({ movieId }) => {
+  movieRepository.getMovieDetails = async ({ movieId, language }) => {
     window.__profileCounters.mediaCalls += 1;
-    return resolvedPool.get('movie:' + movieId);
+    await waitIfDelayed('movie');
+    return localizedEntity(resolvedPool.get('movie:' + movieId), language);
   };
-  seriesRepository.getSeriesDetails = async ({ seriesId }) => {
+  seriesRepository.getSeriesDetails = async ({ seriesId, language }) => {
     window.__profileCounters.mediaCalls += 1;
-    return resolvedPool.get('tv:' + seriesId) || null;
+    await waitIfDelayed('tv');
+    return localizedEntity(resolvedPool.get('tv:' + seriesId) || null, language);
   };
-  seriesRepository.getSeasonDetails = async ({ seriesId, seasonNumber }) => {
+  seriesRepository.getSeasonDetails = async ({ seriesId, seasonNumber, language }) => {
     window.__profileCounters.mediaCalls += 1;
-    return resolvedPool.get('season:' + seriesId + ':' + seasonNumber);
+    await waitIfDelayed('season');
+    return localizedEntity(resolvedPool.get('season:' + seriesId + ':' + seasonNumber), language);
   };
-  seriesRepository.getEpisodeDetails = async ({ seriesId, seasonNumber, episodeNumber }) => {
+  seriesRepository.getEpisodeDetails = async ({ seriesId, seasonNumber, episodeNumber, language }) => {
     window.__profileCounters.mediaCalls += 1;
-    return resolvedPool.get('episode:' + seriesId + ':' + seasonNumber + ':' + episodeNumber);
+    await waitIfDelayed('episode');
+    return localizedEntity(resolvedPool.get('episode:' + seriesId + ':' + seasonNumber + ':' + episodeNumber), language);
   };
   window.restoreProfileLayoutFixture = () => {
+    window.resolveDelayedProfileMedia?.();
+    delete window.resolveDelayedProfileMedia;
     resetSharedViewModels();
     if (!window.__origProfileRepo) return;
     userRepository.getUser = window.__origProfileRepo.getUser;
@@ -470,9 +500,12 @@ window.mountProfileLayoutFixture = async ({ visitorUid = null, initialEntry = nu
     delete window.__profileCounters;
   };
   const routeEntry = initialEntry || (visitorUid ? '/Cameos/profile/' + visitorUid : '/Cameos/profile');
+  const authValue = guest
+    ? { user: null, userProfile: null, loading: false, logout: async () => {}, updateUserProfile: async () => null }
+    : { user: mockUser, userProfile: mockUser, loading: false, logout: async () => {}, updateUserProfile: async (patch) => new User({ ...mockUser, ...patch }) };
   root.render(h(StrictMode, { key: ++generation }, h(MemoryRouter, { initialEntries: [routeEntry] },
     h(LanguageProvider, { userProfile: { language: 'it' } },
-      h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, loading: false, logout: async () => {}, updateUserProfile: async (patch) => new User({ ...mockUser, ...patch }) } },
+      h(AuthContext.Provider, { value: authValue },
         h(DeviceProvider, null, h(Routes, null,
           h(Route, { path: '/Cameos/profile', element: h(Profile) }),
           h(Route, { path: '/Cameos/profile/:uid', element: h(Profile) }),
@@ -771,8 +804,8 @@ window.mountReviewStarFixture = async () => {
     id: 555,
     title: 'Star Fixture Movie',
     reviews: [
-      new Review({ id: 'r_star_1', uid: 'other', username: 'Alex', targetKey: 'movie:555', rating: 4.5, text: 'Test card text' }),
-      new Review({ id: 'r_own_1', uid: 'u_star_test', username: 'Tester', targetKey: 'movie:555', rating: 4, text: 'Mia recensione' })
+      new Review({ id: 'r_star_1', uid: 'other', username: 'Alex', targetKey: 'movie:555', mediaType: 'movie', mediaId: 555, rating: 4.5, text: 'Test card text' }),
+      new Review({ id: 'r_own_1', uid: 'u_star_test', username: 'Tester', targetKey: 'movie:555', mediaType: 'movie', mediaId: 555, rating: 4, text: 'Mia recensione' })
     ]
   });
   viewModels.resetSharedViewModels();
@@ -785,6 +818,54 @@ window.mountReviewStarFixture = async () => {
       h(LanguageProvider, { userProfile: { language: 'it' } },
         h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, loading: false } },
           h(DeviceProvider, null, h(ReviewSection, { media, onRefresh: async () => {}, title: 'Test Recensioni' }))))))));
+};
+window.mountSeriesReviewFixture = async () => {
+  const [{ default: ReviewSection }, { Series }, { Review }, { NetworkProvider }, { reviewRepository }, viewModels] = await Promise.all([
+    import('/src/components/media/ReviewSection.jsx'),
+    import('/src/models/Series.js'),
+    import('/src/models/Review.js'),
+    import('/src/contexts/NetworkContext.jsx'),
+    import('/src/repository/reviews/ReviewRepository.js'),
+    import('/src/viewmodel/useViewModel.js')
+  ]);
+  viewModels.resetSharedViewModels();
+  const originalSave = reviewRepository.saveReview;
+  const originalRemove = reviewRepository.removeReview;
+  window.seriesReviewActions = { saved: [], removed: [] };
+  reviewRepository.saveReview = async (uid, input) => {
+    window.seriesReviewActions.saved.push({ uid, ...input });
+    return { review: new Review({ id: 'r_saved', uid, ...input }), stats: null, userReviews: [] };
+  };
+  reviewRepository.removeReview = async (uid, reviewId) => {
+    window.seriesReviewActions.removed.push({ uid, reviewId });
+    return { stats: null, userReviews: [] };
+  };
+  const series = new Series({
+    id: 888,
+    name: 'Series Review Fixture',
+    numberOfSeasons: 2,
+    seasons: [
+      { season_number: 1, episode_count: 3 },
+      { season_number: 2, episode_count: 2 }
+    ],
+    reviews: [
+      new Review({ ...buildMediaReference('tv', 888), id: 'r_other_tv', uid: 'other', username: 'Alex', rating: 3.5, text: 'Altra serie' }),
+      new Review({ ...buildMediaReference('season', 888, 1), id: 'r_own_s1', uid: 'u_tv_test', username: 'Tester', rating: 4, text: 'Mia recensione S1' }),
+      new Review({ ...buildMediaReference('episode', 888, 1, 2), id: 'r_own_s1e2', uid: 'u_tv_test', username: 'Tester', rating: 5, text: 'Mio episodio' })
+    ]
+  });
+  const mockUser = { uid: 'u_tv_test', displayName: 'Tester', username: 'Tester' };
+  window.restoreSeriesReviewFixture = () => {
+    reviewRepository.saveReview = originalSave;
+    reviewRepository.removeReview = originalRemove;
+    delete window.seriesReviewActions;
+    viewModels.resetSharedViewModels();
+  };
+  root.render(h(StrictMode, { key: ++generation }, h(MemoryRouter, { initialEntries: ['/'] },
+    h(NetworkProvider, null,
+      h(LanguageProvider, { userProfile: { language: 'it' } },
+        h(AuthContext.Provider, { value: { user: mockUser, userProfile: mockUser, loading: false } },
+          h(DeviceProvider, null, h(ReviewSection, { media: series, mediaTitle: series.name, onRefresh: async () => {}, title: 'Recensioni Serie' }))))))));
 };
 window.mountMovieDetailEdge = async (mode = 'error', initialEntry = '/movie/777') => {
   const [
@@ -928,7 +1009,8 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
     { Series },
     { Season },
     { Episode },
-    { MediaStats }
+    { MediaStats },
+    { Review }
   ] = await Promise.all([
     import('/src/pages/TVSeriesDetail.jsx'),
     import('/src/viewmodel/useViewModel.js'),
@@ -938,7 +1020,8 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
     import('/src/models/Series.js'),
     import('/src/models/Season.js'),
     import('/src/models/Episode.js'),
-    import('/src/models/MediaStats.js')
+    import('/src/models/MediaStats.js'),
+    import('/src/models/Review.js')
   ]);
   viewModels.resetSharedViewModels();
   const vm = viewModels.getSharedSeriesViewModel();
@@ -997,8 +1080,12 @@ window.mountSeriesDetailEdge = async (mode = 'error', initialEntry = '/series/88
           posterUrl: svgBg('#1f2937')
         }))
       },
-      stats: new MediaStats({ mediaType: 'tv', mediaId: 888 }),
-      reviews: []
+      stats: new MediaStats({ ...buildMediaReference('tv', 888) }),
+      reviews: [
+        new Review({ ...buildMediaReference('tv', 888), id: 'r_tv', uid: 'u1', username: 'Alice', rating: 4.5, text: 'Series review', createdAt: '2026-01-03T10:00:00.000Z' }),
+        new Review({ ...buildMediaReference('season', 888, 1), id: 'r_s1', uid: 'u2', username: 'Bob', rating: 4, text: 'Season review', createdAt: '2026-01-02T10:00:00.000Z' }),
+        new Review({ ...buildMediaReference('episode', 888, 1, 2), id: 'r_e1', uid: 'u3', username: 'Carol', rating: 5, text: 'Episode review', createdAt: '2026-01-01T10:00:00.000Z' })
+      ]
     });
   };
 
@@ -1133,7 +1220,7 @@ window.mountEpisodeDetailEdge = async (mode = 'error', initialEntry = '/series/8
       return buildEpisode(params);
     }
   };
-  reviewRepository.getMediaStats = async () => new MediaStats({ mediaType: 'episode', mediaId: 901 });
+  reviewRepository.getMediaStats = async () => new MediaStats({ mediaType: 'episode', mediaId: 901, seasonNumber: 1, episodeNumber: 1 });
 
   function EpisodeDetailContainer() {
     const { setLanguage } = useTranslation();
@@ -1602,15 +1689,15 @@ window.mountFilmography = () => {
 };
 window.mountSingleRowFilmography = () => {
   const acting = [
-    { id: 99, name: 'Smallville', mediaType: 'tv', first_air_date: '2001-10-16', episode_count: 217, episodeCount: 217, character: 'Clark Kent' }
+    { id: 99, name: 'Smallville', mediaType: 'tv', firstAirDate: '2001-10-16', episodeCount: 217, character: 'Clark Kent' }
   ];
   const credits = [
-    { id: 1, name: 'Smallville', mediaType: 'tv', first_air_date: '2001-10-16', episodeCount: 7, creditRoleKeys: ['detail.directing'] },
+    { id: 1, name: 'Smallville', mediaType: 'tv', firstAirDate: '2001-10-16', episodeCount: 7, creditRoleKeys: ['detail.directing'] },
     {
       id: 2,
       name: 'Breaking Bad',
       mediaType: 'tv',
-      first_air_date: '2008-01-20',
+      firstAirDate: '2008-01-20',
       creditRoleKeys: ['detail.directing', 'detail.writing'],
       creditRoleCounts: { 'detail.directing': 5, 'detail.writing': 13 }
     },
@@ -1885,6 +1972,7 @@ try {
   await mount(375, { initial: 5, cast: true, hasMore: false });
   await stable();
   assert.equal(await evaluate(`document.querySelectorAll('.cast-card-character').length`), 5, 'Cast credits retain their character captions by default');
+  assert.equal(await evaluate('document.querySelector(".cast-card-character").textContent'), 'Regia', 'Single cast entries must deduplicate repeated roles');
   console.log('PASS character captions remain available outside search results');
 
   await mount(375, { initial: 5, batch: 2 });
@@ -1943,6 +2031,7 @@ try {
   await evaluate('window.mountTrendingEdgeFixture()');
   await until(`document.querySelector('.trending-card-active .trending-card-title')?.textContent === 'Trend 1'`, 'Trending edge fixture mounts');
   assert.equal(await evaluate(`Boolean(document.querySelector('.trending-card-front p'))`), false, 'Front face must display only badges, title and detail button without plot');
+  assert.equal(await evaluate('document.querySelectorAll("button.trending-card-side[type=button]").length'), 2, 'Desktop previews must be native buttons');
   assert.equal(await evaluate(`document.querySelector('.trending-card-active').classList.contains('is-flipped')`), false, 'Card must default to front face');
   await evaluate(`window.initialTrendingCard = document.querySelector('.trending-card-active'); document.querySelector('.trending-card-active .trending-card-detail-link').focus();`);
   await evaluate(`document.querySelectorAll('.trending-dots button')[4].click()`);
@@ -1973,10 +2062,11 @@ try {
     await until('window._trendingIntervals >= 1', 'Blurring focus after mouse leave must resume auto-rotation');
 
     // Flip card to back face: timer must pause even when unfocused & mouse out; back displays title + plot + text link on dark bg
-    await evaluate(`window._trendingIntervals = 0; document.querySelector('.trending-card-front .trending-card-flip-trigger').click()`);
+    await evaluate('window._trendingIntervals = 0; document.querySelector(".trending-card-active > .trending-card-flip-trigger").focus(); document.activeElement.click()');
     await until(`document.querySelector('.trending-card-active').classList.contains('is-flipped')`, 'Clicking front card must flip to back face');
     assert.equal(await evaluate(`Boolean(document.querySelector('.trending-card-front[inert][aria-hidden=true]'))`), true, 'Flipped front face must be inert and hidden from assistive tech');
     assert.equal(await evaluate(`Boolean(document.querySelector('.trending-card-back[inert]'))`), false, 'Visible back face must be interactive');
+    assert.ok(await evaluate('document.activeElement.matches(".trending-card-flip-trigger[aria-pressed=true]")'), 'Focus must stay on the flip button outside the inert face');
     assert.equal(await evaluate(`document.querySelector('.trending-card-back-title').textContent.trim()`), 'Trend 1');
     assert.equal(await evaluate(`document.querySelector('.trending-card-back-overview').textContent.trim()`), 'Trama estesa per Trend 1');
     const backTypography = await evaluate(`(() => {
@@ -2001,7 +2091,7 @@ try {
     assert.equal(await evaluate(`document.querySelector('.trending-card-active').classList.contains('is-flipped')`), false, 'Returning previously flipped card to Main must display front face');
 
     // Navigating to detail from back face and returning back must always restore front face
-    await evaluate(`document.querySelector('.trending-card-front .trending-card-flip-trigger').click()`);
+    await evaluate(`document.querySelector('.trending-card-active > .trending-card-flip-trigger').click()`);
     await until(`document.querySelector('.trending-card-active').classList.contains('is-flipped')`, 'Trend 1 flips to back before detail navigation');
     await evaluate(`document.querySelector('.trending-card-back-link').click()`);
     await until(`Boolean(document.querySelector('#trending-detail-route'))`, 'Back text button must navigate to media detail route');
@@ -2156,10 +2246,10 @@ try {
   await evaluate('window.mountAppDetail()');
   await until('document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Stagione 1" && !document.querySelector(".tv-episodes-loading-placeholder")','The actual application route must load its first season');
   await evaluate('window.savedEpisodeCard = document.querySelector(".tv-episode-card"); document.querySelector(".tv-episode-collapse-btn").click()');
-  await until('window.episodeRequested','Expanding incomplete episode data must fetch details');
-  assert.ok(await evaluate('window.savedEpisodeCard.isConnected && window.savedEpisodeCard.classList.contains("is-expanded") && !document.querySelector(".tv-episodes-loading-placeholder")'),'Loading episode details must keep the expanded card and season list mounted');
-  await evaluate('window.finishEpisode()');
-  await until('document.querySelector(".tv-episode-card .tv-episode-rating-pill")?.textContent.includes("8.0")','The expanded card must display its fetched details');
+  await until('window.savedEpisodeCard.classList.contains("is-expanded")','Expanding an episode card must open it immediately');
+  await sleep(60);
+  assert.equal(await evaluate('window.episodeRequested'), false, 'Expanding an incomplete episode card must trigger zero detail fetches');
+  assert.ok(await evaluate('window.savedEpisodeCard.isConnected && window.savedEpisodeCard.classList.contains("is-expanded") && !document.querySelector(".tv-episodes-loading-placeholder")'),'Expanding an episode card must keep the card and season list mounted');
   await evaluate('document.querySelectorAll(".tv-season-selection-track button")[1].click()');
   await until('document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Stagione 2"','The route must support selecting season two');
   await evaluate('window.navigateAppDetail("/Cameos/series/987654322")');
@@ -2449,16 +2539,23 @@ try {
   assert.ok((await evaluate('document.querySelector(".tv-episodes-container .tv-seasons-subtitle")?.textContent')).includes('1 Episodio'), 'Single-episode season must use singular Episodio label');
   assert.equal(await evaluate('document.querySelector(".tv-episode-card")?.hasAttribute("role")'), false, 'TVEpisodeCard outer container must not nest role=button around inner button and link');
   assert.deepEqual(
-    await evaluate('(() => { const related = document.querySelector(".media-carousel"); const cameo = [...document.querySelectorAll(".responsive-carousel")].find((el) => el.textContent.includes("Guest Star")); const reviewSections = [...document.querySelectorAll("section.review-section")]; const seriesReviews = reviewSections.at(-1); return { title: related?.querySelector("h2")?.textContent.trim(), count: related?.querySelectorAll(".media-carousel-item").length || 0, reviewSectionsCount: reviewSections.length, afterCameo: Boolean(cameo && related && (cameo.compareDocumentPosition(related) & Node.DOCUMENT_POSITION_FOLLOWING)), beforeReviews: Boolean(related && seriesReviews && (related.compareDocumentPosition(seriesReviews) & Node.DOCUMENT_POSITION_FOLLOWING)) }; })()'),
-    { title: 'Potrebbe interessarti anche', count: 25, reviewSectionsCount: 2, afterCameo: true, beforeReviews: true },
-    'TVSeriesDetail must show season ReviewSection, single-page related series after CameoCarousel, and series ReviewSection at the bottom'
+    await evaluate('(() => { const related = document.querySelector(".media-carousel"); const cameo = [...document.querySelectorAll(".responsive-carousel")].find((el) => el.textContent.includes("Guest Star")); const reviewSections = [...document.querySelectorAll("section.review-section")]; const seriesReviews = reviewSections.at(-1); const targetBadges = Array.from(seriesReviews?.querySelectorAll(".review-target-badge") || [], el => el.textContent.trim()); return { title: related?.querySelector("h2")?.textContent.trim(), count: related?.querySelectorAll(".media-carousel-item").length || 0, reviewSectionsCount: reviewSections.length, targetBadges, afterCameo: Boolean(cameo && related && (cameo.compareDocumentPosition(related) & Node.DOCUMENT_POSITION_FOLLOWING)), beforeReviews: Boolean(related && seriesReviews && (related.compareDocumentPosition(seriesReviews) & Node.DOCUMENT_POSITION_FOLLOWING)) }; })()'),
+    { title: 'Potrebbe interessarti anche', count: 25, reviewSectionsCount: 1, targetBadges: ['Stagione 1', 'Stagione 1 - Episodio 2'], afterCameo: true, beforeReviews: true },
+    'TVSeriesDetail must show a single bottom ReviewSection aggregating series/season/episode reviews with target badges'
   );
   await evaluate('window.savedSeriesDetailRoot = document.querySelector(".tv-series-detail-page"); window.savedEpCard = document.querySelector(".tv-episode-card"); document.querySelector(".tv-episode-collapse-btn").click()');
-  await until('document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Pilota Arricchito IT" && document.querySelector(".tv-episode-card")?.classList.contains("is-expanded")', 'Expanding incomplete episode must display enriched localized title and details');
+  await until('document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Pilota IT" && document.querySelector(".tv-episode-card")?.classList.contains("is-expanded")', 'Expanding incomplete episode must show season episode data immediately');
+  assert.equal(await evaluate('window.seriesDetailEdgeStats.episodeCalls.length'), 0, 'Expanding an episode card on TVSeriesDetail must trigger zero getEpisodeDetails calls');
   const seriesCallsBeforeSwitch = await evaluate('window.seriesDetailEdgeStats.detailCalls.length');
   const seasonCallsBeforeSwitch = await evaluate('window.seriesDetailEdgeStats.seasonCalls.length');
   await evaluate('window.switchSeriesDetailLanguage("en")');
-  await until('document.querySelector(".film-detail-title")?.textContent === "Detail Series EN" && document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Enriched Pilot EN"', 'Language switch on TVSeriesDetail must load and translate series, season and expanded episode live');
+  await until('document.querySelector(".film-detail-title")?.textContent === "Detail Series EN" && document.querySelector(".tv-episode-card .tv-episode-title")?.textContent === "Pilot EN"', 'Language switch on TVSeriesDetail must load and translate series, season and expanded episode live');
+  assert.equal(await evaluate('window.seriesDetailEdgeStats.episodeCalls.length'), 0, 'Language switch with an expanded episode card must still trigger zero getEpisodeDetails calls');
+  assert.deepEqual(
+    await evaluate('Array.from(document.querySelectorAll(".review-target-badge"), el => el.textContent.trim())'),
+    ['Season 1', 'Season 1 - Episode 2'],
+    'Aggregated review target badges must translate live to EN'
+  );
   assert.equal(await evaluate('document.querySelector(".media-carousel h2")?.textContent.trim()'), 'You might also like', 'Related series carousel title must translate live to EN');
   assert.equal(await evaluate('window.savedSeriesDetailRoot.isConnected && window.savedEpCard.isConnected && window.savedEpCard.classList.contains("is-expanded") && !document.querySelector(".cameos-loading-screen")'), true, 'Language switch must keep TVSeriesDetail and expanded episode card mounted without LoadingScreen');
   assert.equal(await evaluate('window.seriesDetailEdgeStats.detailCalls.length'), seriesCallsBeforeSwitch + 1, 'Language switch must request en-US series details via repository');
@@ -2781,8 +2878,8 @@ try {
   await evaluate('window.restoreSearchEdge()');
 
   await evaluate('window.mountSearchEdge("empty-has-more", "/Cameos/search?q=nolan&filter=title")');
-  await until('document.querySelector("section[aria-label=\\"Serie TV\\"] button")?.textContent?.trim() === "Altri risultati"', 'Empty section with hasMore must render Altri risultati CTA');
-  await evaluate('document.querySelector("section[aria-label=\\"Serie TV\\"] button").click()');
+  await until('document.querySelector("section.media-carousel:has(h2[title=\\"Serie TV\\"]) button")?.textContent?.trim() === "Altri risultati"', 'Empty section with hasMore must render Altri risultati CTA');
+  await evaluate('document.querySelector("section.media-carousel:has(h2[title=\\"Serie TV\\"]) button").click()');
   await until('document.querySelector("section:has(h2[title=\\"Serie TV\\"]) .media-card-title")?.textContent === "Serie Pagina 2"', 'Clicking Altri risultati must load next page and render carousel');
   await evaluate('window.restoreSearchEdge()');
   console.log('PASS Search.jsx shared ViewModel back-nav preservation, per-language live switch, error recovery, NetworkContext offline banner, retry without force and empty-section hasMore CTA');
@@ -2831,20 +2928,20 @@ try {
   assert.deepEqual(await evaluate('[...document.querySelectorAll("#inline-providers .provider-name")].map(el=>el.textContent)'),
     ['Provider One','Provider One','Amazon Video Store','Provider One','Provider One']);
   const openProviders = async () => {
-    await evaluate('document.querySelector("#open-providers").focus(); document.querySelector("#open-providers").click()');
+    await evaluate('document.querySelector(".media-pref-platforms-btn").focus(); document.activeElement.click()');
     await until('Boolean(document.querySelector("dialog:modal"))','Provider dialog opens in the native top layer');
     assert.equal(await evaluate('document.body.style.overflow'),'hidden');
     assert.ok(await evaluate('document.querySelector("dialog").contains(document.activeElement)'),'Focus moves inside the dialog');
   };
   await openProviders();
-  assert.equal(await evaluate('document.querySelectorAll("dialog:modal .provider-pill").length'),5,'Series getter provides filtered model instances to the modal');
+  assert.equal(await evaluate('document.querySelectorAll("dialog:modal .provider-pill").length'),5,'Provider dialog renders the same five entries as the inline view');
   await evaluate('document.querySelector("dialog .provider-pill").click()');
   assert.ok(await evaluate('Boolean(document.querySelector("dialog:modal"))'),'Content clicks keep the modal open');
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await until('!document.querySelector("dialog")','Escape closes the dialog');
   assert.equal(await evaluate('document.body.style.overflow'),'auto');
-  assert.equal(await evaluate('document.activeElement.id'),'open-providers');
+  assert.ok(await evaluate('document.activeElement === document.querySelector(".media-pref-platforms-btn")'), 'Escape restores focus to the trigger');
   await openProviders();
   if (process.env.CATALOG_SCREENSHOTS) {
     await sleep(300);
@@ -2854,9 +2951,9 @@ try {
   await evaluate('document.querySelector("dialog").click()');
   await until('!document.querySelector("dialog")','Backdrop click closes the modal');
   await openProviders();
-  await evaluate('window.openSecondProviderModal()');
+  await evaluate('document.querySelectorAll(".media-pref-platforms-btn")[1].click()');
   await until('document.querySelectorAll("dialog:modal").length === 2','Multiple dialogs can share scroll locking');
-  await evaluate('window.closeFirstProviderModal()');
+  await evaluate('document.querySelector("dialog .media-icon-button").click()');
   await until('document.querySelectorAll("dialog:modal").length === 1','First dialog can close independently');
   assert.equal(await evaluate('document.body.style.overflow'),'hidden');
   await evaluate('window.unmountProviders()');
@@ -2889,6 +2986,11 @@ try {
       await evaluate('document.querySelector("form[role=search]").requestSubmit()');
       await until('document.querySelector("#search-location").textContent.includes('+JSON.stringify('q='+query)+')','The submitted query reaches the search route');
     }
+    await evaluate('window.searchForm = document.querySelector("form[role=search]"); document.querySelector(".navbar-search-filter-toggle").click()');
+    await until('document.querySelectorAll(".navbar-search-filter .dropdown-item").length === 4', 'Search filters must open');
+    await evaluate('document.querySelectorAll(".navbar-search-filter .dropdown-item")[2].click()');
+    await until('document.querySelector("#search-location").textContent === "/Cameos/search?q=third&filter=actor"', 'Changing the filter submits the current input');
+    assert.ok(await evaluate('window.searchForm === document.querySelector("form[role=search]")'), 'Filter changes keep the same form mounted');
     await evaluate('document.querySelector("#search-back").click()');
     const expected = origin.includes('/search') ? '/Cameos/movies' : origin;
     await until('document.querySelector("#search-location").textContent === '+JSON.stringify(expected),'Consecutive searches return directly to the full origin URL or direct-entry fallback');
@@ -2914,41 +3016,32 @@ try {
   assert.equal(await evaluate('document.querySelector(".carousel-navigation button:last-child").matches(":active")'),false,'Pointer release must clear active without JS attributes');
   console.log('PASS native carousel button states and visible keyboard focus');
 
-  // StrictMode: TVSeasonSelection timer cleanup on unmount
+  // StrictMode: TVSeasonSelection smooth scrolling updates button states via onScroll with zero 350ms timer
   await viewport(500);
   await evaluate('window.mountSeasonTimerFixture()');
+  const seasonPrev = 'document.querySelector(".tv-season-selection-container > button:first-child")';
   const seasonNext = 'document.querySelector(".tv-season-selection-container > button:last-child")';
   await until(`${seasonNext} && !${seasonNext}.disabled`, 'Season navigation must have an enabled scroll button');
   await evaluate(`(() => {
     const originalSet = window.setTimeout;
-    const originalClear = window.clearTimeout;
-    const pending = new Set();
-    const counts = window.seasonTimerAudit = { scheduled: 0, cancelled: 0, fired: 0 };
+    const counts = window.seasonTimerAudit = { scheduled350: 0 };
     window.setTimeout = (callback, delay, ...args) => {
-      if (delay !== 350) return originalSet(callback, delay, ...args);
-      counts.scheduled++;
-      const id = originalSet(() => { pending.delete(id); counts.fired++; callback(...args); }, delay);
-      pending.add(id);
-      return id;
+      if (delay === 350) counts.scheduled350++;
+      return originalSet(callback, delay, ...args);
     };
-    window.clearTimeout = id => {
-      if (pending.delete(id)) counts.cancelled++;
-      originalClear(id);
-    };
-    window.restoreSeasonTimers = () => { window.setTimeout = originalSet; window.clearTimeout = originalClear; };
+    window.restoreSeasonTimers = () => { window.setTimeout = originalSet; };
   })()`);
   try {
-    await evaluate(`${seasonNext}.click(); ${seasonNext}.click()`);
-    assert.deepEqual(await evaluate('window.seasonTimerAudit'), { scheduled: 2, cancelled: 1, fired: 0 });
+    await evaluate(`${seasonNext}.click()`);
+    await until(`document.querySelector(".tv-season-selection-track").scrollLeft > 0 && !${seasonPrev}.disabled`,
+      'Real smooth scroll must update season navigation buttons via onScroll without a 350ms timer');
+    assert.deepEqual(await evaluate('window.seasonTimerAudit'), { scheduled350: 0 });
     await evaluate('window.unmountSeasonFixture()');
-    await until('!document.querySelector(".tv-season-selection-container") && window.seasonTimerAudit.cancelled === 2',
-      'Unmount must cancel the timer actually started by scrolling');
-    await sleep(400);
-    assert.deepEqual(await evaluate('window.seasonTimerAudit'), { scheduled: 2, cancelled: 2, fired: 0 });
+    await until('!document.querySelector(".tv-season-selection-container")', 'TVSeasonSelection must unmount cleanly');
   } finally {
     await evaluate('window.restoreSeasonTimers()');
   }
-  console.log('PASS StrictMode: season scrolling schedules, replaces and cancels real timers on unmount');
+  console.log('PASS StrictMode: season scrolling updates buttons via onScroll with zero 350ms timers');
 
   // StrictMode: exercise the actual hook rather than duplicating its binding implementation.
   await evaluate('window.mountStrictModeLifecycleFixture()');
@@ -3154,15 +3247,29 @@ try {
   assert.equal(mobileSeasonMetrics.labelSpans, 0, 'Mobile season preferences must display icons only');
   console.log('PASS TVSeasonsSection equidistant selector, frosted glass desktop/tablet preferences without like, and centered compact mobile group');
 
-  // Profile responsive layout (smooth reviews collapse + independent scroll, desktop/tablet media filter without 'all', mobile 2-row carousel, episode card & type icons)
+  // Profile responsive layout (smooth reviews collapse + independent scroll, mixed media on all devices, mobile 2-row carousel, episode card & type icons)
   await viewport(1280, 680);
   await evaluate('window.mountProfileLayoutFixture()');
-  await until('Boolean(document.querySelector(".profile-identity-banner")) && Boolean(document.querySelector(".profile-reviews-column")) && document.querySelectorAll(".media-card").length === 3', 'Profile must render desktop split layout with default Film filter (3 movie cards)');
+  await until('Boolean(document.querySelector(".profile-identity-banner")) && Boolean(document.querySelector(".profile-reviews-column")) && document.querySelectorAll(".media-card").length === 8', 'Profile must render desktop split layout with default Tutti filter (8 mixed cards)');
   await sleep(450); // Wait for iosPageEnter (380ms) translateY animation to finish before measuring vertical positions.
   try {
     const tabLabels = await evaluate('Array.from(document.querySelectorAll(".profile-tabs [role=tab]"), (el) => el.textContent.trim())');
-    assert.equal(tabLabels.length, 3, 'Profile must only expose 3 collection tabs without Votati');
-    assert.equal(tabLabels.some((txt) => txt.includes('Votati') || txt.includes('Voted')), false, 'Votati tab must be removed');
+    assert.deepEqual(tabLabels, ['Watchlist (8)', 'Preferiti (2)', 'Watched (2)'], 'Tutti counts the complete mixed lists');
+    const initialOrderAndHref = await evaluate(`({
+      hrefs: Array.from(document.querySelectorAll('.profile-collection-panel .media-card a.media-card-link'), (a) => a.getAttribute('href')),
+      collectionHref: document.querySelector('.profile-collection-panel a[href*="/profile/collection/watchlist"]')?.getAttribute('href')
+    })`);
+    assert.deepEqual(initialOrderAndHref.hrefs, [
+      '/Cameos/series/1418/season/3/episode/16',
+      '/Cameos/movie/10',
+      '/Cameos/series/20',
+      '/Cameos/series/30/season/2',
+      '/Cameos/movie/11',
+      '/Cameos/movie/12',
+      '/Cameos/series/21',
+      '/Cameos/series/1396/season/5/episode/14'
+    ], 'Initial Tutti watchlist must preserve exact mixed card order and detail routes');
+    assert.equal(initialOrderAndHref.collectionHref, '/Cameos/profile/collection/watchlist', 'Tutti collection link must omit ?type=');
 
     const movieCardChecks = await evaluate(`(() => {
       const movieCard = Array.from(document.querySelectorAll('.media-card')).find((el) => el.querySelector('.media-card-type.bg-success'));
@@ -3224,7 +3331,7 @@ try {
       assert.equal(beforeToggle.filterSameRow, true, `Media filter box must align inline with ProfileTabs at ${width}px`);
       assert.equal(beforeToggle.filterRightOfTabs, true, `Media filter box must sit right of ProfileTabs without overlap at ${width}px`);
       assert.equal(beforeToggle.filterLabelLeftOfTrigger, true, `Current filter label must sit to the left of filter pill at ${width}px`);
-      assert.equal(beforeToggle.filterLabelText, 'Film', `Default preference filter choice must be Film at ${width}px`);
+      assert.equal(beforeToggle.filterLabelText, 'Tutti', `Default preference filter choice must be Tutti at ${width}px`);
       assert.equal(beforeToggle.filterLabelColor, 'rgb(16, 185, 129)', 'Current filter label must use unified emerald success green');
       assert.ok(beforeToggle.splitTransition.includes('grid-template-columns'), 'Split layout must transition grid-template-columns smoothly');
       assert.ok(beforeToggle.docOverflow <= 1, `Split layout must keep outer document free of scrollbar at ${width}px (overflow ${beforeToggle.docOverflow})`);
@@ -3252,6 +3359,7 @@ try {
       assert.ok(collapsedMetrics.widthDiff <= 1, `Main profile column must expand full width when reviews collapse at ${width}px (diff ${collapsedMetrics.widthDiff})`);
       assert.ok(collapsedMetrics.revWidth <= 1, `Collapsed reviews column must shrink smoothly to 0px at ${width}px (got ${collapsedMetrics.revWidth})`);
       assert.equal(collapsedMetrics.ariaHidden, 'true', 'Collapsed reviews column must set aria-hidden=true');
+      assert.ok(await evaluate('document.activeElement.matches(".profile-reviews-expand-btn")'), 'Collapse moves focus to the expand button');
       assert.ok(Math.abs(afterCollapse.bannerTop - beforeToggle.bannerTop) <= 1, `Profile banner must stay vertically fixed on collapse at ${width}px (${beforeToggle.bannerTop} -> ${afterCollapse.bannerTop})`);
       assert.ok(Math.abs(afterCollapse.tabsTop - beforeToggle.tabsTop) <= 1, `Profile tabs must stay vertically fixed on collapse at ${width}px (${beforeToggle.tabsTop} -> ${afterCollapse.tabsTop})`);
       assert.ok(Math.abs(afterCollapse.contentTop - beforeToggle.contentTop) <= 1, `Profile content must stay vertically fixed on collapse at ${width}px (${beforeToggle.contentTop} -> ${afterCollapse.contentTop})`);
@@ -3299,12 +3407,12 @@ try {
     await until('document.querySelector("#profile-tab-watchlist")?.getAttribute("aria-selected") === "true"', 'Restoring Watchlist tab');
     await evaluate('document.querySelector(".profile-main-column").scrollTop = 0');
 
-    // Filter dropdown options (4 preference types, no 'Tutti') & cross-list filtering + episode/season/series card checks
+    // The preference and review menus share the same five options.
     await viewport(1280, 760);
     await evaluate('document.querySelector(".profile-tabs-toolbar .profile-filter-trigger").click()');
-    await until('document.querySelectorAll(".profile-filter-item").length === 4', 'Preference filter dropdown must render 4 media filter options without Tutti');
-    const filterOptionTexts = await evaluate('Array.from(document.querySelectorAll(".profile-filter-item"), (el) => el.textContent.trim())');
-    assert.deepEqual(filterOptionTexts, ['Film', 'Serie TV', 'Stagioni', 'Episodi'], 'Filter dropdown options must match requested Italian labels without Tutti');
+    await until('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item").length === 5', 'Preference filter must include Tutti');
+    const filterOptionTexts = await evaluate('Array.from(document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item"), el => el.textContent.trim())');
+    assert.deepEqual(filterOptionTexts, ['Tutti', 'Film', 'Serie TV', 'Stagioni', 'Episodi']);
     await evaluate('document.querySelector(".profile-tabs-toolbar .profile-filter-trigger").click()');
     await until('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item").length === 0', 'Close preference filter dropdown before testing reviews filter');
 
@@ -3313,24 +3421,25 @@ try {
     await until('document.querySelectorAll(".profile-reviews-header .profile-filter-item").length === 5', 'Reviews filter dropdown must keep Tutti (5 options)');
     await evaluate('document.querySelector(".profile-reviews-header .profile-filter-trigger").click()');
 
-    // Switch preference filter to Serie TV -> Stagioni -> Episodi and verify icons & distinct badge colors
-    await evaluate('document.querySelector(".profile-tabs-toolbar .profile-filter-trigger").click()');
-    await until('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item").length === 4', 'Re-open preference filter dropdown');
-    await evaluate('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item")[1].click()');
+    const selectProfileFilter = async (label, container = '.profile-tabs-toolbar') => {
+      await evaluate(`document.querySelector("${container} .profile-filter-trigger").click()`);
+      await until(`document.querySelectorAll("${container} .profile-filter-item").length === 5`, 'Open filter for ' + label);
+      await evaluate(`Array.from(document.querySelectorAll("${container} .profile-filter-item")).find(el => el.textContent.trim() === "${label}").click()`);
+      await until(`!document.querySelector("${container} .profile-filter-item")`, 'Close filter after choosing ' + label);
+    };
+    await selectProfileFilter('Film');
+    await until('document.querySelectorAll(".profile-collection-panel .media-card").length === 3', 'Film must show 3 movies');
+    await selectProfileFilter('Serie TV');
     await until('document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Serie TV" && document.querySelectorAll(".media-card").length === 2', 'Selecting Serie TV must show 2 series');
     assert.equal(await evaluate('Boolean(document.querySelector(".media-card-type .bi-tv"))'), true);
 
-    await evaluate('document.querySelector(".profile-tabs-toolbar .profile-filter-trigger").click()');
-    await until('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item").length === 4', 'Open preference filter for seasons');
-    await evaluate('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item")[2].click()');
+    await selectProfileFilter('Stagioni');
     await until('document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Stagioni" && document.querySelectorAll(".media-card").length === 1', 'Selecting Stagioni must show 1 season');
     const seasonChecks = await evaluate('({ icon: Boolean(document.querySelector(".media-card-type--season .bi-layers")), bg: getComputedStyle(document.querySelector(".media-card-type--season")).backgroundColor, hasRating: Boolean(document.querySelector(".media-card .bi-star-fill")) })');
     assert.equal(seasonChecks.icon, true);
     assert.equal(seasonChecks.hasRating, false);
 
-    await evaluate('document.querySelector(".profile-tabs-toolbar .profile-filter-trigger").click()');
-    await until('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item").length === 4', 'Open preference filter for episodes');
-    await evaluate('document.querySelectorAll(".profile-tabs-toolbar .profile-filter-item")[3].click()');
+    await selectProfileFilter('Episodi');
     await until('document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Episodi" && document.querySelectorAll(".media-card").length === 2', 'Selecting Episodi must filter cards and update green label');
     const epChecks = await evaluate(`(() => {
       const epCard = document.querySelector('.media-card--episode');
@@ -3368,11 +3477,20 @@ try {
     assert.equal(countsAfterLangSwitch.getUser, countsBeforeLangSwitch.getUser, 'Language switch must not re-fetch user profile from Firestore');
     assert.equal(countsAfterLangSwitch.mediaCalls, countsBeforeLangSwitch.mediaCalls + 4, 'Language switch must reload only active filtered list (2 episodes + 2 parent series)');
     assert.equal(countsAfterLangSwitch.updateUser, 0, 'Profile must not trigger duplicate updateUser write');
+    const enEpisodeCard = await evaluate(`(() => {
+      const card = document.querySelector('.media-card--episode');
+      return {
+        title: card?.querySelector('.media-card-episode-title')?.textContent?.trim(),
+        imgSrc: card?.querySelector('img')?.getAttribute('src')
+      };
+    })()`);
+    assert.equal(enEpisodeCard.title, 'The Excelsior Acquisition', 'Language switch must render EN localized episode title');
+    assert.ok(enEpisodeCard.imgSrc?.includes('id%3D%22en%22'), 'Language switch must render EN localized media artwork');
     // Restore IT for subsequent Italian label assertions and wait for IT reload before navigating
     await evaluate('Array.from(document.querySelectorAll(".profile-lang-option")).find((el) => el.textContent.includes("IT")).click()');
     await until(`document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Episodi" && window.__profileCounters.mediaCalls === ${countsBeforeLangSwitch.mediaCalls + 8}`, 'Switching back to IT must update labels live and settle IT list');
 
-    // Navigating from filtered Profile into ProfileMediaCategory must reuse shared User/Series ViewModels (0 fetches) and inherit ?type=episode
+    // Navigating from filtered Profile into ProfileMediaCategory must reuse shared User/ProfileMedia ViewModels (0 fetches) and inherit ?type=episode
     const countsBeforeCategory = await evaluate('({ ...window.__profileCounters })');
     await evaluate('document.querySelector(".profile-collection-panel a[href*=\\"/profile/collection/watchlist\\"]").click()');
     await until('Boolean(document.querySelector(".media-category-page")) && document.querySelectorAll(".media-category-grid .media-card").length === 2', 'ProfileMediaCategory must render MediaCategoryLayout pre-filtered to 2 episodes');
@@ -3391,12 +3509,10 @@ try {
     assert.equal(categoryMetrics.counters.mediaCalls, countsBeforeCategory.mediaCalls, 'ProfileMediaCategory must reuse hydrated lists with zero media detail calls');
 
     // Changing filter locally in ProfileMediaCategory affects only that page and does not persist after leaving
-    await evaluate('document.querySelector(".media-category-header-actions .profile-filter-trigger").click()');
-    await until('document.querySelectorAll(".profile-filter-item").length === 4', 'Category filter dropdown must open with 4 options');
-    await evaluate('document.querySelectorAll(".profile-filter-item")[0].click()');
+    await selectProfileFilter('Film', '.media-category-header-actions');
     await until('document.querySelectorAll(".media-category-grid .media-card").length === 3 && document.querySelector(".media-category-header-actions .profile-filter-current-label")?.textContent.trim() === "Film"', 'Local category filter must switch grid to 3 movies');
     await evaluate('document.querySelector(".media-category-page .back-btn").click()');
-    await until('Boolean(document.querySelector(".profile-identity-banner")) && document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Film" && document.querySelectorAll(".media-card").length === 3', 'Leaving ProfileMediaCategory must reset Profile back to default Film filter');
+    await until('Boolean(document.querySelector(".profile-identity-banner")) && document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Tutti" && document.querySelectorAll(".media-card").length === 8', 'Leaving ProfileMediaCategory must reset Profile back to default Tutti filter');
 
     // Invalid :collection slug in ProfileMediaCategory must show PageNotFound with 0 fetches
     await evaluate('window.mountProfileLayoutFixture({ initialEntry: "/Cameos/profile/collection/voted" })');
@@ -3405,9 +3521,58 @@ try {
     assert.equal(invalidCollectionCounts.getUser, 0, 'Invalid collection must trigger zero getUser calls');
     assert.equal(invalidCollectionCounts.mediaCalls, 0, 'Invalid collection must trigger zero media resolutions');
 
-    // Remounting Profile must reset filter back to Film
+    // Guest session must trigger zero profile or media requests
+    await evaluate('window.mountProfileLayoutFixture({ guest: true })');
+    await until('Boolean(document.querySelector(".profile-guest-card")) || document.body.innerText.includes("Profilo Utente")', 'Guest session must render ProfileGuestCard');
+    const guestCounts = await evaluate('({ ...window.__profileCounters })');
+    assert.equal(guestCounts.getUser, 0, 'Guest session must trigger zero getUser calls');
+    assert.equal(guestCounts.mediaCalls, 0, 'Guest session must trigger zero media calls');
+
+    // Empty watchlist in Tutti -> counter 0, zero media calls, collection empty message in both Profile and ProfileMediaCategory
+    await evaluate('window.mountProfileLayoutFixture({ watchlistOverride: [] })');
+    await until('document.querySelector("#profile-tab-watchlist")?.textContent.includes("(0)") && document.body.innerText.includes("Nessun contenuto nella watchlist.")', 'Empty Tutti watchlist must show count 0 and collection empty message');
+    assert.equal(await evaluate('window.__profileCounters.mediaCalls'), 0, 'Empty watchlist must trigger zero media calls');
+    assert.equal(await evaluate('document.body.innerText.includes("Nessun contenuto trovato per il filtro selezionato.")'), false);
+    await evaluate('window.mountProfileLayoutFixture({ initialEntry: "/Cameos/profile/collection/watchlist?type=unknown", watchlistOverride: [] })');
+    await until('Boolean(document.querySelector(".media-category-page")) && document.body.innerText.includes("Nessun contenuto nella watchlist.")', 'Unknown ?type= must fall back to Tutti and show collection empty message for empty watchlist');
+    assert.equal(await evaluate('document.querySelector(".media-category-header-actions .profile-filter-current-label")?.textContent.trim()'), 'Tutti');
+    assert.equal(await evaluate('window.__profileCounters.mediaCalls'), 0);
+
+    // Series-only list with Film filter -> count 0 + noFilteredMedia; returning to Tutti restores series
+    await evaluate('window.mountProfileLayoutFixture({ watchlistOverride: [{ targetKey: "tv:20", id: "tv:20", mediaType: "tv", mediaId: 20, seasonNumber: null, episodeNumber: null }, { targetKey: "tv:21", id: "tv:21", mediaType: "tv", mediaId: 21, seasonNumber: null, episodeNumber: null }] })');
+    await until('document.querySelectorAll(".profile-collection-panel .media-card").length === 2', 'Series-only watchlist must render 2 series in Tutti');
+    await selectProfileFilter('Film');
+    await until('document.querySelector("#profile-tab-watchlist")?.textContent.includes("(0)") && document.body.innerText.includes("Nessun contenuto trovato per il filtro selezionato.")', 'Filtering series-only list by Film must show count 0 and noFilteredMedia');
+    await selectProfileFilter('Tutti');
+    await until('document.querySelectorAll(".profile-collection-panel .media-card").length === 2', 'Returning to Tutti must restore the 2 series');
+
+    // Delayed uncached filter in ProfileMediaCategory: header & filter stay mounted, role="status" spinner renders, no empty message, latest filter wins
+    await evaluate('window.mountProfileLayoutFixture({ initialEntry: "/Cameos/profile/collection/watchlist?type=movie", delayedMediaTypes: ["season"] })');
+    await until('document.querySelectorAll(".media-category-grid .media-card").length === 3', 'Category grid must load initial Film filter');
+    await selectProfileFilter('Stagioni', '.media-category-header-actions');
+    await until('Boolean(document.querySelector(".media-category-page [role=status]"))', 'Delayed uncached filter must show inline grid loading status without unmounting layout');
+    const delayedGridState = await evaluate(`({
+      hasHeader: Boolean(document.querySelector('.media-category-page .glass-header-fixed')),
+      hasFilter: Boolean(document.querySelector('.media-category-header-actions .profile-filter-trigger')),
+      hasLoadingScreen: Boolean(document.querySelector('.cameos-loading-screen')),
+      hasEmptyText: document.body.innerText.includes('Nessun contenuto'),
+      cardCount: document.querySelectorAll('.media-category-grid .media-card').length
+    })`);
+    assert.equal(delayedGridState.hasHeader, true, 'Header must stay mounted during grid filter load');
+    assert.equal(delayedGridState.hasFilter, true, 'Filter control must stay mounted during grid filter load');
+    assert.equal(delayedGridState.hasLoadingScreen, false, 'Grid filter switch must not unmount into full-screen LoadingScreen');
+    assert.equal(delayedGridState.hasEmptyText, false, 'Grid filter switch must not flash empty message while loading');
+    assert.equal(delayedGridState.cardCount, 0, 'Grid must not show cards from the previous filter while loading');
+    await selectProfileFilter('Serie TV', '.media-category-header-actions');
+    await until('document.querySelectorAll(".media-category-grid .media-card").length === 2 && document.querySelector(".media-category-header-actions .profile-filter-current-label")?.textContent.trim() === "Serie TV"', 'Latest filter choice must win immediately');
+    await evaluate('window.resolveDelayedProfileMedia()');
+    await sleep(60);
+    assert.equal(await evaluate('document.querySelectorAll(".media-category-grid .media-card").length'), 2, 'Delayed previous filter response must not overwrite latest filter selection');
+    assert.equal(await evaluate('document.querySelector(".media-category-header-actions .profile-filter-current-label")?.textContent.trim()'), 'Serie TV');
+
+    // Remounting Profile must reset filter back to Tutti
     await evaluate('window.mountProfileLayoutFixture()');
-    await until('document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Film" && document.querySelectorAll(".media-card").length === 3', 'Re-entering Profile must reset media filter back to Film');
+    await until('document.querySelector(".profile-tabs-toolbar .profile-filter-current-label")?.textContent.trim() === "Tutti" && document.querySelectorAll(".media-card").length === 8', 'Re-entering Profile must reset media filter back to Tutti');
 
     await viewport(375, 812);
     await until('Boolean(document.querySelector(".profile-top-bar .profile-mobile-reviews-btn"))', 'Mobile profile layout must mount top-bar reviews CTA');
@@ -3465,7 +3630,7 @@ try {
     // Visitor mode: reviews section stays collapsed/omitted with zero references on desktop and mobile
     await viewport(1280, 760);
     await evaluate('window.mountProfileLayoutFixture({ visitorUid: "u_visitor_other" })');
-    await until('document.querySelector(".profile-username")?.textContent.trim() === "Marco" && document.querySelectorAll(".media-card").length === 3', 'Visitor profile must load target user Film collection by default');
+    await until('document.querySelector(".profile-username")?.textContent.trim() === "Marco" && document.querySelectorAll(".media-card").length === 8', 'Visitor profile must load the mixed collection by default');
     const visitorDesktop = await evaluate(`(() => {
       const layout = document.querySelector('.profile-split-layout');
       const main = document.querySelector('.profile-main-column');
@@ -3949,6 +4114,99 @@ try {
     await evaluate('window.restoreReviewStarFixture()');
   }
   console.log('PASS ReviewSection star click full/half toggle and aligned review cards');
+
+  await evaluate('window.mountSeriesReviewFixture()');
+  await until('document.querySelectorAll(".review-card").length === 3', 'TV ReviewSection fixture must render 3 aggregated reviews');
+  try {
+    const initialState = await evaluate(`(() => ({
+      headerDelete: Boolean(document.querySelector('.review-section-header .bi-trash3')),
+      headerWriteLabel: document.querySelector('.review-section-header .review-write-btn')?.getAttribute('aria-label'),
+      cardActionsCount: document.querySelectorAll('.review-card button[aria-label="Modifica"]').length,
+      otherCardActions: [...document.querySelectorAll('.review-card')].find((el) => el.textContent.includes('Alex'))?.querySelectorAll('button[aria-label="Modifica"], button[aria-label="Elimina"]').length
+    }))()`);
+    assert.deepEqual(initialState, {
+      headerDelete: false,
+      headerWriteLabel: 'Scrivi una Recensione',
+      cardActionsCount: 2,
+      otherCardActions: 0
+    });
+
+    // Create modal: compact scrollable Bootstrap dropdowns, prefill existing season/episode, submit new episode review
+    await evaluate('document.querySelector(".review-section-header .review-write-btn").click()');
+    await until('document.querySelectorAll(".modal-body .dropdown-toggle").length === 2', 'TV review modal must render Season and Episode dropdowns');
+    const selectFlow = await evaluate(`(async () => {
+      const wait = () => new Promise((r) => setTimeout(r, 25));
+      const pick = async (toggle, label) => {
+        toggle.click();
+        await wait();
+        const menu = toggle.parentElement.querySelector('.dropdown-menu');
+        const maxH = parseFloat(getComputedStyle(menu).maxHeight);
+        [...menu.querySelectorAll('.dropdown-item')].find((el) => el.textContent.trim() === label).click();
+        await wait();
+        return maxH;
+      };
+      const [seasonToggle, episodeToggle] = document.querySelectorAll('.modal-body .dropdown-toggle');
+      const initialEpDisabled = episodeToggle.disabled;
+      const seasonMenuMaxH = await pick(seasonToggle, 'Stagione 1');
+      const s1Text = document.querySelector('.modal-body textarea').value;
+      const s1Rating = document.querySelector('.modal-body small').textContent.trim();
+      const episodeMenuMaxH = await pick(episodeToggle, 'Episodio 2');
+      const e2Text = document.querySelector('.modal-body textarea').value;
+      const e2Rating = document.querySelector('.modal-body small').textContent.trim();
+      await pick(episodeToggle, 'Episodio 1');
+      const e1Text = document.querySelector('.modal-body textarea').value;
+      document.querySelectorAll('.review-star-btn')[2].click();
+      await wait();
+      document.querySelector('.modal-footer button[type="submit"]').click();
+      await new Promise((r) => setTimeout(r, 40));
+      return { initialEpDisabled, seasonMenuMaxH, episodeMenuMaxH, s1Text, s1Rating, e2Text, e2Rating, e1Text };
+    })()`);
+    assert.ok(selectFlow.seasonMenuMaxH > 0 && selectFlow.seasonMenuMaxH <= 180, `Season dropdown height must be capped (got ${selectFlow.seasonMenuMaxH}px)`);
+    assert.ok(selectFlow.episodeMenuMaxH > 0 && selectFlow.episodeMenuMaxH <= 180, `Episode dropdown height must be capped (got ${selectFlow.episodeMenuMaxH}px)`);
+    assert.deepEqual(
+      {
+        initialEpDisabled: selectFlow.initialEpDisabled,
+        s1Text: selectFlow.s1Text,
+        s1Rating: selectFlow.s1Rating,
+        e2Text: selectFlow.e2Text,
+        e2Rating: selectFlow.e2Rating,
+        e1Text: selectFlow.e1Text
+      },
+      {
+        initialEpDisabled: true,
+        s1Text: 'Mia recensione S1',
+        s1Rating: '4 su 5 stelle',
+        e2Text: 'Mio episodio',
+        e2Rating: '5 su 5 stelle',
+        e1Text: ''
+      }
+    );
+    await until('window.seriesReviewActions.saved.length === 1', 'Submitting episode target must call saveReview');
+    assert.equal(await evaluate('window.seriesReviewActions.saved[0].targetKey'), 'episode:888:1:1');
+    assert.equal(await evaluate('window.seriesReviewActions.saved[0].rating'), 3);
+
+    // Edit from own season card: dropdowns locked to Season 1 and prefilled
+    await evaluate('[...document.querySelectorAll(".review-card")].find((el) => el.textContent.includes("Mia recensione S1")).querySelector("button[aria-label=\\"Modifica\\"]").click()');
+    await until('document.querySelectorAll(".modal-body .dropdown-toggle").length === 2', 'Card Edit must reopen modal');
+    const editState = await evaluate(`(() => {
+      const [s, e] = document.querySelectorAll('.modal-body .dropdown-toggle');
+      return { sVal: s.textContent.trim(), sDisabled: s.disabled, eVal: e.textContent.trim(), eDisabled: e.disabled, rating: document.querySelector('.modal-body small').textContent.trim() };
+    })()`);
+    assert.deepEqual(editState, { sVal: 'Stagione 1', sDisabled: true, eVal: 'Intera stagione', eDisabled: true, rating: '4 su 5 stelle' });
+    await evaluate('document.querySelector(".modal-footer button[type=\\"button\\"]").click()');
+    await until('!document.querySelector(".modal-body")', 'Cancel must close modal');
+
+    // Delete from own season card: ConfirmDialog opens outside Modal and deletes that exact review ID
+    await evaluate('[...document.querySelectorAll(".review-card")].find((el) => el.textContent.includes("Mia recensione S1")).querySelector("button[aria-label=\\"Elimina\\"]").click()');
+    await until('Boolean(document.querySelector("dialog.confirm-dialog-backdrop[open]"))', 'Card Delete must open ConfirmDialog');
+    assert.equal(await evaluate('Boolean(document.querySelector(".modal-body"))'), false, 'ConfirmDialog must not nest inside Bootstrap Modal');
+    await evaluate('document.querySelector("dialog.confirm-dialog-backdrop .btn-success").click()');
+    await until('window.seriesReviewActions.removed.length === 1', 'Confirming delete must call removeReview');
+    assert.equal(await evaluate('window.seriesReviewActions.removed[0].reviewId'), 'r_own_s1');
+  } finally {
+    await evaluate('window.restoreSeriesReviewFixture()');
+  }
+  console.log('PASS ReviewSection TV season/episode target selector, prefill, locked card edit and external ConfirmDialog delete');
 
   // Verify tablet proportional downscale (768px-1199.98px) shrinks root, cards, headings and landscape hero without touching mobile or desktop
   await viewport(1440, 900);

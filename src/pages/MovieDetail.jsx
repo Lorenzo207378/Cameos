@@ -93,7 +93,7 @@ export default function MovieDetail() {
             >
               <i className="bi bi-arrow-left text-white" aria-hidden="true" />
             </button>
-            <MediaTrailerCard media={movie} />
+            <MediaTrailerCard media={movie} className="align-items-end" />
           </div>
 
           {/* HERO INFO DEL FILM (TITOLO & TAGLINE IN BIANCO) */}
@@ -111,35 +111,31 @@ export default function MovieDetail() {
           <section className="row g-3 g-md-4 mb-3 mb-md-4 align-items-start film-detail-info-section">
             <div className="col-12 col-lg-8">
 
-              <div className="mb-1 mb-md-3">
-                <MediaOverview media={movie} />
-              </div>
+              <MediaOverview media={movie} className="mb-1 mb-md-3" />
 
               {!isMobile && (
-                <div className="mb-3">
-                  <MediaProvidersSection media={movie} />
-                </div>
+                <MediaProvidersSection media={movie} className="mb-3" />
               )}
 
               {/* BARRA PULSANTI PREFERENZE */}
-              <MediaPreferencesBar target={movie}>
+              <MediaPreferencesBar target={movie} className="mt-2 mt-md-3 mb-1 mb-md-2">
                 {isMobile && <MediaProvidersSection media={movie} isModal />}
               </MediaPreferencesBar>
             </div>
             <div className="col-12 col-lg-4">
-              <MediaDetail media={movie} />
+              <MediaDetail media={movie} className="h-100" />
             </div>
           </section>
         </div>
 
         {/* PORZIONE INFERIORE: CAROUSEL ATTORI & REGIA */}
-        <CastCarousel cast={cast} title={t('cast.title')} />
+        <CastCarousel cast={cast} title={t('cast.title')} className="mb-3 mb-md-4" />
 
         {/* REGIA & SCENEGGIATURA: DUE LISTE ORIZZONTALI DI NOMI */}
-        <CrewCredits directors={directors} writers={writers} />
+        <CrewCredits directors={directors} writers={writers} className="mb-4 mb-md-5" />
 
         {/* CAROUSEL CAMEO */}
-        <CameoCarousel cameos={cameos} />
+        <CameoCarousel cameos={cameos} className="mb-3 mb-md-4" />
 
         {/* CAROUSEL CORRELATI: POTREBBE INTERESSARTI ANCHE */}
         <MediaCarousel
@@ -147,6 +143,7 @@ export default function MovieDetail() {
           title={t('detail.relatedMedia')}
           items={relatedMovies}
           type="movie"
+          className="mb-3 mb-md-4"
         />
 
         {/* SEZIONE: RECENSIONI UTENTI SCROLLABILI & FORM */}
@@ -156,6 +153,7 @@ export default function MovieDetail() {
           onRefresh={refreshMovie}
           collapsible
           title={isMobile ? t('reviews.sectionTitle') : `${t('reviews.sectionTitle')} - ${movieTitle}`}
+          className="mt-4 mt-md-5"
         />
       </div>
     </div>

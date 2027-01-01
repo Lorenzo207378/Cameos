@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { UserViewModel } from '../src/viewmodel/user/UserViewModel.js';
-import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
-import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
+import { ProfileMediaViewModel } from '../src/viewmodel/profile/ProfileMediaViewModel.js';
 import { filterByMediaType } from '../src/utils/media/mediaLabels.js';
 import { UserRepository } from '../src/repository/user/UserRepository.js';
 import { Movie } from '../src/models/Movie.js';
@@ -15,7 +14,7 @@ import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { setOnlineOverride } from '../src/utils/network/networkStatus.js';
 import { APP_ROUTES } from '../src/utils/appRoutes.js';
-import { normalizeMediaReference } from '../src/utils/media/mediaReference.js';
+import { buildMediaReference, createMediaReference } from '../src/utils/media/mediaReference.js';
 
 function deferred() {
   let resolve;
@@ -27,7 +26,7 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-test('Domain models expose canonical mediaType, Review stores mediaTitle, and filterByMediaType filters models and raw refs', () => {
+test('Domain models expose standard mediaType, Review stores mediaTitle, and filterByMediaType filters models and raw refs', () => {
   const movie = new Movie({ id: 10, title: 'Film' });
   const series = new Series({ id: 20, name: 'Serie' });
   const season = new Season({ id: 30, seriesId: 20, seasonNumber: 1 });
@@ -38,7 +37,7 @@ test('Domain models expose canonical mediaType, Review stores mediaTitle, and fi
   assert.equal(season.mediaType, 'season');
   assert.equal(episode.mediaType, 'episode');
 
-  const review = new Review({ targetKey: 'episode:1396:5:14', uid: 'u1', rating: 5, mediaTitle: '  Breaking Bad  ' });
+  const review = new Review({ mediaType: 'episode', mediaId: 1396, seasonNumber: 5, episodeNumber: 14, uid: 'u1', rating: 5, mediaTitle: '  Breaking Bad  ' });
   assert.equal(review.mediaTitle, 'Breaking Bad');
 
   const mixed = [movie, series, season, episode];
@@ -58,13 +57,13 @@ test('Domain models expose canonical mediaType, Review stores mediaTitle, and fi
 
   const reviews = [
     review,
-    new Review({ targetKey: 'movie:10', uid: 'u1', rating: 4, mediaTitle: 'Film' })
+    new Review({ mediaType: 'movie', mediaId: 10, uid: 'u1', rating: 4, mediaTitle: 'Film' })
   ];
   assert.equal(filterByMediaType(reviews, 'episode').length, 1);
   assert.equal(filterByMediaType(reviews, 'tv').length, 0);
 });
 
-test('PREFERENCE_FIELDS and APP_ROUTES.profileCollectionOf enforce canonical slugs and optional ?type=', () => {
+test('PREFERENCE_FIELDS and APP_ROUTES.profileCollectionOf enforce standard slugs and optional ?type=', () => {
   assert.deepEqual([...PREFERENCE_FIELDS], ['watchlist', 'favorites', 'watched']);
   assert.equal(PREFERENCE_FIELDS.includes(/** @type {any} */ ('voted')), false);
   assert.equal(PREFERENCE_FIELDS.includes(/** @type {any} */ ('favourites')), false);
@@ -181,11 +180,7 @@ test('UserViewModel.loadUser handles offline error + retry recovery and missing 
   assert.equal(missingVm.state.loadedUid, 'ghost', 'Missing visitor must finish loading cleanly');
 });
 
-test('UserRepository.getVisitorProfile and catalog ViewModel summary loaders preserve card data, cache isolation, and pagination', async () => {
-  const cachedSeason = new Season({ id: 301, seriesId: 30, seasonNumber: 2, name: 'Stagione 2' });
-  const cachedEpisode = new Episode({ id: 401, seriesId: 30, seasonNumber: 2, episodeNumber: 5, name: 'Ep 5', stillUrl: 'https://img/ep5.jpg' });
-  const parentSeries = new Series({ id: 30, name: 'Serie Madre', posterUrl: 'https://img/poster-it.jpg' });
-
+test('UserRepository.getVisitorProfile reads visitor profiles only online', async () => {
   const repo = new UserRepository(
     /** @type {any} */ ({ getUserById: async (uid) => new User({ uid, username: 'DirectVisitor' }) }),
     /** @type {any} */ ({ get: async () => null, put: async () => {}, delete: async () => {} })
@@ -194,26 +189,39 @@ test('UserRepository.getVisitorProfile and catalog ViewModel summary loaders pre
   repo.setOnlineOverride(true);
   const visitor = await repo.getVisitorProfile('u_direct');
   assert.equal(visitor?.username, 'DirectVisitor');
+  repo.setOnlineOverride(false);
+  await assert.rejects(() => repo.getVisitorProfile('u_direct'), /offline/i);
+});
 
+test('ProfileMediaViewModel resolves a mixed page in order without changing cached models', async () => {
+  const cachedSeason = new Season({ id: 301, seriesId: 30, seasonNumber: 2, name: 'Stagione 2' });
+  const cachedEpisode = new Episode({ id: 401, seriesId: 30, seasonNumber: 2, episodeNumber: 5, name: 'Ep 5', stillUrl: 'https://img/ep5.jpg' });
+  const parentSeries = new Series({ id: 30, name: 'Serie Madre', posterUrl: 'https://img/poster-it.jpg' });
   const calls = [];
-  const movieVm = new MovieViewModel(/** @type {any} */ ({
-    getMovieDetails: async (params) => { calls.push(['movie', params]); return new Movie({ id: params.movieId, title: 'M' }); }
-  }), { language: 'it-IT' });
-  const seriesVm = new SeriesViewModel(/** @type {any} */ ({
-    getSeasonDetails: async (params) => { calls.push(['season', params]); return cachedSeason; },
-    getEpisodeDetails: async (params) => { calls.push(['episode', params]); return cachedEpisode; },
-    getSeriesDetails: async (params) => { calls.push(['series', params]); return parentSeries; }
-  }), { language: 'it-IT' });
-
-  await movieVm.loadMoviesFromRefs('profile:u1:watchlist:movie', [{ mediaType: 'movie', mediaId: 10 }], { language: 'it-IT' });
-  await seriesVm.loadSeriesMediaFromRefs('profile:u1:watchlist:tv', [{ mediaType: 'tv', mediaId: 30 }], { language: 'it-IT' });
-  const [resolvedSeason] = await seriesVm.loadSeriesMediaFromRefs('profile:u1:watchlist:season', [{ mediaType: 'season', mediaId: 30, seasonNumber: 2 }], { language: 'it-IT' });
+  const vm = new ProfileMediaViewModel({
+    movies: {
+      getMovieDetails: async (params) => { calls.push(['movie', params]); return new Movie({ id: params.movieId, title: 'M' }); }
+    },
+    series: {
+      getSeasonDetails: async (params) => { calls.push(['season', params]); return cachedSeason; },
+      getEpisodeDetails: async (params) => { calls.push(['episode', params]); return cachedEpisode; },
+      getSeriesDetails: async (params) => { calls.push(['series', params]); return parentSeries; }
+    }
+  });
+  const targets = [
+    buildMediaReference('movie', 10),
+    buildMediaReference('tv', 30),
+    buildMediaReference('season', 30, 2),
+    buildMediaReference('episode', 30, 2, 5)
+  ];
+  const items = await vm.loadMediaFromRefs('profile:u1:watchlist:all', targets, { language: 'it-IT' });
+  assert.deepEqual(items.map(item => item.mediaType), ['movie', 'tv', 'season', 'episode']);
+  const [, , resolvedSeason, resolvedEpisode] = items;
   assert.equal(resolvedSeason.posterUrl, parentSeries.posterUrl);
   assert.equal(resolvedSeason.seriesName, 'Serie Madre');
   assert.equal(cachedSeason.posterUrl, null);
   assert.equal(cachedSeason.seriesName, '', 'Cached Season instance must not be mutated in place');
 
-  const [resolvedEpisode] = await seriesVm.loadSeriesMediaFromRefs('profile:u1:watchlist:episode', [{ mediaType: 'episode', mediaId: 30, seasonNumber: 2, episodeNumber: 5 }], { language: 'it-IT' });
   assert.equal(resolvedEpisode.stillUrl, cachedEpisode.stillUrl);
   assert.equal(resolvedEpisode.posterUrl, undefined, 'The series poster must not override the episode still');
   assert.equal(resolvedEpisode.seriesName, 'Serie Madre');
@@ -226,48 +234,58 @@ test('UserRepository.getVisitorProfile and catalog ViewModel summary loaders pre
     ['episode', { seriesId: 30, seasonNumber: 2, episodeNumber: 5, appendCredits: false, language: 'it-IT' }],
     ['series', { seriesId: 30, appendAggregateCredits: false, language: 'it-IT' }]
   ], 'Summary loaders must request lightweight payloads without credits for all entities and parent series');
+});
 
-  // Offline resolutionError must heal on next load when back online; stale responses must not overwrite _loadedRefKeys
+test('ProfileMediaViewModel retries failed items on the next online load', async () => {
+  const key = 'profile:u1:watchlist:movie';
+  const targets = [buildMediaReference('movie', 10)];
   let failMovie10 = true;
-  const healVm = new MovieViewModel(/** @type {any} */ ({
-    getMovieDetails: async ({ movieId }) => {
-      if (failMovie10) throw new Error('Offline unavailable');
-      return new Movie({ id: movieId, title: 'Recovered Film' });
+  const healVm = new ProfileMediaViewModel({
+    movies: {
+      getMovieDetails: async ({ movieId }) => {
+        if (failMovie10) throw new Error('Offline unavailable');
+        return new Movie({ id: movieId, title: 'Recovered Film' });
+      }
     }
-  }), { language: 'it-IT' });
+  });
   try {
     setOnlineOverride(false);
-    await healVm.loadMoviesFromRefs('profile:u1:watchlist:movie', [{ mediaType: 'movie', mediaId: 10 }], { language: 'it-IT' });
-    assert.ok(healVm.state.categoryMovies['profile:u1:watchlist:movie'][0].resolutionError);
+    await healVm.loadMediaFromRefs(key, targets);
+    assert.ok(healVm.state.categoryMedia[key][0].resolutionError);
 
     failMovie10 = false;
     setOnlineOverride(true);
-    await healVm.loadMoviesFromRefs('profile:u1:watchlist:movie', [{ mediaType: 'movie', mediaId: 10 }], { language: 'it-IT' });
-    assert.equal(healVm.state.categoryMovies['profile:u1:watchlist:movie'][0].title, 'Recovered Film');
+    await healVm.loadMediaFromRefs(key, targets);
+    assert.equal(healVm.state.categoryMedia[key][0].title, 'Recovered Film');
   } finally {
     setOnlineOverride(null);
   }
+});
 
-  // Stale slow loadMoviesFromRefs must not overwrite _loadedRefKeys or newer results
+test('ProfileMediaViewModel ignores stale responses and preserves the newest list signature', async () => {
+  const key = 'profile:u1:watchlist:movie';
   const slowRef = deferred();
-  let raceBackendCalls = 0;
-  const refRaceVm = new MovieViewModel(/** @type {any} */ ({
-    getMovieDetails: async ({ movieId }) => {
-      raceBackendCalls += 1;
-      if (movieId === 10) return slowRef.promise;
-      return new Movie({ id: movieId, title: `Film ${movieId}` });
+  let calls = 0;
+  const vm = new ProfileMediaViewModel({
+    movies: {
+      getMovieDetails: async ({ movieId }) => {
+        calls++;
+        if (movieId === 10) return slowRef.promise;
+        return new Movie({ id: movieId, title: 'Film 20' });
+      }
     }
-  }), { language: 'it-IT' });
-  const staleRun = refRaceVm.loadMoviesFromRefs('profile:u1:watchlist:movie', [{ mediaType: 'movie', mediaId: 10 }], { language: 'it-IT' });
-  await refRaceVm.loadMoviesFromRefs('profile:u1:watchlist:movie', [{ mediaType: 'movie', mediaId: 20 }], { language: 'it-IT' });
+  });
+  const latest = [buildMediaReference('movie', 20)];
+  const staleRun = vm.loadMediaFromRefs(key, [buildMediaReference('movie', 10)]);
+  await vm.loadMediaFromRefs(key, latest);
   slowRef.resolve(new Movie({ id: 10, title: 'Film 10' }));
   await staleRun;
-  assert.equal(refRaceVm.state.categoryMovies['profile:u1:watchlist:movie'][0].id, 20);
-  const callsBeforeRecheck = raceBackendCalls;
-  await refRaceVm.loadMoviesFromRefs('profile:u1:watchlist:movie', [{ mediaType: 'movie', mediaId: 20 }], { language: 'it-IT' });
-  assert.equal(raceBackendCalls, callsBeforeRecheck, 'Stale load must not reset _loadedRefKeys and force a duplicate fetch');
+  assert.equal(vm.state.categoryMedia[key][0].id, 20);
+  await vm.loadMediaFromRefs(key, latest);
+  assert.equal(calls, 2, 'The stale response must not trigger a duplicate fetch');
+});
 
-  // SeriesRepository.getEpisodeDetails fills episode.seriesName from cached parent series originalName without extra TMDB calls
+test('SeriesRepository fills full episode details from the cached parent series without extra TMDB calls', async () => {
   const epStorage = new IndexedDBService();
   await epStorage.put(STORES.SERIES, {
     cacheKey: 'series:1396:it-IT',
@@ -287,35 +305,162 @@ test('UserRepository.getVisitorProfile and catalog ViewModel summary loaders pre
   assert.equal(seriesBackendCalls, 0, 'Local parent series lookup must never issue TMDB calls');
   const lightEpisode = await epRepo.getEpisodeDetails({ seriesId: 1396, seasonNumber: 5, episodeNumber: 14, appendCredits: false, language: 'it-IT', force: true });
   assert.equal(lightEpisode.seriesName, '', 'Lightweight episode detail must skip local parent series lookup');
+});
 
-  // Pagination: 25 movie refs -> page 1 loads 20, append loads remaining 5, list change recomposes page 1 without forcing remote
-  const seenForceFlags = [];
-  const pagingMovieVm = new MovieViewModel(/** @type {any} */ ({
-    getMovieDetails: async ({ movieId, force }) => {
-      seenForceFlags.push(Boolean(force));
-      return new Movie({ id: movieId, title: `Film ${movieId}` });
+test('ProfileMediaViewModel paginates distinct targets, respects TTL and keeps an ongoing append', async () => {
+  const key = 'profile:u1:watchlist:all';
+  const lastMovie = deferred();
+  const calls = [];
+  const vm = new ProfileMediaViewModel({
+    movies: {
+      getMovieDetails: async (params) => {
+        calls.push(params);
+        if (params.movieId === 25) return lastMovie.promise;
+        return new Movie({ id: params.movieId, title: 'Film ' + params.movieId });
+      }
     }
-  }), { language: 'it-IT' });
-  const refs25 = Array.from({ length: 25 }, (_, i) => ({ mediaType: 'movie', mediaId: i + 1 }));
-  await pagingMovieVm.loadMoviesFromRefs('profile:u1:watchlist:movie', refs25, { page: 1, language: 'it-IT' });
-  assert.equal(pagingMovieVm.state.categoryMovies['profile:u1:watchlist:movie'].length, 20);
-  assert.equal(pagingMovieVm.state.categoryPagination['profile:u1:watchlist:movie'].hasMore, true);
-  await pagingMovieVm.loadMoviesFromRefs('profile:u1:watchlist:movie', refs25, { append: true, language: 'it-IT' });
-  assert.equal(pagingMovieVm.state.categoryMovies['profile:u1:watchlist:movie'].length, 25);
-  assert.equal(pagingMovieVm.state.categoryPagination['profile:u1:watchlist:movie'].hasMore, false);
+  });
+  const refs = Array.from({ length: 25 }, (_, i) => buildMediaReference('movie', i + 1));
+  const targets = refs;
+  assert.equal(targets.length, 25);
+  await vm.loadMediaFromRefs(key, targets);
+  assert.equal(vm.state.categoryMedia[key].length, 20);
+  assert.equal(vm.state.categoryPagination[key].hasMore, true);
+  assert.equal(calls.length, 20);
+  const append = vm.loadMediaFromRefs(key, targets, { append: true });
+  await vm.loadMediaFromRefs(key, targets);
+  assert.equal(vm.state.categoryPagination[key].loadingMore, true);
+  lastMovie.resolve(new Movie({ id: 25, title: 'Film 25' }));
+  await append;
+  assert.deepEqual(vm.state.categoryMedia[key].map(item => item.id), refs.map(ref => ref.mediaId));
+  assert.equal(vm.state.categoryPagination[key].hasMore, false);
+  assert.equal(calls.length, 25);
 
-  const refs26 = [...refs25, { mediaType: 'movie', mediaId: 26 }];
-  seenForceFlags.length = 0;
-  await pagingMovieVm.loadMoviesFromRefs('profile:u1:watchlist:movie', refs26, { page: 1, language: 'it-IT' });
-  assert.equal(pagingMovieVm.state.categoryMovies['profile:u1:watchlist:movie'].length, 20);
-  assert.equal(seenForceFlags.every((flag) => flag === false), true, 'List key change must not bypass Repository TTL cache');
+  await vm.loadMediaFromRefs(key, [...refs, buildMediaReference('movie', 26)]);
+  assert.equal(vm.state.categoryMedia[key].length, 20);
+  assert.equal(calls.length, 45);
+  assert.ok(calls.every(({ force }) => !force), 'A changed list must still respect the Repository TTL');
+});
 
-  repo.setOnlineOverride(false);
-  await assert.rejects(
-    () => repo.getVisitorProfile('u_direct'),
-    /offline/i,
-    'getVisitorProfile must fail cleanly when offline'
-  );
+test('ProfileMediaViewModel handles 0/20/21 items, pre-pagination filtering, cross-type IDs, parallel parent fetch, UID isolation and season 0', async () => {
+  // 1. 0 items trigger zero repository calls
+  let anyCalls = 0;
+  const emptyVm = new ProfileMediaViewModel({
+    movies: { getMovieDetails: async () => { anyCalls++; return null; } },
+    series: { getSeriesDetails: async () => { anyCalls++; return null; } }
+  });
+  await emptyVm.loadMediaFromRefs('profile:u1:watchlist:all', []);
+  assert.equal(anyCalls, 0);
+  assert.deepEqual(emptyVm.state.categoryMedia['profile:u1:watchlist:all'], []);
+  assert.equal(emptyVm.state.categoryPagination['profile:u1:watchlist:all'].hasMore, false);
+
+  // 2. Same numeric ID across movie/tv stays distinct
+  const crossTypeTargets = [buildMediaReference('movie', 42), buildMediaReference('tv', 42)];
+  assert.deepEqual(crossTypeTargets.map((t) => t.targetKey), ['movie:42', 'tv:42']);
+
+  // 3. 20 distinct movies -> 1 page of 20, 1 call per movie, hasMore: false
+  const calls20 = [];
+  const vm20 = new ProfileMediaViewModel({
+    movies: {
+      getMovieDetails: async ({ movieId }) => {
+        calls20.push(movieId);
+        return new Movie({ id: movieId, title: `Movie ${movieId}` });
+      }
+    }
+  });
+  const targets20 = Array.from({ length: 20 }, (_, i) => buildMediaReference('movie', i + 1));
+  assert.equal(targets20.length, 20);
+  await vm20.loadMediaFromRefs('profile:u1:watchlist:movie', targets20);
+  assert.equal(vm20.state.categoryMedia['profile:u1:watchlist:movie'].length, 20);
+  assert.equal(calls20.length, 20);
+  assert.equal(vm20.state.categoryPagination['profile:u1:watchlist:movie'].hasMore, false);
+
+  // 4. 21 distinct movies -> 20 + 1, unchanged signature triggers zero refetch
+  let calls21 = 0;
+  const vm21 = new ProfileMediaViewModel({
+    movies: {
+      getMovieDetails: async ({ movieId }) => {
+        calls21++;
+        return new Movie({ id: movieId, title: `Movie ${movieId}` });
+      }
+    }
+  });
+  const targets21 = Array.from({ length: 21 }, (_, i) => buildMediaReference('movie', i + 1));
+  assert.equal(targets21.length, 21);
+  await vm21.loadMediaFromRefs('profile:u1:watchlist:movie', targets21);
+  assert.equal(vm21.state.categoryMedia['profile:u1:watchlist:movie'].length, 20);
+  assert.equal(vm21.state.categoryPagination['profile:u1:watchlist:movie'].hasMore, true);
+  await vm21.loadMediaFromRefs('profile:u1:watchlist:movie', targets21, { append: true });
+  assert.equal(vm21.state.categoryMedia['profile:u1:watchlist:movie'].length, 21);
+  assert.equal(vm21.state.categoryPagination['profile:u1:watchlist:movie'].hasMore, false);
+  assert.equal(calls21, 21);
+  await vm21.loadMediaFromRefs('profile:u1:watchlist:movie', [...targets21]);
+  assert.equal(calls21, 21, 'Same reference signature must trigger zero refetch');
+
+  // 5. First movie at position 21 -> filtering before pagination resolves only that movie (0 series calls)
+  let seriesCallsForMovieFilter = 0;
+  const movieCallsPos21 = [];
+  const vmPos21 = new ProfileMediaViewModel({
+    movies: {
+      getMovieDetails: async ({ movieId }) => {
+        movieCallsPos21.push(movieId);
+        return new Movie({ id: movieId, title: `Movie ${movieId}` });
+      }
+    },
+    series: {
+      getSeriesDetails: async () => { seriesCallsForMovieFilter++; return null; }
+    }
+  });
+  const refsPos21 = [
+    ...Array.from({ length: 20 }, (_, i) => buildMediaReference('tv', i + 1)),
+    buildMediaReference('movie', 999)
+  ];
+  const movieOnlyTargets = filterByMediaType(refsPos21, 'movie');
+  await vmPos21.loadMediaFromRefs('profile:u1:watchlist:movie', movieOnlyTargets);
+  assert.deepEqual(movieCallsPos21, [999]);
+  assert.equal(seriesCallsForMovieFilter, 0);
+  assert.equal(vmPos21.state.categoryMedia['profile:u1:watchlist:movie'][0].id, 999);
+
+  // 6. Parallel parent series fetch starts before season/episode resolves + season 0 & special episode routes + UID isolation
+  const seasonGate = deferred();
+  let parentStartedWhileSeasonPending = false;
+  let seasonResolved = false;
+  const parallelVm = new ProfileMediaViewModel({
+    series: {
+      getSeasonDetails: async ({ seriesId, seasonNumber }) => {
+        await seasonGate.promise;
+        seasonResolved = true;
+        return new Season({ seriesId, seasonNumber, name: 'Specials' });
+      },
+      getEpisodeDetails: async ({ seriesId, seasonNumber, episodeNumber }) => new Episode({
+        id: 901,
+        seriesId,
+        seasonNumber,
+        episodeNumber,
+        name: 'Special Ep 1'
+      }),
+      getSeriesDetails: async ({ seriesId }) => {
+        if (!seasonResolved) parentStartedWhileSeasonPending = true;
+        return new Series({ id: seriesId, name: 'Parent Show', posterUrl: 'https://img/parent.jpg' });
+      }
+    }
+  });
+  const specialTargets = [buildMediaReference('season', 1418, 0), buildMediaReference('episode', 1418, 0, 1)];
+  const specialPromise = parallelVm.loadMediaFromRefs('profile:u1:watchlist:all', specialTargets);
+  await Promise.resolve();
+  assert.equal(parentStartedWhileSeasonPending, true, 'Parent series lookup must start in parallel without waiting for season details');
+  seasonGate.resolve();
+  const [season0, specialEp1] = await specialPromise;
+  assert.equal(season0.seasonNumber, 0);
+  assert.equal(season0.seriesName, 'Parent Show');
+  assert.equal(specialEp1.seasonNumber, 0);
+  assert.equal(specialEp1.episodeNumber, 1);
+  assert.equal(APP_ROUTES.seriesOf(season0.seriesId, season0.seasonNumber), '/Cameos/series/1418');
+  assert.equal(APP_ROUTES.episode(specialEp1.seriesId, specialEp1.seasonNumber, specialEp1.episodeNumber), '/Cameos/series/1418/season/0/episode/1');
+
+  await parallelVm.loadMediaFromRefs('profile:u2:watchlist:all', [buildMediaReference('episode', 1418, 0, 1)]);
+  assert.equal(parallelVm.state.categoryMedia['profile:u1:watchlist:all'].length, 2);
+  assert.equal(parallelVm.state.categoryMedia['profile:u2:watchlist:all'].length, 1);
 });
 
 test('UserViewModel.togglePreference: server-confirmed updates, per-target error isolation, superseded suppression and recency guard', async () => {
@@ -343,8 +488,8 @@ test('UserViewModel.togglePreference: server-confirmed updates, per-target error
   vm.setState({ loadedUid: 'u1' });
 
   // 1. Concurrent toggles on two different episodes: state stays unchanged until remote confirms
-  const ep1 = normalizeMediaReference({ mediaType: 'episode', seriesId: 10, seasonNumber: 1, episodeNumber: 1 });
-  const ep2 = normalizeMediaReference({ mediaType: 'episode', seriesId: 10, seasonNumber: 1, episodeNumber: 2 });
+  const ep1 = createMediaReference({ mediaType: 'episode', seriesId: 10, seasonNumber: 1, episodeNumber: 1 });
+  const ep2 = createMediaReference({ mediaType: 'episode', seriesId: 10, seasonNumber: 1, episodeNumber: 2 });
   const g1 = deferred();
   const g2 = deferred();
   gates.set('add:episode:10:1:1', g1);

@@ -5,14 +5,8 @@ import { dedupeCrew } from '../../utils/formatters/personFormatters.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import '../../css/media/crewCredits.css';
 
-/**
- * @param {Object} props
- * @param {Array<{ id?: number|string, name?: string }>} [props.directors=[]]
- * @param {Array<{ id?: number|string, name?: string }>} [props.writers=[]]
- * @param {Array<{ id?: number|string, name?: string }>} [props.creators=[]]
- * @returns {import('react').ReactElement|null}
- */
-export default function CrewCredits({ directors = [], writers = [], creators = [] }) {
+// Sezione crediti per regia, sceneggiatura e creatori.
+export default function CrewCredits({ directors = [], writers = [], creators = [], className = '' }) {
   const { t } = useTranslation();
 
   const groups = [
@@ -26,7 +20,7 @@ export default function CrewCredits({ directors = [], writers = [], creators = [
   const onlyCreators = groups.length === 1 && groups[0].key === 'creator';
 
   return (
-    <section className="glass-card rounded-4 p-3 p-md-4 mb-4 mb-md-5">
+    <section className={`glass-card rounded-4 p-3 p-md-4${className ? ` ${className}` : ''}`}>
       <h2 className="h5 text-white fw-bold mb-2 mb-md-3 d-flex align-items-center gap-2 crew-credits-title">
         <i className="bi bi-camera-reels text-success" aria-hidden="true" />
         {onlyCreators ? t('detail.creators') : t('detail.directorsAndWriters')}
@@ -66,5 +60,6 @@ export default function CrewCredits({ directors = [], writers = [], creators = [
 CrewCredits.propTypes = {
   directors: PropTypes.array,
   writers: PropTypes.array,
-  creators: PropTypes.array
+  creators: PropTypes.array,
+  className: PropTypes.string
 };

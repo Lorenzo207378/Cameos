@@ -78,6 +78,7 @@ export default function TVSeries() {
           loading={!feedLoaded}
           error={seriesError}
           onRetry={handleRetryTrending}
+          className="mb-3"
         />
 
         {carouselSections.map(/** @returns {import('react').JSX.Element} */ (section) => {
@@ -97,6 +98,7 @@ export default function TVSeries() {
               onRetry={retryByCategory[section.key]}
               hasMore={pagination?.language === normalizedLang && pagination.hasMore}
               isLoadingMore={pagination?.loadingMore}
+              className="mb-3 mb-md-4"
             />
           );
         })}

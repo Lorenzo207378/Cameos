@@ -5,8 +5,6 @@
 
 .media-preferences-bar {
   gap: clamp(0.35rem, 1vw, 0.55rem);
-  margin-top: clamp(0.6rem, 1.5vw, 1rem) !important;
-  margin-bottom: clamp(0.35rem, 0.8vw, 0.55rem) !important;
 }
 
 .media-preferences-bar .btn {

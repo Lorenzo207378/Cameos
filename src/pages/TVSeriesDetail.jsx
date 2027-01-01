@@ -45,7 +45,7 @@ export default function TVSeriesDetail() {
  * @param {string|null} [props.seasonParam=null]
  */
 function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
-  const { t, normalizedLang, formatTranslation } = useTranslation();
+  const { t, normalizedLang } = useTranslation();
   const { isMobile } = useDevice();
 
   const seriesViewModel = useSeriesViewModel({ language: normalizedLang });
@@ -159,7 +159,7 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
             >
               <i className="bi bi-arrow-left text-white" aria-hidden="true" />
             </button>
-            <MediaTrailerCard media={series} />
+            <MediaTrailerCard media={series} className="align-items-end" />
           </div>
 
           {/* HERO INFO DELLA SERIE (TITOLO & TAGLINE IN BIANCO) */}
@@ -177,23 +177,19 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
           {/* SEZIONE INFORMAZIONI PRINCIPALI (OVERVIEW, PREFERENZE, DETTAGLIO) */}
           <section className="row g-3 g-md-4 mb-3 mb-md-4 align-items-start film-detail-info-section">
             <div className="col-12 col-lg-8">
-              <div className="mb-1 mb-md-3">
-                <MediaOverview media={series} />
-              </div>
+              <MediaOverview media={series} className="mb-1 mb-md-3" />
 
               {!isMobile && (
-                <div className="mb-3">
-                  <MediaProvidersSection media={series} />
-                </div>
+                <MediaProvidersSection media={series} className="mb-3" />
               )}
 
               {/* BARRA PULSANTI PREFERENZE */}
-              <MediaPreferencesBar target={series}>
+              <MediaPreferencesBar target={series} className="mt-2 mt-md-3 mb-1 mb-md-2">
                 {isMobile && <MediaProvidersSection media={series} isModal />}
               </MediaPreferencesBar>
             </div>
             <div className="col-12 col-lg-4">
-              <MediaDetail media={series} />
+              <MediaDetail media={series} className="h-100" />
             </div>
           </section>
         </div>
@@ -214,25 +210,14 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
           className="mb-5"
         />
 
-        {currentSeason && (
-          <ReviewSection
-            key={currentSeason.seasonNumber}
-            media={currentSeason}
-            mediaTitle={series.originalName || series.name}
-            onRefresh={refreshSeason}
-            collapsible
-            title={`${t('reviews.sectionTitle')} - ${seriesTitle} - ${formatTranslation(t('detail.seasonLabel'), { number: currentSeason.seasonNumber })}`}
-          />
-        )}
-
         {/* PORZIONE INFERIORE: CAROUSEL ATTORI */}
-        <CastCarousel cast={cast} title={t('cast.title')} />
+        <CastCarousel cast={cast} title={t('cast.title')} className="mb-3 mb-md-4" />
 
         {/* CREATORI / REGIA */}
-        <CrewCredits directors={directors} writers={writers} creators={creators} />
+        <CrewCredits directors={directors} writers={writers} creators={creators} className="mb-4 mb-md-5" />
 
         {/* CAROUSEL CAMEO */}
-        <CameoCarousel cameos={cameos} />
+        <CameoCarousel cameos={cameos} className="mb-3 mb-md-4" />
 
         {/* CAROUSEL CORRELATI: POTREBBE INTERESSARTI ANCHE */}
         <MediaCarousel
@@ -240,14 +225,17 @@ function TVSeriesDetailContent({ id = undefined, seasonParam = null }) {
           title={t('detail.relatedMedia')}
           items={relatedSeries}
           type="tv"
+          className="mb-3 mb-md-4"
         />
 
         {/* SEZIONE: RECENSIONI UTENTI SCROLLABILI & FORM */}
         <ReviewSection
           media={series}
+          mediaTitle={series.originalName || series.name}
           onRefresh={refreshSeries}
           collapsible
           title={isMobile ? t('reviews.sectionTitle') : `${t('reviews.sectionTitle')} - ${seriesTitle}`}
+          className="mt-4 mt-md-5"
         />
       </div>
     </div>

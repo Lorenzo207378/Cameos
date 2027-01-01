@@ -1,6 +1,17 @@
 const MEDIA_TYPES = Object.freeze(['movie', 'tv', 'season', 'episode']);
 
 /**
+ * @typedef {{
+ *   targetKey: string,
+ *   id: string,
+ *   mediaType: string,
+ *   mediaId: number,
+ *   seasonNumber: number|null,
+ *   episodeNumber: number|null
+ * }} MediaReference
+ */
+
+/**
  * Parse a strict integer value (>= `min`), rejecting booleans, nullish values,
  * blank strings, non-integers, and out-of-range numbers while accepting decimal route strings.
  * @param {*} value
@@ -26,15 +37,15 @@ export function mediaKey(mediaType, mediaId, seasonNumber = null, episodeNumber 
 }
 
 /**
- * Build the canonical reference of a media target.
+ * Build the standard reference of a media target.
  * `id` mirrors `targetKey` so a reference can be used directly as a lightweight record ID.
  * @param {string} mediaType
  * @param {*} mediaId - Positive TMDB ID of the movie, or of the parent series for season/episode
  * @param {*} [seasonNumber=null]
  * @param {*} [episodeNumber=null]
- * @returns {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }}
+ * @returns {MediaReference}
  */
-function buildMediaReference(mediaType, mediaId, seasonNumber = null, episodeNumber = null) {
+export function buildMediaReference(mediaType, mediaId, seasonNumber = null, episodeNumber = null) {
   if (!MEDIA_TYPES.includes(mediaType)) {
     throw new Error(`Unsupported media type "${String(mediaType)}"`);
   }
@@ -51,50 +62,24 @@ function buildMediaReference(mediaType, mediaId, seasonNumber = null, episodeNum
     throw new Error(`Media reference "${mediaType}:${id}" requires valid season/episode numbers`);
   }
 
-  const targetKey = [mediaType, id, season, episode].filter(part => part !== null).join(':');
+  const targetKey = [mediaType, id, season, episode].filter((part) => part !== null).join(':');
   return { targetKey, id: targetKey, mediaType, mediaId: id, seasonNumber: season, episodeNumber: episode };
 }
 
 /**
- * Parse a canonical targetKey string (`movie:550`, `tv:1418`, `season:1418:3`, `episode:1418:3:16`).
- * @param {string} key
- * @returns {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }}
+ * Build the standard media reference from a TMDB domain object or typed media input
+ * (`Movie`/`Series` with `id`, `Season`/`Episode` with `seriesId`, or object with `mediaId`).
+ * @param {Object} media
+ * @returns {MediaReference}
  */
-function parseTargetKey(key) {
-  const parts = key.trim().split(':');
-  const [mediaType, mediaId, season, episode] = parts;
-  const expectedParts = mediaType === 'episode' ? 4 : (mediaType === 'season' ? 3 : 2);
-  if (!MEDIA_TYPES.includes(mediaType) || parts.length !== expectedParts) {
-    throw new Error(`Invalid media targetKey "${key}"`);
+export function createMediaReference(media) {
+  if (!media || typeof media !== 'object') {
+    throw new Error('Media reference input must be a media object');
   }
-  return buildMediaReference(mediaType, mediaId, season, episode);
-}
-
-/**
- * Normalize a media input into its canonical reference.
- * Accepted inputs:
- * - targetKey string (`movie:550`, `tv:1418`, `season:1418:3`, `episode:1418:3:16`)
- * - reference/review/stats object with `targetKey`
- * - Movie/Series (`{ mediaType, id }`), Season/Episode (`{ mediaType, seriesId, seasonNumber, episodeNumber }`),
- *   or typed reference (`{ mediaType, mediaId, seasonNumber?, episodeNumber? }`)
- * @param {Object|string} input
- * @returns {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }}
- */
-export function normalizeMediaReference(input) {
-  if (typeof input === 'string') {
-    return parseTargetKey(input);
-  }
-  if (!input || typeof input !== 'object') {
-    throw new Error('Media reference input must be a targetKey string or media object');
-  }
-  if (typeof input.targetKey === 'string' && input.targetKey) {
-    return parseTargetKey(input.targetKey);
-  }
-
-  const mediaType = input.mediaType;
+  const mediaType = media.mediaType;
   const isSeriesChild = mediaType === 'season' || mediaType === 'episode';
-  const mediaId = isSeriesChild ? (input.seriesId ?? input.mediaId) : (input.mediaId ?? input.id);
-  return buildMediaReference(mediaType, mediaId, input.seasonNumber, input.episodeNumber);
+  const mediaId = isSeriesChild ? (media.seriesId ?? media.mediaId) : (media.mediaId ?? media.id);
+  return buildMediaReference(mediaType, mediaId, media.seasonNumber, media.episodeNumber);
 }
 
 /**
@@ -103,22 +88,7 @@ export function normalizeMediaReference(input) {
  * @returns {string}
  */
 export function getMediaTargetKey(item) {
-  return item.targetKey ?? normalizeMediaReference(item).targetKey;
-}
-
-/**
- * Check whether two media inputs point to the same logical target (compares canonical `targetKey`).
- * Inputs that cannot be normalized never match.
- * @param {*} entry
- * @param {*} target
- * @returns {boolean}
- */
-export function isSameMediaTarget(entry, target) {
-  try {
-    return normalizeMediaReference(entry).targetKey === normalizeMediaReference(target).targetKey;
-  } catch {
-    return false;
-  }
+  return item.targetKey ?? createMediaReference(item).targetKey;
 }
 
 /**

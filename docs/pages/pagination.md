@@ -1,17 +1,17 @@
 # Paginazione Catalogo — `../../src/viewmodel/base/pagination.js`
 
-Documentazione tecnica del modulo di paginazione condiviso da film e serie TV in **Cameos** ([pagination.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/pagination.js)).
+Documentazione tecnica del modulo di paginazione condiviso da catalogo, ricerca e liste del profilo in **Cameos** ([pagination.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/pagination.js)).
 
 ---
 
 ## 1. Ruolo e principi progettuali
 
-`pagination.js` centralizza la logica di caricamento paginato per le categorie del catalogo (`MovieViewModel` e `SeriesViewModel`), invocata tramite [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/MediaCatalogViewModel.js#L77-L79).
+`pagination.js` centralizza la logica di caricamento paginato per catalogo, ricerca e collezioni profilo (`MovieViewModel`, `SeriesViewModel`, `SearchViewModel` e `ProfileMediaViewModel`), invocata tramite [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/MediaCatalogViewModel.js).
 
 Principi chiave del modulo:
 
 - **Una sola pagina per chiamata**: ogni invocazione scarica esattamente 1 pagina (`page: 1` su caricamento iniziale, cambio lingua o retry; `current.page + 1` in append).
-- **Stato isolato per categoria**: lista e metadati sono indicizzati per `categoryKey` (`categoryMovies[key]` / `categorySeries[key]` e `categoryPagination[key]`), permettendo caricamenti paralleli senza interferenze.
+- **Stato isolato per categoria**: lista e metadati sono indicizzati per `categoryKey` (`categoryMovies[key]`, `categorySeries[key]`, `categoryResults[key]`, `categoryMedia[key]` e `categoryPagination[key]`), permettendo caricamenti paralleli senza interferenze.
 - **Nessun uso di `vm.runAsync`**: errori e stati di caricamento di una categoria non sovrascrivono mai i flag globali del ViewModel (`vm.state.loading` e `vm.state.error`, usati ad esempio dallo slider Trending).
 - **Nessuna cancellazione via `AbortController`**: la protezione contro risposte obsolete è affidata a un token numerico sequenziale (`vm._requestCounters`), mantenendo compatibilità piena con la deduplicazione in-flight di `ApiService`/`BaseRepository`, la cache IndexedDB e React `StrictMode`.
 
@@ -70,9 +70,9 @@ flowchart TD
 
 | Parametro | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
-| `vm` | `PaginatedViewModel` | — | Istanza ViewModel (`MovieViewModel` o `SeriesViewModel`) con `state`, `setState`, `language`, `normalizeLanguage`, `_requestCounters` |
-| `options.categoryKey` | `string` | — | Chiave categoria (es. `'upcoming'`, `'action'`, `'drama'`) |
-| `options.listMapProp` | `string` | — | Proprietà dello stato che contiene la mappa liste (`'categoryMovies'` o `'categorySeries'`) |
+| `vm` | `PaginatedViewModel` | — | Istanza ViewModel (`MovieViewModel`, `SeriesViewModel`, `SearchViewModel` o `ProfileMediaViewModel`) con `state`, `setState`, `language`, `normalizeLanguage`, `_requestCounters` |
+| `options.categoryKey` | `string` | — | Chiave categoria (es. `'upcoming'`, `'action'`, `'movie'`, `'profile:<uid>:<collection>:<filter>'`) |
+| `options.listMapProp` | `string` | — | Proprietà dello stato che contiene la mappa liste (`'categoryMovies'`, `'categorySeries'`, `'categoryResults'` o `'categoryMedia'`) |
 | `options.asyncKey` | `string` | `` `loadPagination_${categoryKey}` `` | Chiave usata in `vm._requestCounters` per isolare il token sequenziale |
 | `options.fetchPage` | `(page: number) => Promise<{ results?, total_pages? }>` | — | Callback che interroga il Repository per una singola pagina |
 | `options.params` | `PaginationParams` | `{}` | Opzioni della richiesta corrente (vedi tabella 3.3) |
@@ -186,11 +186,14 @@ Aggiorna solo `categoryPagination[categoryKey]` tramite `updateCategoryPaginatio
 
 | Layer | File | Metodo / Punto d'ingresso |
 | :--- | :--- | :--- |
-| Base ViewModel | [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/MediaCatalogViewModel.js#L77-L79) | `loadPagination(options)` |
-| ViewModel Film | [MovieViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/movies/MovieViewModel.js#L95-L155) | `loadUpcomingMovies`, `loadMoviesFromCategory` (e `loadFilmsFeed` / `loadMoviesFromCategoryList`) |
-| ViewModel Serie | [SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js#L126-L185) | `loadUpcomingSeries`, `loadSeriesFromCategory` (e `loadSeriesFeed` / `loadSeriesFromCategoryList`) |
+| Base ViewModel | [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/MediaCatalogViewModel.js) | `loadPagination(options)` |
+| ViewModel Film | [MovieViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/movies/MovieViewModel.js) | `loadUpcomingMovies`, `loadMoviesFromCategory` (e `loadFilmsFeed`) |
+| ViewModel Serie | [SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js) | `loadUpcomingSeries`, `loadSeriesFromCategory` (e `loadSeriesFeed`) |
+| ViewModel Ricerca | [SearchViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/search/SearchViewModel.js) | `searchMedia`, `searchPeople` (e `search`) |
+| ViewModel Liste Profilo | [ProfileMediaViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/profile/ProfileMediaViewModel.js) | `loadMediaFromRefs` (blocchi da 20 card miste; preserva un eventuale `loadingMore` in volo al rientro su stessa chiave, firma e lingua senza modificare `pagination.js`) |
 | Pagine Catalogo | [Movies.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/Movies.jsx), [TVSeries.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/TVSeries.jsx) | Caricamento feed iniziale, append caroselli, retry per categoria |
 | Pagine Categoria | [MovieCategory.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/MovieCategory.jsx), [TVSeriesCategory.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/TVSeriesCategory.jsx) | Caricamento categoria, "Carica altri", retry e `isWrongLanguage` |
+| Pagine Ricerca e Profilo | [Search.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/Search.jsx), [Profile.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/Profile.jsx), [ProfileMediaCategory.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/ProfileMediaCategory.jsx) | Caricamento pagina 1, append incrementale, cambio lingua e retry |
 
 ### 7.2 Suite di test di regressione
 

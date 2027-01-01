@@ -5,6 +5,8 @@ import { STORES } from '../../storage/IndexedDBService.js';
 import { normalizeSearchText } from '../../utils/media/search.js';
 import { isExcludedMedia } from '../../utils/media/mediaLabels.js';
 
+/** @typedef {import('../../utils/media/mediaReference.js').MediaReference} MediaReference */
+
 /**
  * MediaCatalogRepository
  * Specialized Repository base class for media catalog queries and online/offline title search.
@@ -23,47 +25,62 @@ export class MediaCatalogRepository extends BaseRepository {
   }
 
   /**
+   * Recupera i record recensioni locali corrispondenti al target (per `tv:` include serie, stagioni ed episodi).
+   * @param {MediaReference} target
+   * @returns {Promise<Array<Object>>}
+   */
+  async _getCachedReviewRecords(target) {
+    if (target.mediaType === 'tv') {
+      const records = await this.storage.getByIndex(STORES.REVIEWS, 'mediaId', target.mediaId);
+      return records.filter((record) => record.data.mediaType !== 'movie');
+    }
+    return this.storage.getByIndex(STORES.REVIEWS, 'targetKey', target.targetKey);
+  }
+
+  /**
    * Salva statistiche e recensioni condivise tra lingue negli store dedicati.
-   * @param {string} targetKey
+   * @param {MediaReference} target
    * @param {import('../../models/MediaStats.js').MediaStats|null|undefined} stats
    * @param {Array<import('../../models/Review.js').Review>|null|undefined} reviews
    * @returns {Promise<void>}
    */
-  async _saveCommunityCache(targetKey, stats, reviews) {
+  async _saveCommunityCache(target, stats, reviews) {
     if (stats?.targetKey) {
       await this.storage.put(STORES.MEDIA_STATS, {
-        cacheKey: `stats:${targetKey}`,
-        targetKey,
+        cacheKey: `stats:${target.targetKey}`,
+        targetKey: target.targetKey,
         data: { ...stats }
       });
     }
-    if (Array.isArray(reviews)) {
-      const previous = await this.storage.getByIndex(STORES.REVIEWS, 'targetKey', targetKey);
-      await Promise.all(previous.map((record) => this.storage.delete(STORES.REVIEWS, record.cacheKey)));
-      if (reviews.length > 0) {
-        await this.storage.putMany(STORES.REVIEWS, reviews.map((review) => ({
-          cacheKey: `review:${review.id}`,
-          uid: review.uid,
-          targetKey: review.targetKey,
-          data: { ...review }
-        })));
-      }
-    }
+    if (!reviews) return;
+
+    const previous = await this._getCachedReviewRecords(target);
+    const ids = new Set(reviews.map((review) => review.id));
+    const removed = previous.filter((record) => !ids.has(record.data.id));
+    await Promise.all(removed.map((record) => this.storage.delete(STORES.REVIEWS, record.cacheKey)));
+    await this.storage.putMany(STORES.REVIEWS, reviews.map((review) => ({
+      cacheKey: `review:${review.id}`,
+      uid: review.uid,
+      targetKey: review.targetKey,
+      mediaId: review.mediaId,
+      data: { ...review }
+    })));
   }
 
   /**
    * Legge statistiche e recensioni locali per ricomporre il dettaglio completo.
-   * @param {string} targetKey
-   * @returns {Promise<{ stats: MediaStats|null, reviews: Array<Review> }>}
+   * @param {MediaReference} target
+   * @param {boolean} reviewsFailed
+   * @returns {Promise<{ stats: MediaStats|null, reviews: Array<Review>|null }>}
    */
-  async _loadCommunityCache(targetKey) {
+  async _loadCommunityCache(target, reviewsFailed) {
     const [statsRecord, reviewRecords] = await Promise.all([
-      this.storage.get(STORES.MEDIA_STATS, `stats:${targetKey}`),
-      this.storage.getByIndex(STORES.REVIEWS, 'targetKey', targetKey)
+      this.storage.get(STORES.MEDIA_STATS, `stats:${target.targetKey}`),
+      this._getCachedReviewRecords(target)
     ]);
     return {
       stats: statsRecord?.data ? new MediaStats(statsRecord.data) : null,
-      reviews: reviewRecords
+      reviews: reviewsFailed && !reviewRecords.length ? null : reviewRecords
         .map((item) => new Review(item.data))
         .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     };
@@ -75,26 +92,24 @@ export class MediaCatalogRepository extends BaseRepository {
    * @protected
    * @template T
    * @param {function(new:T, Object)} ModelClass
-   * @param {Parameters<BaseRepository['_executeEntityDetails']>[1] & { targetKey: string }} options
+   * @param {Parameters<BaseRepository['_executeEntityDetails']>[1] & { target: MediaReference }} options
    * @returns {Promise<T>}
    */
   _executeMediaDetails(ModelClass, options) {
     if (!options.isComplete) return this._executeEntityDetails(ModelClass, options);
 
-    const { targetKey, onSave, ...entityOptions } = options;
+    const { target, ...entityOptions } = options;
     return this._executeEntityDetails(ModelClass, {
       ...entityOptions,
       serialize: (entity) => {
         const data = { ...entity };
         delete data.stats;
-        delete data.reviews;
+        // null mantiene disponibile Riprova se la lettura Firestore è fallita.
+        if (data.reviews !== null) delete data.reviews;
         return data;
       },
-      onSave: async (freshEntity, lang) => {
-        await this._saveCommunityCache(targetKey, freshEntity.stats, freshEntity.reviews);
-        if (onSave) await onSave(freshEntity, lang);
-      },
-      onLoad: () => this._loadCommunityCache(targetKey)
+      onSave: (entity) => this._saveCommunityCache(target, entity.stats, entity.reviews),
+      onLoad: (data) => this._loadCommunityCache(target, data.reviews === null)
     });
   }
 

@@ -19,6 +19,7 @@ import { MovieBackend } from '../src/backend/movies/MovieBackend.js';
 import { SeriesBackend } from '../src/backend/series/SeriesBackend.js';
 import { PersonBackend } from '../src/backend/person/PersonBackend.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
+import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { buildPersonFilmography } from '../src/utils/media/personFilmography.js';
 import { UserBackend } from '../src/backend/user/UserBackend.js';
 import { SocialBackend } from '../src/backend/social/SocialBackend.js';
@@ -27,7 +28,7 @@ import { UserRepository } from '../src/repository/user/UserRepository.js';
 import { SocialRepository } from '../src/repository/social/SocialRepository.js';
 import { ReviewRepository } from '../src/repository/reviews/ReviewRepository.js';
 import { User } from '../src/models/User.js';
-import { normalizeMediaReference } from '../src/utils/media/mediaReference.js';
+import { buildMediaReference, createMediaReference } from '../src/utils/media/mediaReference.js';
 
 function deferred() {
   let resolve;
@@ -254,9 +255,9 @@ test('career cameos preserve movie billing thresholds, TV episode limits, explic
   assert.deepEqual(series.map((item) => item.id), [7, 6]);
   assert.deepEqual(combined.map((item) => item.id), [7, 3, 2, 6]);
   assert.equal(movies[1].releaseDate, '2020-01-01');
-  assert.equal(movies[1].order, 8);
   assert.equal(series[1].firstAirDate, '2021-01-01');
-  assert.equal(series[1].episodeCount, 2);
+  assert.equal('order' in movies[1], false);
+  assert.equal('episodeCount' in series[1], false);
 });
 
 test('career cameos and media cameos enforce symmetric popularity threshold and explicit/self bypass', () => {
@@ -346,7 +347,7 @@ test('career cameos and series cameos deduplicate repeated TMDB credits per medi
   const careerMovies = extractAllActorCareerCameos(person);
   assert.deepEqual(careerMovies.map((c) => c.id), [1300968]);
   assert.equal(careerMovies[0].character, 'Haymitch / Older Haymitch Abernathy');
-  assert.equal(careerMovies[0].order, 8);
+  assert.equal('order' in careerMovies[0], false);
 
   const seriesCameos = extractCameosFromSeriesCast(new Series({
     id: 500,
@@ -522,7 +523,7 @@ test('offline session preserves ownership while profile writes require connectiv
   assert.equal(await repository.getSessionUser('bob'), null);
   await assert.rejects(repository.saveUser({ uid: 'alice', email: 'a@b.it' }), /offline/i);
   await assert.rejects(repository.updateUser('alice', { language: 'en-US' }), /offline/i);
-  await assert.rejects(repository.changePreference('alice', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 550 }), true), /offline/i);
+  await assert.rejects(repository.changePreference('alice', 'watchlist', createMediaReference({ mediaType: 'movie', mediaId: 550 }), true), /offline/i);
   assert.equal((await storage.get(STORES.USERS, 'user:alice')).data.language, 'it-IT');
   assert.deepEqual((await storage.get(STORES.USERS, 'user:alice')).data.watchlist, []);
   assert.equal(documents.get('users/alice').language, 'it-IT');
@@ -537,8 +538,8 @@ test('UserBackend protects language, trims username, keeps concurrent preference
   assert.equal(documents.get('users/u1').username, 'Alice2');
 
   await Promise.all([
-    userBackend.updatePreference('u1', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 10 }), true),
-    userBackend.updatePreference('u1', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 20 }), true)
+    userBackend.updatePreference('u1', 'watchlist', createMediaReference({ mediaType: 'movie', mediaId: 10 }), true),
+    userBackend.updatePreference('u1', 'watchlist', createMediaReference({ mediaType: 'movie', mediaId: 20 }), true)
   ]);
   assert.deepEqual(documents.get('users/u1').watchlist.map((item) => item.targetKey), ['movie:10', 'movie:20']);
 
@@ -548,7 +549,7 @@ test('UserBackend protects language, trims username, keeps concurrent preference
   assert.equal(documents.get('users/u1').language, 'fr-FR');
 
   await assert.rejects(userBackend.updateUser('ghost', { language: 'en-US' }), /User profile not found/);
-  await assert.rejects(userBackend.updatePreference('ghost', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 10 }), true), /User profile not found/);
+  await assert.rejects(userBackend.updatePreference('ghost', 'watchlist', createMediaReference({ mediaType: 'movie', mediaId: 10 }), true), /User profile not found/);
   assert.equal(documents.has('users/ghost'), false);
 
   const brokenBackend = new UserBackend({}, { getCollection: undefined });
@@ -575,8 +576,8 @@ test('UserRepository dedupes getUser, syncs media_stats on preference updates an
   assert.equal(second?.username, 'Alice');
 
   await Promise.all([
-    repository.changePreference('alice', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 550 }), true),
-    repository.changePreference('alice', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 680 }), true)
+    repository.changePreference('alice', 'watchlist', createMediaReference({ mediaType: 'movie', mediaId: 550 }), true),
+    repository.changePreference('alice', 'watchlist', createMediaReference({ mediaType: 'movie', mediaId: 680 }), true)
   ]);
   assert.deepEqual(documents.get('users/alice').watchlist.map((i) => i.targetKey), ['movie:550', 'movie:680']);
   assert.deepEqual(documents.get('media_stats/movie:550').watchlistedBy, ['alice']);
@@ -626,7 +627,7 @@ test('UserRepository handles IDB failure best-effort, ignores stale getUser over
   const raceRepo = new UserRepository(/** @type {any} */ (racingBackend), storage, { reviewRepository: reviewRepo });
   raceRepo.setOnlineOverride(true);
   const pendingRead = raceRepo.getUser('alice');
-  await raceRepo.changePreference('alice', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 550 }), true);
+  await raceRepo.changePreference('alice', 'watchlist', createMediaReference({ mediaType: 'movie', mediaId: 550 }), true);
   releaseRead();
   await pendingRead;
   assert.deepEqual((await storage.get(STORES.USERS, 'user:alice')).data.watchlist.map((i) => i.targetKey), ['movie:550']);
@@ -643,7 +644,7 @@ test('UserRepository handles IDB failure best-effort, ignores stale getUser over
   };
   const resilientRepo = new UserRepository(userBackend, /** @type {any} */ (failingStorage), { reviewRepository: reviewRepo });
   resilientRepo.setOnlineOverride(true);
-  const updated = await resilientRepo.changePreference('alice', 'watchlist', normalizeMediaReference({ mediaType: 'movie', mediaId: 680 }), true);
+  const updated = await resilientRepo.changePreference('alice', 'watchlist', createMediaReference({ mediaType: 'movie', mediaId: 680 }), true);
   assert.deepEqual(updated.watchlist.map((i) => i.targetKey), ['movie:550', 'movie:680']);
   assert.deepEqual(documents.get('media_stats/movie:680').watchlistedBy, ['alice']);
   const savedProfile = await resilientRepo.updateUser('alice', { language: 'en-US' });
@@ -655,70 +656,72 @@ test('review persistence stores full review objects, ratings, likes and serializ
   const repository = new ReviewRepository(reviews, storage);
   repository.setOnlineOverride(true);
   await storage.put(STORES.USERS, { cacheKey: 'user:alice', data: { uid: 'alice', reviews: [] } });
-  documents.set('media_stats/movie:42', { targetKey: 'movie:42', mediaType: 'movie', mediaId: 42, likedBy: ['alice'], ratingCount: 0, ratingSum: 0 });
-  const { review, stats, userReviews } = await repository.saveReview('alice', { targetKey: 'movie:42', rating: 4.5 });
+  documents.set('media_stats/movie:42', { targetKey: 'movie:42', mediaType: 'movie', mediaId: 42, ratingCount: 0, ratingSum: 0 });
+  const { review, stats, userReviews } = await repository.saveReview('alice', { ...buildMediaReference('movie', 42), rating: 4.5 });
   assert.deepEqual(documents.get(`media_reviews/${review.id}`), { ...review });
   assert.deepEqual(userReviews, [{ ...review }]);
   assert.equal('liked' in userReviews[0], false);
   assert.equal(review.text, '', 'Review comments must be optional');
   assert.equal(stats.averageRating, 4.5);
-  assert.deepEqual(stats.likedBy, ['alice']);
+  assert.equal('likedBy' in stats, false);
+  assert.equal('id' in stats, false);
   assert.equal('averageRating' in documents.get('media_stats/movie:42'), false);
-  const updated = await repository.saveReview('alice', { mediaType: 'movie', mediaId: 42, rating: 4 });
+  const updated = await repository.saveReview('alice', { ...buildMediaReference('movie', 42), rating: 4 });
   assert.equal(updated.stats.ratingCount, 1);
   assert.equal(updated.stats.averageRating, 4);
-  assert.deepEqual(updated.stats.likedBy, ['alice']);
-  await assert.rejects(repository.saveReview('alice', { mediaType: 'movie', mediaId: 43 }), /rating from 1 to 5/);
-  await assert.rejects(repository.saveReview('alice', { mediaType: 'movie', mediaId: 43, rating: 5.5 }), /rating from 1 to 5/);
+  await assert.rejects(repository.saveReview('alice', { ...buildMediaReference('movie', 43) }), /rating from 1 to 5/);
+  await assert.rejects(repository.saveReview('alice', { ...buildMediaReference('movie', 43), rating: 5.5 }), /rating from 1 to 5/);
   const seasonReview = await repository.saveReview('alice', {
-    mediaType: 'season',
-    mediaId: 42,
-    seasonNumber: 1,
+    ...buildMediaReference('season', 42, 1),
     rating: 4
   });
   assert.equal(seasonReview.review.targetKey, 'season:42:1');
   const episodeReview = await repository.saveReview('alice', {
-    mediaType: 'episode',
-    mediaId: 42,
-    seasonNumber: 1,
-    episodeNumber: 2,
+    ...buildMediaReference('episode', 42, 1, 2),
     rating: 4
   });
   assert.equal(episodeReview.review.targetKey, 'episode:42:1:2');
   const removed = await repository.removeReview('alice', review.id);
   assert.equal(removed.stats?.ratingCount, 0);
-  assert.deepEqual(removed.stats?.likedBy, ['alice']);
 });
 
 test('media stats reuse the requested target and preserve stored ratings on a preference update', async () => {
   const { reviews, documents } = socialFixture();
-  const target = normalizeMediaReference('episode:1418:0:1');
+  const target = buildMediaReference('episode', 1418, 0, 1);
   const key = `media_stats/${target.targetKey}`;
   documents.set(key, { ratingCount: 2, ratingSum: 7, watchlistedBy: ['bob'] });
 
-  const before = await reviews.getMediaStats(target.targetKey);
+  const before = await reviews.getMediaStats(target);
   const stats = await reviews.syncMediaPreference('alice', target, 'watchlist', true);
   assert.equal(before.targetKey, target.targetKey);
   assert.deepEqual(before.watchlistedBy, ['bob']);
   assert.deepEqual(stats.watchlistedBy, ['bob', 'alice']);
   assert.equal(stats.averageRating, 3.5);
-  assert.deepEqual(documents.get(key), { ...stats, ...target });
+  assert.deepEqual(documents.get(key), {
+    ...stats,
+    targetKey: target.targetKey,
+    mediaType: target.mediaType,
+    mediaId: target.mediaId,
+    seasonNumber: target.seasonNumber,
+    episodeNumber: target.episodeNumber
+  });
 });
 
-test('review writes validate rating, reject non-canonical media types and never recreate deleted users', async () => {
+test('review writes validate rating, require targetKey and never recreate deleted users', async () => {
   const { reviews, counters, documents } = socialFixture();
-  const input = { uid: 'alice', mediaId: 42 };
-  await assert.rejects(reviews.saveReview({ ...input, rating: 6 }), /rating from 1 to 5/);
+  const target = buildMediaReference('tv', 42);
+  await assert.rejects(reviews.saveReview({ uid: 'alice', ...target, rating: 6 }), /rating from 1 to 5/);
   assert.equal(counters.reads, 0);
-  await assert.rejects(reviews.saveReview({ ...input, mediaType: 'series', rating: 4 }), /Unsupported media type/);
-  const { review } = await reviews.saveReview({ ...input, mediaType: 'tv', rating: 4 });
+  await assert.rejects(reviews.saveReview({ uid: 'alice', mediaType: 'series', mediaId: 42, rating: 4 }), /review\.targetKey is required/);
+  assert.throws(() => buildMediaReference('series', 42), /Unsupported media type/);
+  const { review } = await reviews.saveReview({ uid: 'alice', ...target, rating: 4 });
   assert.equal(review.targetKey, 'tv:42');
   assert.equal(documents.has('users/alice'), false);
 });
 
 test('review edits recover missing or empty stats and only the author can delete', async () => {
   const { reviews, documents } = socialFixture();
-  const input = { uid: 'alice', targetKey: 'movie:42', rating: 4 };
+  const input = { uid: 'alice', ...buildMediaReference('movie', 42), rating: 4 };
   const { review } = await reviews.saveReview(input);
   const key = 'media_stats/movie:42';
   documents.delete(key);
@@ -744,10 +747,10 @@ test('review transactions preserve concurrent likes and remote users.reviews wit
   repository.setOnlineOverride(true);
   documents.set('users/alice', { uid: 'alice', reviews: [] });
 
-  const first = await repository.saveReview('alice', { mediaType: 'movie', mediaId: 10, rating: 4 });
+  const first = await repository.saveReview('alice', { ...buildMediaReference('movie', 10), rating: 4 });
   // Empty local user cache must never drop existing remote references on save or remove.
   await storage.delete(STORES.USERS, 'user:alice');
-  const second = await repository.saveReview('alice', { mediaType: 'movie', mediaId: 20, rating: 5 });
+  const second = await repository.saveReview('alice', { ...buildMediaReference('movie', 20), rating: 5 });
   assert.equal(documents.get('users/alice').reviews.length, 2);
   assert.equal(second.userReviews.length, 2);
 
@@ -762,11 +765,11 @@ test('review transactions preserve concurrent likes and remote users.reviews wit
   assert.deepEqual(documents.get(`media_reviews/${second.review.id}`).likes, ['u1', 'u2']);
 });
 
-test('User normalizes Firestore timestamps into serializable ISO strings', () => {
+test('User preserves ISO timestamps directly without conversion helpers', () => {
   const user = new User({
     uid: 'alice',
-    createdAt: { toDate: () => new Date('2026-01-02T03:04:05.000Z') },
-    updatedAt: { seconds: 1767323045 }
+    createdAt: '2026-01-02T03:04:05.000Z',
+    updatedAt: '2026-01-02T03:04:05.000Z'
   });
   assert.equal(user.createdAt, '2026-01-02T03:04:05.000Z');
   assert.equal(user.updatedAt, '2026-01-02T03:04:05.000Z');
@@ -847,12 +850,12 @@ test('social user search and requests run online-only without local fallback or 
 
   const resilientReviews = new ReviewRepository(reviews, /** @type {any} */ (failingStorage));
   resilientReviews.setOnlineOverride(true);
-  const savedReview = await resilientReviews.saveReview('alice', { mediaType: 'movie', mediaId: 99, rating: 5 });
+  const savedReview = await resilientReviews.saveReview('alice', { ...buildMediaReference('movie', 99), rating: 5 });
   assert.equal(savedReview.review.targetKey, 'movie:99');
 
   const offlineReviews = new ReviewRepository(reviews, storage);
   offlineReviews.setOnlineOverride(false);
-  await assert.rejects(offlineReviews.getMediaStats('movie:404'), /Connettività assente/);
+  await assert.rejects(offlineReviews.getMediaStats(buildMediaReference('movie', 404)), /Connettività assente/);
 
   const failingRepo = new SocialRepository(
     /** @type {any} */ ({ getOutgoingFriendRequests: async () => { throw new Error('permission-denied'); } }),
@@ -869,7 +872,7 @@ test('media details fetch TMDB + Firestore in parallel, store community data sep
   documents.set('users/alice', { uid: 'alice', username: 'Alice', reviews: [] });
   const reviewRepo = new ReviewRepository(reviews, storage);
   reviewRepo.setOnlineOverride(true);
-  await reviewRepo.saveReview('alice', { mediaType: 'movie', mediaId: 550, rating: 4.5, text: 'Great film' });
+  await reviewRepo.saveReview('alice', { ...buildMediaReference('movie', 550), rating: 4.5, text: 'Great film' });
 
   let tmdbCalls = 0;
   let firestoreStatsCalls = 0;
@@ -913,7 +916,7 @@ test('media details fetch TMDB + Firestore in parallel, store community data sep
   assert.equal('reviews' in storedMovie.data, false);
 
   // 3. Review mutation + TTL cache hit refresh reflects updated stats/reviews with 0 TMDB and 0 Firestore reads.
-  await reviewRepo.saveReview('alice', { mediaType: 'movie', mediaId: 550, rating: 5, text: 'Updated' });
+  await reviewRepo.saveReview('alice', { ...buildMediaReference('movie', 550), rating: 5, text: 'Updated' });
   const refreshed = await movieRepo.getMovieDetails({ movieId: 550, language: 'it-IT' });
   assert.equal(tmdbCalls, 2);
   assert.equal(firestoreStatsCalls, 1);
@@ -928,4 +931,51 @@ test('media details fetch TMDB + Firestore in parallel, store community data sep
   assert.equal(offline.stats?.averageRating, 5);
   assert.equal(offline.reviews?.[0]?.text, 'Updated');
   await assert.rejects(movieRepo.getMovieDetails({ movieId: 999, language: 'it-IT' }), /Connettività assente/);
+});
+
+test('series details aggregate tv, season and episode reviews while excluding same-ID movie reviews across online, TTL hit and offline', async () => {
+  const { storage, reviews, documents } = socialFixture();
+  documents.set('users/alice', { uid: 'alice', username: 'Alice', reviews: [] });
+  const reviewRepo = new ReviewRepository(reviews, storage);
+  reviewRepo.setOnlineOverride(true);
+  await reviewRepo.saveReview('alice', { ...buildMediaReference('movie', 550), rating: 3, text: 'Movie review same ID' });
+  await reviewRepo.saveReview('alice', { ...buildMediaReference('tv', 550), rating: 4, text: 'Series review' });
+  await reviewRepo.saveReview('alice', { ...buildMediaReference('season', 550, 1), rating: 4.5, text: 'Season 1 review' });
+  await reviewRepo.saveReview('alice', { ...buildMediaReference('episode', 550, 1, 2), rating: 5, text: 'Episode review' });
+
+  let seriesCalls = 0;
+  const fakeApi = {
+    getTvSeriesDetails: async (seriesId) => {
+      seriesCalls += 1;
+      return { id: Number(seriesId), name: 'Series 550', overview: 'Overview' };
+    }
+  };
+  const seriesBackend = new SeriesBackend(/** @type {any} */ (fakeApi), reviews);
+  const seriesRepo = new SeriesRepository(seriesBackend, storage);
+  seriesRepo.setOnlineOverride(true);
+
+  const onlineSeries = await seriesRepo.getSeriesDetails({ seriesId: 550, language: 'it-IT' });
+  assert.equal(seriesCalls, 1);
+  assert.deepEqual(
+    onlineSeries.reviews?.map((r) => r.targetKey).sort(),
+    ['episode:550:1:2', 'season:550:1', 'tv:550']
+  );
+
+  // TTL hit recomposes all non-movie reviews from STORES.REVIEWS mediaId index.
+  const cachedSeries = await seriesRepo.getSeriesDetails({ seriesId: 550, language: 'it-IT' });
+  assert.equal(seriesCalls, 1);
+  assert.deepEqual(
+    cachedSeries.reviews?.map((r) => r.targetKey).sort(),
+    ['episode:550:1:2', 'season:550:1', 'tv:550']
+  );
+
+  // Offline recomposition preserves tv + season + episode reviews without leaking movie:550.
+  seriesRepo.setOnlineOverride(false);
+  const offlineSeries = await seriesRepo.getSeriesDetails({ seriesId: 550, language: 'it-IT' });
+  assert.deepEqual(
+    offlineSeries.reviews?.map((r) => r.targetKey).sort(),
+    ['episode:550:1:2', 'season:550:1', 'tv:550']
+  );
+  const movieRecords = await storage.getByIndex(STORES.REVIEWS, 'targetKey', 'movie:550');
+  assert.equal(movieRecords.length, 1);
 });

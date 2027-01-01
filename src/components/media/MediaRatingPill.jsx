@@ -6,19 +6,12 @@ import CountUp from '../reactbits/CountUp/CountUp.jsx';
 const cameosIconUrl = new URL('../../assets/app-icon.svg', import.meta.url).href;
 const tmdbIconUrl = new URL('../../assets/tmdb_icon.png', import.meta.url).href;
 
-/**
- * MediaRatingPill
- * Badge pill riutilizzabile per valutazione media e numero di voti.
- * @param {Object} props
- * @param {'tmdb'|'cameos'} props.source
- * @param {number|string} [props.rating=0]
- * @param {number} [props.voteCount=0]
- * @returns {import('react').ReactElement}
- */
+// Pill con valutazione media e numero di voti (sorgente TMDB o Cameos).
 export default function MediaRatingPill({
   source,
   rating = 0,
-  voteCount = 0
+  voteCount = 0,
+  className = ''
 }) {
   const { t, langKey } = useTranslation();
   const isCameos = source === 'cameos';
@@ -37,7 +30,7 @@ export default function MediaRatingPill({
 
   return (
     <span
-      className={`badge rounded-pill fw-bold d-inline-flex align-items-center gap-1 gap-sm-2 shadow-sm media-overview-rating-badge is-${source}`}
+      className={`badge rounded-pill fw-bold d-inline-flex align-items-center gap-1 gap-sm-2 shadow-sm media-overview-rating-badge is-${source}${className ? ` ${className}` : ''}`}
       aria-label={accessibleText}
       title={accessibleText}
     >
@@ -72,5 +65,6 @@ export default function MediaRatingPill({
 MediaRatingPill.propTypes = {
   source: PropTypes.oneOf(['tmdb', 'cameos']).isRequired,
   rating: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
-  voteCount: PropTypes.number
+  voteCount: PropTypes.number,
+  className: PropTypes.string
 };

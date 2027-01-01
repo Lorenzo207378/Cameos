@@ -5,14 +5,8 @@ import MediaRatingPill from './MediaRatingPill.jsx';
 import '../../css/media/mediaOverview.css';
 import '../../css/common/mediaIconButton.css';
 
-/**
- * MediaOverview
- * Overview, genres, and TMDb + Cameos rating pills for a Movie, Series, or Episode model.
- * @param {Object} props
- * @param {Object} props.media
- * @returns {import('react').ReactElement|null}
- */
-export default function MediaOverview({ media }) {
+// Trama, generi e voti TMDB/Cameos per film, serie o episodio.
+export default function MediaOverview({ media, className = '' }) {
   const { t, langKey, formatTranslation } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
@@ -31,7 +25,7 @@ export default function MediaOverview({ media }) {
   const genres = isEpisode ? [] : media.getGenres(langKey);
 
   return (
-    <div className={`glass-card rounded-4 p-3 p-md-4 shadow-sm position-relative media-overview-card ${isCollapsed ? 'media-overview-collapsed' : ''}`.trim()}>
+    <div className={`glass-card rounded-4 p-3 p-md-4 shadow-sm position-relative media-overview-card${isCollapsed ? ' media-overview-collapsed' : ''}${className ? ` ${className}` : ''}`}>
       <button
         type="button"
         onClick={() => setIsCollapsed((prev) => !prev)}
@@ -118,5 +112,6 @@ export default function MediaOverview({ media }) {
 }
 
 MediaOverview.propTypes = {
-  media: PropTypes.object.isRequired
+  media: PropTypes.object.isRequired,
+  className: PropTypes.string
 };

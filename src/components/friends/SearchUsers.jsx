@@ -6,19 +6,8 @@ import SearchBar from '../navbar/SearchBar.jsx';
 import FriendAvatar from './FriendAvatar.jsx';
 import '../../css/components/navbar.css';
 
-/**
- * SearchUsers
- * Pannello di ricerca utenti e relative azioni social.
- * Condiviso tra colonna destra desktop/tablet di `Friends.jsx` e pagina dedicata `SearchFriends.jsx`.
- * @param {Object} props
- * @param {import('../../viewmodel/social/SocialViewModel.js').SocialViewModelState} props.social
- * @param {(query: string) => void} props.onSearch
- * @param {(uid: string) => void} props.onSend
- * @param {(requestId: string) => void} props.onCancel
- * @param {(uid: string) => void} props.onRemoveFriend
- * @returns {import('react').JSX.Element}
- */
-export default function SearchUsers({ social, onSearch, onSend, onCancel, onRemoveFriend }) {
+// Pannello di ricerca utenti condiviso tra Friends e SearchFriends.
+export default function SearchUsers({ social, onSearch, onSend, onCancel, onRemoveFriend, className = '' }) {
   const { t } = useTranslation();
   const {
     searchResults, isSearching, searchError, searchQuery,
@@ -34,7 +23,7 @@ export default function SearchUsers({ social, onSearch, onSend, onCancel, onRemo
   };
 
   return (
-    <aside className="friends-search-panel d-flex flex-column w-100 h-100">
+    <aside className={`friends-search-panel d-flex flex-column${className ? ` ${className}` : ''}`}>
       <div className="friends-search-header d-none d-md-flex align-items-center gap-2 flex-shrink-0 pb-2 mb-2">
         <i className="bi bi-search text-success" aria-hidden="true" />
         <h2 className="friends-search-title mb-0">{t('social.searchUsersHeading')}</h2>
@@ -46,9 +35,8 @@ export default function SearchUsers({ social, onSearch, onSend, onCancel, onRemo
           onChange={handleQueryChange}
           onSearch={onSearch}
           onClear={() => handleQueryChange('')}
-          showFilter={false}
           placeholder={t('social.unifiedSearchPlaceholder')}
-          className="friends-searchbar"
+          className="friends-searchbar flex-shrink-0"
           submitDisabled={!trimmedQuery || (isSearching && showResults)}
         />
 
@@ -72,7 +60,7 @@ export default function SearchUsers({ social, onSearch, onSend, onCancel, onRemo
               </div>
             ) : searchResults.length > 0 ? (
               <div className="d-flex flex-column gap-2">
-                {searchResults.map(/** @returns {import('react').JSX.Element} */ (u) => {
+                {searchResults.map((u) => {
                   const isFriend = friendsProfiles.some((f) => f.uid === u.uid);
                   const hasIncoming = !isFriend && incomingRequests.some((req) => req.fromUid === u.uid);
                   const pendingOutgoing = !isFriend && !hasIncoming
@@ -90,6 +78,7 @@ export default function SearchUsers({ social, onSearch, onSend, onCancel, onRemo
                           name={u.username || u.email || u.uid}
                           seed={u.uid}
                           size="sm"
+                          className="flex-shrink-0"
                         />
                         <span className="fw-semibold text-single-line friend-card-name min-w-0">
                           {u.username || u.uid}
@@ -158,5 +147,6 @@ SearchUsers.propTypes = {
   onSearch: PropTypes.func.isRequired,
   onSend: PropTypes.func.isRequired,
   onCancel: PropTypes.func.isRequired,
-  onRemoveFriend: PropTypes.func.isRequired
+  onRemoveFriend: PropTypes.func.isRequired,
+  className: PropTypes.string
 };

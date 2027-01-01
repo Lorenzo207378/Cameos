@@ -129,6 +129,9 @@
 }
 
 .actor-header-alias-pill {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: clamp(0.625rem, 1.4vw, 0.72rem) !important;
   padding: 0.2rem 0.5rem !important;
   font-weight: 500;

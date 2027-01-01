@@ -2,7 +2,7 @@
 
 Documentazione tecnica della pagina [TVSeriesDetail.jsx](file:///C:/GitHub_Repositories/Cameos/src/pages/TVSeriesDetail.jsx), responsabile della scheda di dettaglio di una serie TV e della guida interattiva alle sue stagioni ed episodi (`/series/:id`, `/series/:id/season/:seasonNumber` e `/series/:id?season=N`).
 
-I modelli `series` e `selectedSeason` ricevono già [statistiche e recensioni Cameos](../repository-and-cache.md#dettaglio-del-media-e-dati-cameos) sulle proprietà `stats` e `reviews` (`tv:<id>` e `season:<id>:<seasonNumber>`), condivise tra lingue in IndexedDB.
+I modelli `series` e `selectedSeason` ricevono già [statistiche e recensioni Cameos](../repository-and-cache.md#dettaglio-del-media-e-dati-cameos) sulle proprietà `stats` e `reviews`. Per la serie (`tv:<id>`), `reviews` aggrega tutte le recensioni di serie, stagioni ed episodi (`mediaId == <id>` e `mediaType !== 'movie'`), condivise tra lingue in IndexedDB (indice `mediaId` su `STORES.REVIEWS`, DB v5).
 
 ---
 
@@ -16,7 +16,7 @@ La pagina applica rigorosamente l'architettura **MVVM unidirezionale** (`View ->
 flowchart LR
     View["TVSeriesDetail.jsx (View)"] --> SVM["SeriesViewModel\n(sharedSeriesVM)"]
     View --> CVM["CameoViewModel\n(getSeriesCastAndCameos sincrono)"]
-    Seasons["TVSeasonsSection / TVEpisodeCard"] --> SVM
+    Seasons["TVSeasonsSection / TVEpisodeCard"]
 
     SVM --> SRepo["SeriesRepository\n(SERIES / SEASONS / EPISODES, TTL 5m)"]
 
@@ -28,13 +28,14 @@ flowchart LR
     API --> TMDB[("TMDB API v3\n/tv/{id}, /season/{n}, /episode/{e}")]
 ```
 
-Al mount su `/series/:id`, `TVSeriesDetail.jsx` coordina **due flussi di rete indipendenti**, **una derivazione sincrona in memoria** e **un arricchimento episodio on-demand**:
+Al mount su `/series/:id`, `TVSeriesDetail.jsx` coordina **due flussi di rete indipendenti** e **due derivazioni sincrone in memoria**:
 
-1. **Dettagli completi della serie (`selectedSeries`)**: `SeriesViewModel.loadSeriesDetails({ seriesId: id, appendAggregateCredits: true, language: normalizedLang })` esegue **1 GET** verso `/tv/{id}?append_to_response=aggregate_credits,watch/providers,videos,recommendations,similar,images&include_image_language=<lang>,null&include_video_language=<lang>,en,null` nella lingua attiva (`normalizedLang`) e restituisce un modello [Series](file:///C:/GitHub_Repositories/Cameos/src/models/Series.js) comprensivo di cast aggregato (`total_episode_count`, `roles`), crew, provider streaming, immagini, trailer e liste grezze di `recommendations` e `similar`.
+1. **Dettagli completi della serie (`selectedSeries`)**: `SeriesViewModel.loadSeriesDetails({ seriesId: id, appendAggregateCredits: true, language: normalizedLang })` esegue **1 GET** verso `/tv/{id}?append_to_response=aggregate_credits,watch/providers,videos,recommendations,similar,images&include_image_language=<lang>,null&include_video_language=<lang>,en,null` nella lingua attiva (`normalizedLang`), accompagnata in parallelo da `ReviewBackend.getMediaStats(tv:<id>)` e `ReviewBackend.getSeriesReviews(<id>)` (che aggrega serie, stagioni ed episodi escludendo film con lo stesso ID), restituendo un modello [Series](file:///C:/GitHub_Repositories/Cameos/src/models/Series.js).
 2. **Stagione attiva (`selectedSeason`)**: `SeriesViewModel.loadSeasonDetails({ seriesId: id, seasonNumber: activeSeasonNumber, appendAggregateCredits: true, language: normalizedLang })` esegue **1 GET** verso `/tv/{id}/season/{n}` nella lingua attiva producendo un modello [Season](file:///C:/GitHub_Repositories/Cameos/src/models/Season.js) con episodi e trailer di stagione nella lingua richiesta. Parte subito in parallelo per stagione `1`; per `?season=N` con `N > 1` attende `series` per validare `totalSeasons` e fare clamping sicuro a `1` se fuori intervallo.
 3. **Cast disgiunto e camei della serie (`cast`, `cameos`)**: invece di lanciare una seconda GET su `/tv/{id}` (`loadSeriesCameos`), la View delega a `CameoViewModel.getSeriesCastAndCameos(series, { language: normalizedLang })` → `extractSeriesCameos` → `extractCameosFromSeriesCast` ([CameoViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/cameos/CameoViewModel.js)) e riceve `{ cast, cameos }` già disgiunti via `excludeCameosFromCast`. Garantisce **0 richieste HTTP aggiuntive**, **0 filtraggio nella View** e disponibilità offline garantita insieme alla serie nella lingua attiva.
-4. **Arricchimento singolo episodio (on-demand)**: espandendo una [TVEpisodeCard](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVEpisodeCard.jsx) priva di `airDate` o `voteAverage` (o al cambio lingua su una card espansa con dettagli on-demand), `TVSeasonsSection` delega a `SeriesViewModel.loadEpisodeDetails(...)` per recuperare `runtime`, `airDate`, `voteAverage` e testi completi dell'episodio nella lingua attiva.
-5. **Carosello "Potrebbe interessarti anche" (`relatedSeries`)**: derivato in memoria tramite `SeriesViewModel.getRelatedSeries(series)` ([SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js), [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/MediaCatalogViewModel.js)) unendo `recommendations` e `similar` nell'ordine TMDB con deduplica per `id` e filtro `isExcludedMedia`, quindi renderizzato via [MediaCarousel](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCarousel.jsx) (`type="tv"`) subito dopo `CameoCarousel` e prima di `ReviewSection` con **0 chiamate extra**, auto-hide se vuoto e cache offline inclusa nel record `STORES.SERIES`.
+4. **Carosello "Potrebbe interessarti anche" (`relatedSeries`)**: derivato in memoria tramite `SeriesViewModel.getRelatedSeries(series)` ([SeriesViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/series/SeriesViewModel.js), [MediaCatalogViewModel.js](file:///C:/GitHub_Repositories/Cameos/src/viewmodel/base/MediaCatalogViewModel.js)) unendo `recommendations` e `similar` nell'ordine TMDB con deduplica per `id` e filtro `isExcludedMedia`, quindi renderizzato via [MediaCarousel](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCarousel.jsx) (`type="tv"`) subito dopo `CameoCarousel` e prima di `ReviewSection` con **0 chiamate extra**, auto-hide se vuoto e cache offline inclusa nel record `STORES.SERIES`.
+
+> Le card [TVEpisodeCard](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVEpisodeCard.jsx) non eseguono più fetch supplementari all'espansione: mostrano esclusivamente i dati restituiti dalla stagione. I dettagli completi dell'episodio vengono caricati soltanto aprendo la pagina dettaglio episodio (`TVSeriesEpisodeDetail.jsx`).
 
 ---
 
@@ -130,11 +131,11 @@ flowchart TD
     Grid --> Right["col-lg-4: MediaDetail (scheda tecnica + poster)"]
     Content --> MobileModal["MediaProvidersSection (isModal, solo mobile)"]
     Content --> Seasons["TVSeasonsSection (selezione stagioni + trailer + episodi + box/icone preferenze stagione)"]
-    Content --> SeasonReviews["ReviewSection (stagione attiva)"]
     Content --> Cast["CastCarousel (cast filtrato senza camei)"]
     Content --> Crew["CrewCredits (directors, writers, creators)"]
     Content --> Cameos["CameoCarousel (cameos derivati)"]
-    Content --> Reviews["ReviewSection (serie)"]
+    Content --> Related["MediaCarousel (serie correlate)"]
+    Content --> Reviews["ReviewSection (serie + stagioni + episodi aggregati)"]
 ```
 
 #### Stati di visualizzazione
@@ -164,9 +165,9 @@ flowchart TD
 
 #### Hook chiave nei componenti figli TV
 
-- **`TVSeasonSelection`** ([TVSeasonSelection.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVSeasonSelection.jsx)): usa `useLayoutEffect` su `[updatePillGeometry, seasonsCount, langKey, needsNavigation]` + `ResizeObserver` per calcolare quante pillole intere entrano nello spazio disponibile senza mai tagliarne una a metà (espandendole uniformemente lungo l'intera lunghezza della lista episodi dentro margini orizzontali simmetrici quando serve navigazione, anche al cambio lingua `Stagione` ↔ `Season`), `position-relative` sul track + `useEffect` per centrare orizzontalmente la stagione attiva e cleanup del timer `scrollTimerRef`.
-- **`SeasonSelectionDropDown`** ([SeasonSelectionDropDown.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/SeasonSelectionDropDown.jsx)): usa `useId()` per collegare trigger (`aria-controls`) e `role="listbox"`, `useEffect` per chiusura su click esterno e `Escape` (ripristinando il focus sul trigger).
-- **`TVEpisodeCard`** ([TVEpisodeCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVEpisodeCard.jsx)): gestisce stato `isExpanded` + `detailsState` (`{ lang, data }`) on-demand (ricaricando i dettagli nella nuova lingua se la card è espansa al cambio `normalizedLang`), `mountedRef`/`fetchingLangRef` per evitare aggiornamenti post-unmount o fetch doppi, memoizza `episodePreferenceTarget` (`MediaPreferencesBar` montata solo quando espansa), delega la formattazione a `resolveEpisodeView` (helper interno in [TVEpisodeCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVEpisodeCard.jsx)) e usa `scrollIntoView({ block: 'nearest', behavior: 'smooth' })` per mantenere in vista la card espansa nello scroll container.
+- **`TVSeasonSelection`** ([TVSeasonSelection.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVSeasonSelection.jsx)): usa `useLayoutEffect` su `[updatePillGeometry, seasonsCount, langKey, needsNavigation]` + `ResizeObserver` con formula diretta per `visibleCount` per calcolare quante pillole intere entrano nello spazio disponibile senza tagliarne nessuna a metà (espandendole uniformemente lungo l'intera lunghezza della lista episodi dentro margini orizzontali simmetrici quando serve navigazione), `position-relative` sul track + `useEffect` per centrare orizzontalmente la stagione attiva e `onScroll` diretto senza timer di fallback.
+- **`SeasonSelectionDropDown`** ([SeasonSelectionDropDown.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/SeasonSelectionDropDown.jsx)): delega a `useDropdownMenu` (ID listbox, click esterno, `Escape`, navigazione frecce) ed evita di richiamare `onSelectSeason` se si riseleziona la stagione già attiva.
+- **`TVEpisodeCard`** ([TVEpisodeCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVEpisodeCard.jsx)): componente puramente presentazionale sui dati già presenti nell'istanza `Episode` della stagione (`isExpanded`, `cardRef` per `scrollIntoView({ block: 'nearest', behavior: 'smooth' })` sull'ultimo episodio, zero fetch supplementari, `<MediaPreferencesBar target={episode} />` diretto, link dettaglio montato solo quando espansa).
 
 ---
 
@@ -186,19 +187,23 @@ flowchart TD
 | `onRetry` | `() => void` | `undefined` | Azione del pulsante `common.retry` in stato errore |
 | `className` | `string` | `''` | Classi esterne di spaziatura (`"mb-5"` da `TVSeriesDetail`) |
 
-#### 2. `TVSeasonSelection` ([TVSeasonSelection.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVSeasonSelection.jsx)) e `SeasonSelectionDropDown` ([SeasonSelectionDropDown.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/SeasonSelectionDropDown.jsx))
+#### 2. `TVSeasonSelection` ([TVSeasonSelection.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVSeasonSelection.jsx))
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
 | `seasonsCount` | `number` *(req)* | — | Numero totale di stagioni da esporre |
-| `selectedSeasonNumber` | `number` | `1` | Stagione attualmente evidenziata (`aria-pressed` / `aria-selected`) |
+| `selectedSeasonNumber` | `number` | `1` | Stagione attualmente evidenziata (`aria-pressed`) |
 | `onSelectSeason` | `(seasonNumber: number) => void` *(req)* | — | Callback selezione stagione |
 | `className` | `string` | `''` | Classi extra sul contenitore |
 
-#### 3. `TVEpisodeCard` ([TVEpisodeCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVEpisodeCard.jsx))
+#### 3. `SeasonSelectionDropDown` ([SeasonSelectionDropDown.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/SeasonSelectionDropDown.jsx))
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
-| `episode` | `Episode \| Object \| null` | — | Modello episodio (se assente ritorna `null`) |
-| `seriesId` | `number \| string` | `undefined` | Fallback ID serie per link e fetch dettagli |
-| `seasonNumber` | `number \| string` | `undefined` | Fallback numero stagione per link e fetch dettagli |
-| `defaultExpanded` | `boolean` | `false` | Se `true`, monta espansa e carica subito i dettagli mancanti |
-| `onLoadEpisodeDetails` | `(params: Object) => Promise<Episode \| null>` | `undefined` | Azione ViewModel per arricchire l'episodio alla prima espansione |
+| `seasonsCount` | `number` *(req)* | — | Numero totale di stagioni da esporre |
+| `selectedSeasonNumber` | `number` *(req)* | — | Stagione attualmente evidenziata (`aria-selected`) |
+| `onSelectSeason` | `(seasonNumber: number) => void` *(req)* | — | Callback selezione stagione (ignorata se già attiva) |
+
+#### 4. `TVEpisodeCard` ([TVEpisodeCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/tv/TVEpisodeCard.jsx))
+| Prop | Tipo | Default | Ruolo |
+| :--- | :--- | :--- | :--- |
+| `episode` | `Episode \| Object` *(req)* | — | Modello episodio normalizzato da `Season` |
+| `className` | `string` | `''` | Classi spaziali esterne (`"w-100"` da `TVSeasonsSection`) |

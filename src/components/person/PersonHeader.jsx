@@ -6,17 +6,9 @@ import CountUp from '../reactbits/CountUp/CountUp.jsx';
 import GlareHover from '../reactbits/GlareHover.jsx';
 import '../../css/actor/actorHeader.css';
 
-/**
- * PersonHeader
- * Intestazione profilo persona con immagine, metadati anagrafici, popolarità e alias.
- * @param {Object} props
- * @param {Object|null} props.person
- * @param {() => void} [props.onGoBack]
- * @param {string} [props.className='']
- * @returns {import('react').ReactElement|null}
- */
+// Intestazione della scheda persona con foto, dati anagrafici, popolarità e alias.
 export default function PersonHeader({ person, onGoBack, className = '' }) {
-  const { t, langKey, language, formatTranslation } = useTranslation();
+  const { t, normalizedLang, formatTranslation } = useTranslation();
   if (!person) return null;
 
   const profileSrc = person.getProfileUrl('h632');
@@ -36,34 +28,27 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
     Creator: t('detail.creation')
   };
 
-  const formattedBirthday = person.birthday ? formatDate(person.birthday, language || langKey) : null;
+  const formattedBirthday = person.birthday ? formatDate(person.birthday, normalizedLang) : null;
   const age = (isAlive && person.birthday) ? calculateAge(person.birthday) : null;
-  const [popularityPrefix, popularitySuffix = ''] = formatTranslation(t('actor.popularity'), {
-    value: '__COUNT__'
-  }).split('__COUNT__');
-  /** @type {string[]} */
-  const aliases = Array.isArray(person.alsoKnownAs)
-    ? [...new Set(person.alsoKnownAs.map((alias) => String(alias || '').trim()).filter(Boolean))].slice(0, 4)
-    : [];
+  const popularityLabel = t('actor.popularity');
+  const aliases = [...new Set(person.alsoKnownAs.map((alias) => String(alias || '').trim()).filter(Boolean))].slice(0, 4);
 
   return (
-    <section className={`actor-header w-100 ${className}`.trim()}>
+    <section className={`actor-header${className ? ` ${className}` : ''}`}>
       {/* HEADER PROFILO ATTORE */}
       <div className="actor-header-layout">
         <div className="actor-header-top-bar">
-          {onGoBack && (
-            <div className="actor-header-nav">
-              <button
-                type="button"
-                onClick={onGoBack}
-                className="btn btn-dark rounded-circle d-flex align-items-center justify-content-center back-btn m-0 flex-shrink-0"
-                aria-label={t('detail.goBack')}
-                title={t('detail.goBack')}
-              >
-                <i className="bi bi-arrow-left text-white" aria-hidden="true" />
-              </button>
-            </div>
-          )}
+          <div className="actor-header-nav">
+            <button
+              type="button"
+              onClick={onGoBack}
+              className="btn btn-dark rounded-circle d-flex align-items-center justify-content-center back-btn m-0 flex-shrink-0"
+              aria-label={t('detail.goBack')}
+              title={t('detail.goBack')}
+            >
+              <i className="bi bi-arrow-left text-white" aria-hidden="true" />
+            </button>
+          </div>
 
           {/* DATI: PILLS (DIPARTIMENTO, STATO, POPOLARITA) */}
           <div className="actor-header-pills d-flex align-items-center justify-content-end justify-content-md-start ms-auto ms-md-0 mb-md-1 flex-wrap">
@@ -75,11 +60,10 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
             </span>
             {person.popularity > 0 && (
               <span className="badge rounded-pill bg-warning text-dark fw-bold">
-                <span className="d-none d-sm-inline">{popularityPrefix}</span>
-                <span className="visually-hidden d-sm-none">{popularityPrefix}</span>
+                <span className="d-none d-sm-inline">{popularityLabel}: </span>
+                <span className="visually-hidden d-sm-none">{popularityLabel}: </span>
                 <i className="bi bi-star-fill me-1 d-inline d-sm-none" aria-hidden="true" />
                 <CountUp to={person.popularity} decimals={1} duration={2.1} delay={0.25} trigger="view" />
-                {popularitySuffix && <span className="d-none d-sm-inline">{popularitySuffix}</span>}
               </span>
             )}
           </div>
@@ -94,11 +78,9 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
               width="100%"
               height="100%"
               borderRadius="inherit"
-              borderColor="transparent"
               glareColor="#10b981"
               glareOpacity={0.2}
               glareSize={40}
-              transitionDuration={650}
               className="w-100 h-100 d-block"
             >
               <img
@@ -161,6 +143,6 @@ export default function PersonHeader({ person, onGoBack, className = '' }) {
 
 PersonHeader.propTypes = {
   person: PropTypes.object,
-  onGoBack: PropTypes.func,
+  onGoBack: PropTypes.func.isRequired,
   className: PropTypes.string
 };

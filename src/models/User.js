@@ -1,5 +1,3 @@
-import { normalizeTimestamp } from '../utils/formatters/itemFormatters.js';
-
 export const PREFERENCE_FIELDS = Object.freeze(['watchlist', 'favorites', 'watched']);
 
 /**
@@ -17,11 +15,14 @@ export class User {
     this.photoURL = data.photoURL || null;
     this.language = data.language || 'it-IT';
     this.friends = Array.isArray(data.friends) ? [...data.friends] : [];
+    /** @type {Array<import('../utils/media/mediaReference.js').MediaReference>} */
     this.watchlist = Array.isArray(data.watchlist) ? [...data.watchlist] : [];
+    /** @type {Array<import('../utils/media/mediaReference.js').MediaReference>} */
     this.favorites = Array.isArray(data.favorites) ? [...data.favorites] : [];
+    /** @type {Array<import('../utils/media/mediaReference.js').MediaReference>} */
     this.watched = Array.isArray(data.watched) ? [...data.watched] : [];
     this.reviews = Array.isArray(data.reviews) ? [...data.reviews] : [];
-    this.createdAt = normalizeTimestamp(data.createdAt);
-    this.updatedAt = normalizeTimestamp(data.updatedAt);
+    this.createdAt = data.createdAt || null;
+    this.updatedAt = data.updatedAt || null;
   }
 }

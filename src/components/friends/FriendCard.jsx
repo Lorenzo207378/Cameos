@@ -6,7 +6,6 @@ import GlareHover from '../reactbits/GlareHover.jsx';
 import FriendAvatar from './FriendAvatar.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 
-/** @type {Record<'friend'|'incoming'|'outgoing', { cardClass: string, ring: 'auto'|'amber'|'muted', glare: string, subtitleClass: string, dismissClass: string, dismissIcon: string }>} */
 const VARIANT_CONFIG = {
   friend: {
     cardClass: '',
@@ -34,20 +33,7 @@ const VARIANT_CONFIG = {
   }
 };
 
-/**
- * FriendCard
- * Scheda Crew Pass riutilizzabile per amici, richieste ricevute e richieste inviate.
- * @param {Object} props
- * @param {string|null} [props.uid]
- * @param {string} props.name
- * @param {string|null} [props.photoURL]
- * @param {string} [props.subtitle]
- * @param {'friend'|'incoming'|'outgoing'} [props.variant='friend']
- * @param {() => (void|Promise<any>)} props.onDismiss
- * @param {() => (void|Promise<any>)} [props.onAccept]
- * @param {boolean} props.disabled
- * @returns {import('react').JSX.Element}
- */
+// Card riutilizzabile per amici, richieste ricevute e richieste inviate.
 export default function FriendCard({
   uid,
   name,
@@ -56,7 +42,8 @@ export default function FriendCard({
   variant = 'friend',
   onDismiss,
   onAccept,
-  disabled
+  disabled,
+  className = ''
 }) {
   const { t, formatTranslation } = useTranslation();
   const config = VARIANT_CONFIG[variant];
@@ -74,7 +61,7 @@ export default function FriendCard({
       glareOpacity={0.22}
       glareSize={28}
       borderRadius="1rem"
-      className="friend-ticket-glare w-100"
+      className={`friend-ticket-glare${className ? ` ${className}` : ''}`}
     >
       <div
         className={`friend-ticket-card ${config.cardClass} ${profileTo ? 'friends-card-clickable' : ''} position-relative text-white d-flex align-items-stretch w-100 h-100`.trim()}
@@ -161,5 +148,6 @@ FriendCard.propTypes = {
   variant: PropTypes.oneOf(['friend', 'incoming', 'outgoing']),
   onDismiss: PropTypes.func.isRequired,
   onAccept: PropTypes.func,
-  disabled: PropTypes.bool.isRequired
+  disabled: PropTypes.bool.isRequired,
+  className: PropTypes.string
 };

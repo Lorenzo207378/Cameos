@@ -8,8 +8,7 @@ try {
 
 import { IndexedDBService, STORES } from '../src/storage/IndexedDBService.js';
 import { BaseRepository } from '../src/repository/base/BaseRepository.js';
-import { MovieViewModel } from '../src/viewmodel/movies/MovieViewModel.js';
-import { SeriesViewModel } from '../src/viewmodel/series/SeriesViewModel.js';
+import { ProfileMediaViewModel } from '../src/viewmodel/profile/ProfileMediaViewModel.js';
 import { SeriesRepository } from '../src/repository/series/SeriesRepository.js';
 import { MovieRepository } from '../src/repository/movies/MovieRepository.js';
 import { PersonRepository } from '../src/repository/person/PersonRepository.js';
@@ -31,7 +30,7 @@ import { Cameo } from '../src/models/Cameo.js';
 import { FriendRequest } from '../src/models/FriendRequest.js';
 import { Review } from '../src/models/Review.js';
 import { MediaStats } from '../src/models/MediaStats.js';
-import { normalizeMediaReference } from '../src/utils/media/mediaReference.js';
+import { buildMediaReference, createMediaReference } from '../src/utils/media/mediaReference.js';
 
 /**
  * Lightweight W3C-compliant IDBFactory mock to test the native IndexedDB code path
@@ -67,6 +66,9 @@ function createMockIDBFactory() {
                   keyPath,
                   records,
                   indexes,
+                  indexNames: {
+                    contains: (indexName) => indexes.has(indexName)
+                  },
                   createIndex(indexName, keyPathSpec, options = {}) {
                     indexes.set(indexName, { indexName, keyPathSpec, options });
                   }
@@ -424,15 +426,15 @@ async function main() {
 
   // Lightweight Media Preferences (only IDs/keys stored in User, no full Movie/Series objects)
   await userRepo.updateUser('uid_test_1', { language: 'it-IT' });
-  const movieTarget = normalizeMediaReference(movieDetails);
-  const seriesTarget = normalizeMediaReference(seriesDetails);
+  const movieTarget = createMediaReference(movieDetails);
+  const seriesTarget = createMediaReference(seriesDetails);
   await userRepo.changePreference('uid_test_1', 'watchlist', movieTarget, true);
-  const seasonReference = normalizeMediaReference({ mediaType: 'season', seriesId: 1418, seasonNumber: 3 });
+  const seasonReference = createMediaReference({ mediaType: 'season', seriesId: 1418, seasonNumber: 3 });
   await userRepo.changePreference('uid_test_1', 'watchlist', seasonReference, true);
   await userRepo.changePreference('uid_test_1', 'favorites', seriesTarget, true);
   await userRepo.changePreference('uid_test_1', 'favorites', seasonReference, true);
   await userRepo.changePreference('uid_test_1', 'watched', seasonReference, true);
-  const episodeReference = normalizeMediaReference({
+  const episodeReference = createMediaReference({
     mediaType: 'episode',
     seriesId: 1418,
     seasonNumber: 3,
@@ -465,41 +467,34 @@ async function main() {
   assert.equal(firestoreUser.favorites[2].mediaType, 'episode');
   assert.equal(firestoreUser.watched[1].mediaType, 'episode');
 
-  // On-demand hydration of lightweight IDs via MovieViewModel and SeriesViewModel
-  const movieVm = new MovieViewModel(movieRepo, { language: 'it-IT' });
-  const seriesVm = new SeriesViewModel(seriesRepo, { language: 'it-IT' });
-  const movieWatchlist = updatedUserAfterPrefs.watchlist.filter((ref) => ref.mediaType === 'movie');
-  const episodeWatchlist = updatedUserAfterPrefs.watchlist.filter((ref) => ref.mediaType === 'episode');
-  const hydratedMovies = await movieVm.loadMoviesFromRefs('profile:uid_test_1:watchlist:movie', movieWatchlist, { language: 'it-IT' });
-  assert.ok(hydratedMovies[0] instanceof Movie, 'Resolved movie reference must be Movie instance');
-  assert.equal(hydratedMovies[0].id, 299534);
+  // Hydrate the same mixed collections as the profile pages.
+  const profileVm = new ProfileMediaViewModel({ movies: movieRepo, series: seriesRepo });
+  const loadCollection = (name) => profileVm.loadMediaFromRefs(
+    'profile:uid_test_1:' + name + ':all', updatedUserAfterPrefs[name]
+  );
+  const watchlist = await loadCollection('watchlist');
+  const favorites = await loadCollection('favorites');
+  const watched = await loadCollection('watched');
+  for (const [name, items] of Object.entries({ watchlist, favorites, watched })) {
+    assert.deepEqual(items.map(item => createMediaReference(item).targetKey),
+      updatedUserAfterPrefs[name].map(ref => ref.targetKey));
+    assert.ok(items.every(item => !item.resolutionError), name + ' must resolve every saved reference');
+  }
+  assert.ok(watchlist[0] instanceof Movie, 'Resolved movie reference must be Movie instance');
+  assert.equal(watchlist[0].id, 299534);
+  assert.equal(watchlist[2].name, offlineEpisode.name);
+  assert.ok(watchlist[2].seriesName, 'Resolved episode must carry parent series name');
+  assert.equal(favorites[2].name, offlineEpisode.name);
+  assert.equal(watched[0].name, seasonDetails.name);
+  assert.equal(watched[1].name, offlineEpisode.name);
 
-  const hydratedEpisodes = await seriesVm.loadSeriesMediaFromRefs('profile:uid_test_1:watchlist:episode', episodeWatchlist, { language: 'it-IT' });
-  assert.equal(normalizeMediaReference(hydratedEpisodes[0]).targetKey, episodeWatchlist[0].targetKey);
-  assert.equal(hydratedEpisodes[0].name, offlineEpisode.name);
-  assert.ok(Boolean(hydratedEpisodes[0].seriesName), 'Resolved episode must carry parent series name');
-
-  const favEpisodes = updatedUserAfterPrefs.favorites.filter((ref) => ref.mediaType === 'episode');
-  const hydratedFavorites = await seriesVm.loadSeriesMediaFromRefs('profile:uid_test_1:favorites:episode', favEpisodes, { language: 'it-IT' });
-  assert.equal(normalizeMediaReference(hydratedFavorites[0]).targetKey, favEpisodes[0].targetKey);
-  assert.equal(hydratedFavorites[0].name, offlineEpisode.name);
-
-  const watchedSeasons = updatedUserAfterPrefs.watched.filter((ref) => ref.mediaType === 'season');
-  const watchedEpisodes = updatedUserAfterPrefs.watched.filter((ref) => ref.mediaType === 'episode');
-  const hydratedWatchedSeasons = await seriesVm.loadSeriesMediaFromRefs('profile:uid_test_1:watched:season', watchedSeasons, { language: 'it-IT' });
-  const hydratedWatchedEpisodes = await seriesVm.loadSeriesMediaFromRefs('profile:uid_test_1:watched:episode', watchedEpisodes, { language: 'it-IT' });
-  assert.equal(normalizeMediaReference(hydratedWatchedSeasons[0]).targetKey, watchedSeasons[0].targetKey);
-  assert.equal(normalizeMediaReference(hydratedWatchedEpisodes[0]).targetKey, watchedEpisodes[0].targetKey);
-  assert.equal(hydratedWatchedSeasons[0].name, seasonDetails.name);
-  assert.equal(hydratedWatchedEpisodes[0].name, offlineEpisode.name);
-
-  const partialSeriesVm = new SeriesViewModel(/** @type {any} */ ({
+  const partialSeriesVm = new ProfileMediaViewModel({ series: {
     getEpisodeDetails: async () => {
       throw new Error('Episode details unavailable in test');
     },
     getSeriesDetails: async () => null
-  }), { language: 'it-IT' });
-  const partialEpisodes = await partialSeriesVm.loadSeriesMediaFromRefs(
+  } });
+  const partialEpisodes = await partialSeriesVm.loadMediaFromRefs(
     'profile:uid_partial:watchlist:episode',
     [episodeReference],
     { language: 'it-IT' }
@@ -510,7 +505,7 @@ async function main() {
   assert.match(partialEpisodes[0].resolutionError, /Episode details unavailable in test/);
 
   // Graceful fallback when parent series lookup fails while episode succeeds
-  const episodeFallbackVm = new SeriesViewModel(/** @type {any} */ ({
+  const episodeFallbackVm = new ProfileMediaViewModel({ series: {
     getEpisodeDetails: async ({ seriesId, seasonNumber, episodeNumber }) => new Episode({
       id: 777,
       seriesId,
@@ -521,8 +516,8 @@ async function main() {
     getSeriesDetails: async () => {
       throw new Error('Parent series unavailable offline');
     }
-  }), { language: 'it-IT' });
-  const [episodeWithoutSeries] = await episodeFallbackVm.loadSeriesMediaFromRefs(
+  } });
+  const [episodeWithoutSeries] = await episodeFallbackVm.loadMediaFromRefs(
     'profile:uid_fallback:watchlist:episode',
     [episodeReference],
     { language: 'it-IT' }
@@ -630,8 +625,7 @@ async function main() {
 
   // Ratings and optional reviews are supported for movies, TV series, seasons and episodes.
   const { review: movieReview } = await reviewRepo.saveReview('uid_test_1', {
-    mediaType: 'movie',
-    mediaId: 299534,
+    ...buildMediaReference('movie', 299534),
     rating: 4.5,
     text: 'Finale epico!'
   });
@@ -639,26 +633,20 @@ async function main() {
   assert.equal(movieReview.targetKey, 'movie:299534');
 
   const { review: seriesReview } = await reviewRepo.saveReview('uid_test_1', {
-    mediaType: 'tv',
-    mediaId: 1418,
+    ...buildMediaReference('tv', 1418),
     rating: 5
   });
   assert.equal(seriesReview.targetKey, 'tv:1418');
   assert.equal(seriesReview.text, '', 'A rating must be saved without requiring a comment');
 
   const { review: seasonReview } = await reviewRepo.saveReview('uid_test_1', {
-    mediaType: 'season',
-    mediaId: 1418,
-    seasonNumber: 3,
+    ...buildMediaReference('season', 1418, 3),
     rating: 4
   });
   assert.equal(seasonReview.targetKey, 'season:1418:3');
 
   const { review: episodeReview } = await reviewRepo.saveReview('uid_test_1', {
-    mediaType: 'episode',
-    mediaId: 1418,
-    seasonNumber: 3,
-    episodeNumber: 16,
+    ...buildMediaReference('episode', 1418, 3, 16),
     rating: 5
   });
   assert.equal(episodeReview.targetKey, 'episode:1418:3:16');
@@ -668,7 +656,7 @@ async function main() {
   assert.equal(likedReview.likes.length, 1);
   assert.ok(likedReview.likes.includes('uid_friend_2'));
 
-  const mediaStats = await reviewRepo.getMediaStats({ mediaType: 'tv', mediaId: 1418 });
+  const mediaStats = await reviewRepo.getMediaStats(createMediaReference({ mediaType: 'tv', mediaId: 1418 }));
   assert.ok(mediaStats instanceof MediaStats, 'getMediaStats must return MediaStats domain model');
   assert.equal(mediaStats.averageRating, 5);
   console.log(`Recensioni e MediaStats verificate (TV stats: avg=${mediaStats.averageRating}).`);
@@ -680,7 +668,7 @@ async function main() {
   assert.equal(autologinOfflineUser.username, 'lorenzo_cameos');
 
   await assert.rejects(
-    () => userRepo.changePreference('uid_test_1', 'watchlist', normalizeMediaReference({ id: 550, mediaType: 'movie' }), true),
+    () => userRepo.changePreference('uid_test_1', 'watchlist', createMediaReference({ id: 550, mediaType: 'movie' }), true),
     /offline/i,
     'Offline preference write must reject'
   );

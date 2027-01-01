@@ -31,8 +31,6 @@
   color: rgba(255, 255, 255, 0.82) !important;
   white-space: pre-line;
   overflow-wrap: anywhere;
-  overflow: hidden;
-  transition: max-height 320ms var(--ios-ease-smooth, cubic-bezier(0.25, 1, 0.5, 1)), opacity 220ms ease;
 }
 
 .actor-biography-text.collapsed {
@@ -40,13 +38,12 @@
   -webkit-line-clamp: 3;
   line-clamp: 3;
   -webkit-box-orient: vertical;
-  max-height: 4.9em;
+  overflow: hidden;
 }
 
 .actor-biography-text.expanded {
   display: block;
   max-width: 82ch;
-  max-height: 75rem;
 }
 
 .actor-biography-toggle {

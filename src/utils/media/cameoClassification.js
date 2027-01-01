@@ -145,7 +145,6 @@ export function extractCameosFromSeriesCast(
         name: actor.name,
         profileUrl: actor.profileUrl,
         popularity: actor.popularity,
-        episodeCount,
         character: rawRoles.join(' / '),
         roles: actor.roles || [],
         mediaId,
@@ -192,17 +191,15 @@ function extractActorCareerCameos(person, { mediaType, minPopularity }) {
         id: credit.id,
         mediaId: credit.id,
         mediaType,
-        title,
         mediaTitle: title,
         name: personName,
         character: credit.character,
         ...(isMovie
-          ? { order: credit.order, releaseDate: credit.releaseDate || credit.release_date }
-          : { episodeCount, firstAirDate: credit.firstAirDate || credit.first_air_date }),
+          ? { releaseDate: credit.releaseDate || credit.release_date }
+          : { firstAirDate: credit.firstAirDate || credit.first_air_date }),
         posterUrl: normalizeImageUrl(credit.posterUrl, credit.poster_path, 'w500'),
         voteAverage: credit.voteAverage ?? credit.vote_average,
-        popularity: credit.popularity,
-        genreIds: credit.genre_ids || credit.genreIds || []
+        popularity: credit.popularity
       })
     );
   }

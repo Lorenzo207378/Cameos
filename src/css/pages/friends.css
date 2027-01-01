@@ -270,7 +270,6 @@
 }
 
 .navbar-search.friends-searchbar {
-  flex: 0 0 auto;
   width: 100%;
   border-radius: 0.9rem;
   background: rgba(16, 23, 32, 0.78);
@@ -293,8 +292,6 @@
 
 .friends-search-page .navbar-search.friends-searchbar {
   height: 2.75rem;
-  max-width: none;
-  margin-inline: 0;
   border-radius: 0.5rem;
 }
 

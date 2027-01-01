@@ -14,7 +14,7 @@ import {
 } from '../src/utils/media/cameoClassification.js';
 import { MOVIE_CATEGORY_CONFIG, SERIES_CATEGORY_CONFIG } from '../src/utils/media/mediaCategoryConfig.js';
 import * as mediaLabels from '../src/utils/media/mediaLabels.js';
-import { isMediaUpcoming, mediaKey, normalizeMediaMetrics, normalizeMediaReference } from '../src/utils/media/mediaReference.js';
+import { createMediaReference, isMediaUpcoming, mediaKey, normalizeMediaMetrics } from '../src/utils/media/mediaReference.js';
 import { Movie } from '../src/models/Movie.js';
 import { Series } from '../src/models/Series.js';
 import { Season } from '../src/models/Season.js';
@@ -196,15 +196,15 @@ test('route IDs and media keys accept only safe decimal integers', () => {
   for (const id of ['1e2', '0x10', '1.0', '+5', '9007199254740993', Number.MAX_SAFE_INTEGER + 1]) {
     assert.equal(isValidNumericParam(id), false);
     assert.throws(() => mediaKey('movie', id));
-    assert.throws(() => normalizeMediaReference(`tv:${id}`));
-    assert.throws(() => normalizeMediaReference(`episode:1418:0:${id}`));
+    assert.throws(() => createMediaReference({ mediaType: 'tv', mediaId: id }));
+    assert.throws(() => createMediaReference({ mediaType: 'episode', seriesId: 1418, seasonNumber: 0, episodeNumber: id }));
   }
   assert.equal(isValidNumericParam('00550'), true);
   assert.equal(mediaKey('episode', '01418', '0', '01'), 'episode:1418:0:1');
 });
 
-test('normalizeMediaReference validates canonical media types and numeric IDs strictly while preserving season/episode 0', () => {
-  assert.deepEqual(normalizeMediaReference('movie:299534'), {
+test('createMediaReference validates standard media types and numeric IDs strictly while preserving season/episode 0', () => {
+  assert.deepEqual(createMediaReference({ mediaType: 'movie', mediaId: 299534 }), {
     targetKey: 'movie:299534',
     id: 'movie:299534',
     mediaType: 'movie',
@@ -212,7 +212,7 @@ test('normalizeMediaReference validates canonical media types and numeric IDs st
     seasonNumber: null,
     episodeNumber: null
   });
-  assert.deepEqual(normalizeMediaReference('tv:1418'), {
+  assert.deepEqual(createMediaReference({ mediaType: 'tv', mediaId: 1418 }), {
     targetKey: 'tv:1418',
     id: 'tv:1418',
     mediaType: 'tv',
@@ -220,7 +220,7 @@ test('normalizeMediaReference validates canonical media types and numeric IDs st
     seasonNumber: null,
     episodeNumber: null
   });
-  assert.deepEqual(normalizeMediaReference('season:1418:0'), {
+  assert.deepEqual(createMediaReference({ mediaType: 'season', seriesId: 1418, seasonNumber: 0 }), {
     targetKey: 'season:1418:0',
     id: 'season:1418:0',
     mediaType: 'season',
@@ -228,7 +228,7 @@ test('normalizeMediaReference validates canonical media types and numeric IDs st
     seasonNumber: 0,
     episodeNumber: null
   });
-  assert.deepEqual(normalizeMediaReference('episode:1418:0:0'), {
+  assert.deepEqual(createMediaReference({ mediaType: 'episode', seriesId: 1418, seasonNumber: 0, episodeNumber: 0 }), {
     targetKey: 'episode:1418:0:0',
     id: 'episode:1418:0:0',
     mediaType: 'episode',
@@ -236,12 +236,12 @@ test('normalizeMediaReference validates canonical media types and numeric IDs st
     seasonNumber: 0,
     episodeNumber: 0
   });
-  assert.equal(normalizeMediaReference({ mediaType: 'movie', mediaId: '550' }).targetKey, 'movie:550');
-  assert.equal(normalizeMediaReference({ mediaType: 'episode', seriesId: '1418', seasonNumber: '0', episodeNumber: '1' }).targetKey, 'episode:1418:0:1');
-  assert.equal(normalizeMediaReference(new Movie({ id: 10, title: 'M' })).targetKey, 'movie:10');
-  assert.equal(normalizeMediaReference(new Series({ id: 20, name: 'S' })).targetKey, 'tv:20');
-  assert.equal(normalizeMediaReference(new Season({ seriesId: 20, seasonNumber: 0 })).targetKey, 'season:20:0');
-  assert.equal(normalizeMediaReference(new Episode({ seriesId: 20, seasonNumber: 1, episodeNumber: 2 })).targetKey, 'episode:20:1:2');
+  assert.equal(createMediaReference({ mediaType: 'movie', mediaId: '550' }).targetKey, 'movie:550');
+  assert.equal(createMediaReference({ mediaType: 'episode', seriesId: '1418', seasonNumber: '0', episodeNumber: '1' }).targetKey, 'episode:1418:0:1');
+  assert.equal(createMediaReference(new Movie({ id: 10, title: 'M' })).targetKey, 'movie:10');
+  assert.equal(createMediaReference(new Series({ id: 20, name: 'S' })).targetKey, 'tv:20');
+  assert.equal(createMediaReference(new Season({ seriesId: 20, seasonNumber: 0 })).targetKey, 'season:20:0');
+  assert.equal(createMediaReference(new Episode({ seriesId: 20, seasonNumber: 1, episodeNumber: 2 })).targetKey, 'episode:20:1:2');
 
   const invalidInputs = [
     null,
@@ -249,17 +249,7 @@ test('normalizeMediaReference validates canonical media types and numeric IDs st
     true,
     false,
     550,
-    '550',
-    '',
-    '   ',
-    'movie:0',
-    'movie:-1',
-    'series:1418',
-    'unknown:1',
-    'season:10',
-    'season:10:-1',
-    'episode:10:1',
-    'episode:10:1:-1',
+    'movie:550',
     { mediaType: 'series', mediaId: 1418 },
     { mediaType: 'unknown', mediaId: 1 },
     { mediaType: 'movie', mediaId: 0 },
@@ -273,6 +263,6 @@ test('normalizeMediaReference validates canonical media types and numeric IDs st
     { mediaType: 'episode', mediaId: 10, seasonNumber: 1 }
   ];
   for (const invalid of invalidInputs) {
-    assert.throws(() => normalizeMediaReference(/** @type {any} */ (invalid)), /Invalid|Unsupported|requires|must be/);
+    assert.throws(() => createMediaReference(/** @type {any} */ (invalid)), /Unsupported|requires|must be/);
   }
 });

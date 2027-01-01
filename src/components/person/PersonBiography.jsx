@@ -3,27 +3,22 @@ import { useId, useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import '../../css/actor/actorBiography.css';
 
-/**
- * PersonBiography
- * Sezione espandibile con la biografia dell'attore/personaggio.
- * @param {Object} props
- * @param {Object|null} props.person
- * @param {string} [props.className='']
- * @returns {import('react').ReactElement|null}
- */
+// Sezione espandibile con la biografia della persona.
 export default function PersonBiography({ person, className = '' }) {
   const { t } = useTranslation();
   const [isBioExpanded, setIsBioExpanded] = useState(false);
   const bioId = useId();
   if (!person) return null;
 
+  const hasBiography = Boolean(person.biography);
   const bioText = person.biography || t('detail.bioUnavailable');
-  const isExpandable = Boolean(person.biography && person.biography.length > 120);
+  const isExpandable = hasBiography && person.biography.length > 120;
+  const isCollapsed = isExpandable && !isBioExpanded;
 
   return (
-    <section className={`glass-card rounded-4 actor-biography-card ${className}`.trim()}>
+    <section className={`glass-card rounded-4 actor-biography-card${className ? ` ${className}` : ''}`}>
       <h2 className="actor-biography-title text-white fw-bold mb-2">{t('detail.biographyTitle')}</h2>
-      <p id={bioId} className={`actor-biography-text text-white-50 mb-2 ${isBioExpanded ? 'expanded' : 'collapsed'}`}>
+      <p id={bioId} className={`actor-biography-text text-white-50 mb-2 ${isCollapsed ? 'collapsed' : 'expanded'}`}>
         {bioText}
       </p>
       {isExpandable && (

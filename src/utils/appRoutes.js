@@ -39,7 +39,7 @@ const ROUTE_PATTERNS = {
 
 /**
  * Mappa centralizzata delle route dell'applicazione:
- * URL statici + patterns + builder basati su `generatePath` + helper di match canonici.
+ * URL statici + patterns + builder basati su `generatePath` + helper di match standard.
  */
 export const APP_ROUTES = {
   ...STATIC_ROUTES,

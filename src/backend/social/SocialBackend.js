@@ -151,7 +151,7 @@ export class SocialBackend {
 
       const senderFriends = uniqueStrings([...(senderDoc.friends || []), request.toUid]);
       const recipientFriends = uniqueStrings([...(recipientDoc.friends || []), request.fromUid]);
-      const updatedAt = this.adapter.timestamp();
+      const updatedAt = new Date().toISOString();
 
       tx.setDocument(USERS_COLLECTION, request.fromUid, { friends: senderFriends, updatedAt }, { merge: true });
       tx.setDocument(USERS_COLLECTION, request.toUid, { friends: recipientFriends, updatedAt }, { merge: true });
@@ -164,9 +164,9 @@ export class SocialBackend {
         senderFriends,
         senderProfile: new User({
           uid: request.fromUid,
-          username: senderDoc.username || request.fromUsername || request.fromUid,
+          username: senderDoc.username,
           email: senderDoc.email || null,
-          photoURL: senderDoc.photoURL || request.fromPhotoURL || null,
+          photoURL: senderDoc.photoURL || null,
           friends: senderFriends
         })
       };
@@ -215,7 +215,7 @@ export class SocialBackend {
       /** @type {string[]} */
       const updatedUserFriends = (userDoc?.friends || []).filter((id) => id !== normalizedFriendUid);
       const updatedFriendFriends = (friendDoc?.friends || []).filter((id) => id !== uid);
-      const updatedAt = this.adapter.timestamp();
+      const updatedAt = new Date().toISOString();
 
       if (userDoc) {
         tx.setDocument(USERS_COLLECTION, uid, { friends: updatedUserFriends, updatedAt }, { merge: true });

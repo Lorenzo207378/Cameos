@@ -4,22 +4,10 @@ import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { Link } from 'react-router-dom';
 import '../../css/common/text.css';
 
-const FLIP_SPRING = ({ type: 'spring', duration: 0.72, bounce: 0.12 });
-const INSTANT_FLIP = ({ duration: 0 });
+const FLIP_SPRING = { type: 'spring', duration: 0.72, bounce: 0.12 };
+const INSTANT_FLIP = { duration: 0 };
 
-/**
- * TrendingMediaCardMain
- * Card centrale attiva per il contenuto principale in tendenza nel carousel (780px x 440px),
- * con flip 3D spring (motion/react) tra fronte (badge, titolo, pulsante dettagli) e retro scuro (titolo, trama, link dettagli).
- *
- * @param {Object} props
- * @param {Object<string, *>} props.media - Dati di presentazione del contenuto multimediale
- * @param {number} props.rank - Posizione in classifica (1-based)
- * @param {string} [props.slideDirection=''] - Direzione animazione slider ('next' | 'prev' | '')
- * @param {boolean} [props.isFlipped=false] - Mostra il retro della card con la trama completa
- * @param {() => void} [props.onToggleFlip] - Alterna fronte e retro della card
- * @param {import('react').AnimationEventHandler<HTMLElement>} [props.onAnimationEnd] - Callback al termine dell'animazione
- */
+// Card centrale dello slider trend con flip 3D tra copertina e trama.
 export default function TrendingMediaCardMain({
   media,
   rank,
@@ -66,7 +54,7 @@ export default function TrendingMediaCardMain({
         >
           <div
             className={`trending-card-backdrop ${media.backdropSrc ? 'has-backdrop' : ''}`}
-            style={media.backdropSrc ? /** @type {import('react').CSSProperties} */ ({ '--card-backdrop-img': `url("${media.backdropSrc}")` }) : undefined}
+            style={media.backdropSrc ? { '--card-backdrop-img': `url("${media.backdropSrc}")` } : undefined}
           />
 
           <div className="position-relative z-2 d-flex flex-column justify-content-between trending-card-content">

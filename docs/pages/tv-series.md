@@ -206,8 +206,7 @@ Slider Hero con rotazione automatica ogni 7 s (pausa su hover, `onFocus`/`onBlur
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
 | `items` | `Array<Movie\|Series>` | `[]` | Lista serie trending (max 10) |
-| `type` | `'movie' \| 'tv'` | `'movie'` | Passato come `'tv'` in `TVSeries.jsx` |
-| `className` | `string` | `''` | Classi extra (`"mb-3"`) |
+| `className` | `string` | `''` | Classi spaziali esterne (`"mb-3"` in `TVSeries.jsx`) |
 | `loading` | `boolean` | `false` | Mostra shimmer con `data-catalog-loading` quando `items` è vuoto (`!feedLoaded`) |
 | `error` | `Error \| string \| object \| null` | `null` | Mostra stato errore `role="alert"` quando `items` è vuoto (`seriesError`) |
 | `onRetry` | `() => void` | `undefined` | Azione del pulsante `common.retry` (`handleRetryTrending`) |
@@ -233,8 +232,9 @@ Slider Hero con rotazione automatica ogni 7 s (pausa su hover, `onFocus`/`onBlur
 | `isLoadingMore` | `boolean` | `false` | Mostra `.carousel-loading` in coda e blocca duplicati |
 | `loading` | `boolean` | `false` | Mostra 8 card skeleton con `data-catalog-loading` quando `items` è vuoto |
 | `error` | `Error \| string \| object \| null` | `null` | Mostra un avviso `role="alert"` e «Riprova», mantenendo visibili le card già caricate. |
+| `className` | `string` | `''` | Classi spaziali esterne sul carosello (`"mb-3 mb-md-4"` in `TVSeries.jsx`) |
 
 - **Figli interni e isolamento render (React Compiler)**: grazie a **React Compiler** ([react-compiler.md](file:///C:/GitHub_Repositories/Cameos/docs/react-compiler.md)) e alla costante `EMPTY_ITEMS` condivisa in [mediaCategoryPresentation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js), `MediaCarousel`, `MediaCard` e `TrendingMediaCardSlider` mantengono il normale `export default function` senza wrapper `React.memo` manuali: il `loadMore` di una categoria ri-renderizza solo il `Carousel` e le card interessate, con `0` re-render sugli altri 12 `Carousel`, sulle loro `MediaCard` e sullo slider Hero.
   - `Carousel` ([Carousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/Carousel.jsx)): props `{ header, children, itemCount, className, headerClassName, trackClassName, previousLabel, nextLabel, onLoadMore, hasMore, isLoadingMore }`.
   - `CarouselHeading` ([CarouselHeading.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/CarouselHeading.jsx)): props `{ title, subtitle, as='h3', className, subtitleClassName='text-success', titleLink }`.
-  - `MediaCard` ([MediaCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCard.jsx)): props `{ item, type='movie', upcoming=false, showType=false, variant='default', role=null }`. Con `type="tv"` risolve `names`/`posterUrl` nella lingua attiva con `srcSet` responsive (`buildTmdbSrcSet`: `w185`/`w342`/`w500` per poster o `w185`/`w300`/`w780` per still), mostra `numberOfSeasons` o anno di `firstAirDate` e — per le serie di ritorno nel carosello `upcoming` (`upcomingSeason.seasonNumber > 1`) — renderizza il badge `.media-card-upcoming-season` usando il titolo stagione personalizzato se presente oppure `formatTranslation(t('detail.seasonLabel'), { number: upcomingSeason.seasonNumber })` quando `upcomingSeason.name` è `null`.
+  - `MediaCard` ([MediaCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCard.jsx)): props `{ item, upcoming=false, showType=false, showRating=true, role=null, className='' }`. Risolve `name`/`posterUrl` nella lingua attiva con `srcSet` responsive (`buildTmdbSrcSet`: `w185`/`w342`/`w500` per poster o `w185`/`w300`/`w780` per still), mostra `numberOfSeasons` o anno di `firstAirDate` e — per le serie di ritorno nel carosello `upcoming` (`upcomingSeason.seasonNumber > 1`) — renderizza il badge `.media-card-upcoming-season` usando il titolo stagione personalizzato se presente oppure `formatTranslation(t('detail.seasonLabel'), { number: upcomingSeason.seasonNumber })` quando `upcomingSeason.name` è `null`.

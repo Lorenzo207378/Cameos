@@ -229,7 +229,7 @@ export class UserRepository extends BaseRepository {
    * Solo online: aggiorna Firestore in transazione, poi cache locale e contatori `media_stats`.
    * @param {string} uid
    * @param {'watchlist'|'favorites'|'watched'} listName
-   * @param {{ targetKey: string, id: string, mediaType: string, mediaId: number, seasonNumber: number|null, episodeNumber: number|null }} target
+   * @param {import('../../utils/media/mediaReference.js').MediaReference} target
    * @param {boolean} isAdded
    * @returns {Promise<User>}
    */

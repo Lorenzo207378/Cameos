@@ -185,8 +185,7 @@ Slider Hero con rotazione automatica ogni 7 s (in pausa su hover, focus tastiera
 | Prop | Tipo | Default | Ruolo |
 | :--- | :--- | :--- | :--- |
 | `items` | `Array<Movie\|Series>` | `[]` | Lista titoli trending (troncata a max 10) |
-| `type` | `'movie' \| 'tv'` | `'movie'` | Determina route di dettaglio, getter titolo e badge stagioni/anno |
-| `className` | `string` | `''` | Classi extra (`"mb-3"` in `Movies.jsx`) |
+| `className` | `string` | `''` | Classi spaziali esterne (`"mb-3"` in `Movies.jsx`) |
 | `loading` | `boolean` | `false` | Mostra placeholder shimmer con `data-catalog-loading` quando `items` è vuoto |
 | `error` | `Error \| string \| object \| null` | `null` | Mostra stato errore `role="alert"` quando `items` è vuoto |
 | `onRetry` | `() => void` | `undefined` | Se fornito insieme a `error`, mostra il pulsante `common.retry` |
@@ -212,8 +211,9 @@ Slider Hero con rotazione automatica ogni 7 s (in pausa su hover, focus tastiera
 | `isLoadingMore` | `boolean` | `false` | Mostra lo spinner `.carousel-loading` in coda e blocca richieste duplicate |
 | `loading` | `boolean` | `false` | Mostra 8 card skeleton con `data-catalog-loading` quando `items` è vuoto |
 | `error` | `Error \| string \| object \| null` | `null` | Mostra un avviso `role="alert"` e «Riprova», mantenendo visibili le card già caricate. |
+| `className` | `string` | `''` | Classi spaziali esterne sul carosello (`"mb-3 mb-md-4"` in `Movies.jsx`) |
 
 - **Figli interni e isolamento render (React Compiler)**: grazie a **React Compiler** ([react-compiler.md](file:///C:/GitHub_Repositories/Cameos/docs/react-compiler.md)) e alla costante `EMPTY_ITEMS` condivisa in [mediaCategoryPresentation.js](file:///C:/GitHub_Repositories/Cameos/src/utils/media/mediaCategoryPresentation.js), `MediaCarousel`, `MediaCard` e `TrendingMediaCardSlider` mantengono il normale `export default function` senza wrapper `React.memo` manuali. Combinati con `loadMoreByCategory` / `retryByCategory` stabili e `mergeCategoryPatch` nel ViewModel, il `loadMore` di un carosello ri-renderizza **esclusivamente** il `Carousel` e le card della categoria attiva, lasciando a `0` re-render gli altri 13 `Carousel`, le loro `MediaCard` e lo slider Hero.
   - `Carousel` ([Carousel.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/Carousel.jsx)): props `{ header, children, itemCount, className, headerClassName, trackClassName, previousLabel, nextLabel, onLoadMore, hasMore, isLoadingMore }`.
   - `CarouselHeading` ([CarouselHeading.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/CarouselHeading.jsx)): props `{ title, subtitle, as='h3', className, subtitleClassName='text-success', titleLink }`.
-  - `MediaCard` ([MediaCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCard.jsx)): props `{ item, type='movie', upcoming=false, showType=false, variant='default', role=null }`. Risolve titolo e poster localizzati nella lingua corrente (`langKey`) con `srcSet` responsive (`buildTmdbSrcSet`: `w185`/`w342`/`w500`), `sizes`, `decoding="async"` e fallback su `IMAGE_PLACEHOLDERS.POSTER`.
+  - `MediaCard` ([MediaCard.jsx](file:///C:/GitHub_Repositories/Cameos/src/components/media/MediaCard.jsx)): props `{ item, upcoming=false, showType=false, showRating=true, role=null, className='' }`. Risolve titolo e poster nella lingua corrente con `srcSet` responsive (`buildTmdbSrcSet`: `w185`/`w342`/`w500`), `sizes`, `decoding="async"` e fallback su `IMAGE_PLACEHOLDERS.POSTER`.

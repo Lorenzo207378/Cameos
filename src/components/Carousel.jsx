@@ -2,17 +2,16 @@ import PropTypes from 'prop-types';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useCarouselNavigation } from '../utils/use/useCarouselNavigation.js';
 import '../css/common/carouselControls.css';
-import '../css/common/text.css';
 
 /**
- * Shared layout, scrolling and navigation for horizontal carousels.
+ * Layout, scorrimento e controlli di navigazione condivisi dai caroselli orizzontali.
  * @param {Object} props
- * @param {import('react').ReactNode} [props.header]
+ * @param {import('react').ReactNode} props.header
  * @param {import('react').ReactNode} props.children
  * @param {number} props.itemCount
- * @param {string} [props.className]
- * @param {string} [props.headerClassName]
- * @param {string} [props.trackClassName]
+ * @param {string} [props.className='']
+ * @param {string} [props.headerClassName='align-items-center mb-3']
+ * @param {string} [props.trackClassName='']
  * @param {string} [props.previousLabel]
  * @param {string} [props.nextLabel]
  * @param {() => *} [props.onLoadMore]
@@ -26,9 +25,9 @@ export default function Carousel({
   className = '',
   headerClassName = 'align-items-center mb-3',
   trackClassName = '',
-  previousLabel = undefined,
-  nextLabel = undefined,
-  onLoadMore = undefined,
+  previousLabel,
+  nextLabel,
+  onLoadMore,
   hasMore = false,
   isLoadingMore = false
 }) {
@@ -42,7 +41,7 @@ export default function Carousel({
   const buttonClassName = 'rounded-circle d-flex align-items-center justify-content-center carousel-nav-btn';
 
   return (
-    <section className={`responsive-carousel ${className}`}>
+    <section className={`responsive-carousel ${className}`.trim()}>
       <div className={`carousel-header d-flex justify-content-between ${headerClassName}`}>
         {header}
         <div className="carousel-navigation d-flex">
@@ -53,7 +52,7 @@ export default function Carousel({
             disabled={!canScrollLeft}
             aria-label={previousLabel ?? t('carousels.scrollLeft')}
           >
-            <i className="bi bi-chevron-left text-white" />
+            <i className="bi bi-chevron-left text-white" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -62,7 +61,7 @@ export default function Carousel({
             disabled={!canScrollRight && !canLoadMore}
             aria-label={nextLabel ?? t('carousels.scrollRight')}
           >
-            <i className="bi bi-chevron-right text-white" />
+            <i className="bi bi-chevron-right text-white" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -73,10 +72,11 @@ export default function Carousel({
       >
         {children}
         {isLoadingMore && (
-          <div className="d-flex flex-column align-items-center justify-content-center text-white-50 flex-shrink-0 carousel-loading">
-            <div className="spinner-border spinner-border-sm text-success mb-2" role="status">
-              <span className="visually-hidden">{t('common.loading')}</span>
-            </div>
+          <div
+            className="d-flex flex-column align-items-center justify-content-center text-white-50 flex-shrink-0 carousel-loading"
+            role="status"
+          >
+            <div className="spinner-border spinner-border-sm text-success mb-2" aria-hidden="true" />
             <span className="small fw-semibold">{t('common.loading')}</span>
           </div>
         )}
@@ -86,7 +86,7 @@ export default function Carousel({
 }
 
 Carousel.propTypes = {
-  header: PropTypes.node,
+  header: PropTypes.node.isRequired,
   children: PropTypes.node,
   itemCount: PropTypes.number.isRequired,
   className: PropTypes.string,

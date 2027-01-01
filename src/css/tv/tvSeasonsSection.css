@@ -53,12 +53,6 @@
   width: 100%;
 }
 
-.tv-season-preferences-box .media-preferences-bar,
-.tv-season-preferences-mobile .media-preferences-bar,
-.tv-episode-preferences .media-preferences-bar {
-  margin: 0 !important;
-}
-
 .tv-episode-preferences--mobile .media-preferences-bar {
   justify-content: flex-start;
   overflow: visible;
@@ -258,6 +252,15 @@
   }
 }
 
+/* ==========================================================================
+   Selezione Stagioni Desktop & Tablet (TVSeasonSelection)
+   ========================================================================== */
+.tv-season-trailer-box {
+  /* Mantiene larghezza e proporzioni 16:9 identiche anche quando la stagione non ha trailer */
+  width: min(100%, clamp(12.5rem, 18vw, 16.5rem));
+  aspect-ratio: 16 / 9;
+}
+
 @media (min-width: 768px) and (max-width: 1199.98px),
        (min-width: 768px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
   .tv-season-trailer-box {
@@ -267,18 +270,6 @@
   .tv-episode-still-container {
     width: clamp(7rem, 16vw, 9.5rem);
   }
-}
-
-/* ==========================================================================
-   Selezione Stagioni Desktop & Tablet (TVSeasonSelection)
-   ========================================================================== */
-.tv-season-trailer-box {
-  /* Mantiene larghezza e proporzioni 16:9 identiche anche quando la stagione non ha trailer */
-  width: min(100%, clamp(12.5rem, 18vw, 16.5rem));
-}
-
-.tv-season-trailer-slot {
-  aspect-ratio: 16 / 9;
 }
 
 .tv-season-selection-wrapper {

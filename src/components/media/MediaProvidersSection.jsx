@@ -7,20 +7,13 @@ import MediaProviders from './MediaProviders.jsx';
 import '../../css/media/mediaProvidersSection.css';
 import '../../css/common/mediaIconButton.css';
 
-/**
- * Watch providers section.
- * Renders provider blocks inline on desktop/tablet, or a trigger pill with a portaled modal on mobile.
- * @param {Object} props
- * @param {Object} props.media - Movie or Series model instance
- * @param {boolean} [props.isModal=false] - Whether to render as mobile trigger + overlay modal
- */
-export default function MediaProvidersSection({ media, isModal = false }) {
+// Sezione piattaforme streaming: inline su desktop/tablet, pulsante con modale su mobile.
+export default function MediaProvidersSection({ media, isModal = false, className = '' }) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const titleId = useId();
   const closeModal = () => setIsOpen(false);
   const dialogRef = useModal(Boolean(media) && isModal && isOpen, closeModal);
-  /** @type {Array<{ key: string, items: Array<import('../../models/WatchProvider.js').WatchProvider> }>} */
   const categories = media?.watchProviders || [];
 
   if (!media || (!isModal && !categories.length)) return null;
@@ -32,7 +25,6 @@ export default function MediaProvidersSection({ media, isModal = false }) {
     buy: { label: t('detail.buy'), badgeClass: 'bg-secondary' }
   };
 
-  /** @type {Array<import('react').JSX.Element>} */
   const providerBlocks = categories.map(({ key, items }) => (
     <MediaProviders
       key={key}
@@ -55,7 +47,7 @@ export default function MediaProvidersSection({ media, isModal = false }) {
           <span>{t('detail.platforms')}</span>
         </button>
 
-        {isOpen && typeof document !== 'undefined' && createPortal(
+        {isOpen && createPortal(
           <dialog ref={dialogRef} className="media-providers-modal-backdrop m-0 border-0 w-100 h-100 p-3" aria-labelledby={titleId}>
             <div className="media-providers-modal-card glass-card rounded-4 p-3 p-md-4 shadow-lg position-relative">
               <div className="d-flex justify-content-between align-items-center mb-3">
@@ -92,7 +84,7 @@ export default function MediaProvidersSection({ media, isModal = false }) {
   }
 
   return (
-    <div className="glass-card rounded-3 media-providers-section d-flex flex-column gap-1 media-providers-card">
+    <div className={`glass-card rounded-3 media-providers-section d-flex flex-column gap-1 media-providers-card${className ? ` ${className}` : ''}`}>
       {providerBlocks}
     </div>
   );
@@ -100,5 +92,6 @@ export default function MediaProvidersSection({ media, isModal = false }) {
 
 MediaProvidersSection.propTypes = {
   media: PropTypes.object,
-  isModal: PropTypes.bool
+  isModal: PropTypes.bool,
+  className: PropTypes.string
 };

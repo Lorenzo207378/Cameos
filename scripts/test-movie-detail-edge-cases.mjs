@@ -370,12 +370,13 @@ test('Movie cast and cameo extractors deduplicate repeated TMDB credits per acto
   const rawResult = extractCameosFromMovieCast(movie, { excludeMainCast: false });
   assert.deepEqual(rawResult.map((c) => c.id), [57755, 1001]);
   assert.equal(rawResult[0].character, 'Haymitch / Older Haymitch Abernathy');
-  assert.equal(rawResult[0].order, 8);
+  assert.equal('order' in rawResult[0], false);
   assert.equal(rawResult[0].isUncredited, false);
   assert.equal(rawResult[1].character, 'Austin Powers / Dr. Evil');
 
   assert.equal(movie.cast.filter((member) => member.id === 57755).length, 1);
   assert.equal(movie.cast.find((member) => member.id === 57755)?.character, 'Haymitch / Older Haymitch Abernathy');
+  assert.equal(movie.cast.find((member) => member.id === 57755)?.order, 8);
   assert.equal(movie.cast.find((member) => member.id === 1)?.order, 0);
   const movieVm = new MovieViewModel();
   const movieCameos = extractCameosFromMovieCast(movie, { excludeMainCast: true });

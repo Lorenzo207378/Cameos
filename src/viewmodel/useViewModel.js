@@ -3,6 +3,7 @@ import { SeriesViewModel } from './series/SeriesViewModel.js';
 import { MovieViewModel } from './movies/MovieViewModel.js';
 import { PersonViewModel } from './person/PersonViewModel.js';
 import { SearchViewModel } from './search/SearchViewModel.js';
+import { ProfileMediaViewModel } from './profile/ProfileMediaViewModel.js';
 import { UserViewModel } from './user/UserViewModel.js';
 import { AuthViewModel } from './auth/AuthViewModel.js';
 import { SocialViewModel } from './social/SocialViewModel.js';
@@ -127,6 +128,25 @@ export function usePersonViewModel({ language = 'it-IT', repository = undefined 
 export function useSearchViewModel({ language = 'it-IT', repositories = undefined } = {}) {
   return useViewModel(
     () => (repositories ? new SearchViewModel(repositories, { language }) : getSharedSearchViewModel({ language })),
+    { language }
+  );
+}
+
+/**
+ * @param {Object} [options={}]
+ * @param {string} [options.language='it-IT']
+ * @param {{ movies?: import('../repository/movies/MovieRepository.js').MovieRepository, series?: import('../repository/series/SeriesRepository.js').SeriesRepository }} [options.repositories]
+ * @param {boolean} [options.shared=false]
+ */
+export function useProfileMediaViewModel({
+  language = 'it-IT',
+  repositories = undefined,
+  shared = false
+} = {}) {
+  return useViewModel(
+    () => ((shared && !repositories)
+      ? getSharedInstance('profileMedia', () => new ProfileMediaViewModel(undefined, { language }))
+      : new ProfileMediaViewModel(repositories, { language })),
     { language }
   );
 }

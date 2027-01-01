@@ -116,7 +116,7 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
             >
               <i className="bi bi-arrow-left text-white" aria-hidden="true" />
             </button>
-            <MediaTrailerCard media={episode} />
+            <MediaTrailerCard media={episode} className="align-items-end" />
           </div>
 
           {/* HERO INFO DELL'EPISODIO (TITOLO IN BIANCO) */}
@@ -129,25 +129,23 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
           {/* SEZIONE INFORMAZIONI PRINCIPALI (OVERVIEW E DETTAGLIO) */}
           <section className="row g-3 g-md-4 mb-4 mb-md-5 align-items-start film-detail-info-section">
             <div className="col-12 col-lg-8">
-              <div className="mb-1 mb-md-3">
-                <MediaOverview media={episode} />
-              </div>
-              <MediaPreferencesBar target={episode} />
+              <MediaOverview media={episode} className="mb-1 mb-md-3" />
+              <MediaPreferencesBar target={episode} className="mt-2 mt-md-3 mb-1 mb-md-2" />
             </div>
             <div className="col-12 col-lg-4">
-              <MediaDetail media={episode} />
+              <MediaDetail media={episode} className="h-100" />
             </div>
           </section>
         </div>
 
         {/* CAROUSEL ATTORI */}
-        <CastCarousel cast={cast} title={t('cast.titleSimple')} />
+        <CastCarousel cast={cast} title={t('cast.titleSimple')} className="mb-3 mb-md-4" />
 
         {/* REGIA & SCENEGGIATURA */}
-        <CrewCredits directors={directors} writers={writers} />
+        <CrewCredits directors={directors} writers={writers} className="mb-4 mb-md-5" />
 
         {/* CAROUSEL CAMEO */}
-        <CameoCarousel cameos={cameos} />
+        <CameoCarousel cameos={cameos} className="mb-3 mb-md-4" />
 
         <ReviewSection
           media={episode}
@@ -155,6 +153,7 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
           onRefresh={refreshEpisode}
           collapsible
           title={`${t('reviews.sectionTitle')} - ${episodeTitle} (${formatTranslation(t('detail.seasonLabel'), { number: seasonNumber })}, ${formatTranslation(t('detail.episodeLabel'), { number: episodeNumber })})`}
+          className="mt-4 mt-md-5"
         />
       </div>
     </div>

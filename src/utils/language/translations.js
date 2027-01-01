@@ -18,7 +18,7 @@ export const translations = {
         },
         actor: {
             acting: 'Recitazione',
-            popularity: 'Popolarità: {value}',
+            popularity: 'Popolarità',
             age: '{age} anni'
         },
         // Stato Media
@@ -44,7 +44,6 @@ export const translations = {
             friends: 'Amici',
             searchPlaceholder: 'Cerca film o serie...',
             searchPlaceholderDesktop: 'Cerca film o serie TV...',
-            searchAriaLabel: 'Cerca film o serie TV',
             login: 'Log In',
             logout: 'Logout',
             user: 'Utente'
@@ -188,7 +187,6 @@ export const translations = {
             goBack: 'Torna indietro',
             relatedMedia: 'Potrebbe interessarti anche',
             alsoKnownAs: 'Noto anche come',
-            episodePlotLoading: 'Trama dettagliata dell\'episodio in caricamento...',
             loadingEpisodes: 'Caricamento episodi in corso...',
             votes: 'voti',
             voteSingle: 'voto',
@@ -272,6 +270,8 @@ export const translations = {
         reviews: {
             sectionTitle: 'Recensioni della Community',
             writeReviewBtn: 'Scrivi una Recensione',
+            entireSeries: 'Intera serie',
+            entireSeason: 'Intera stagione',
             noReviewsNotice: "Nessuna recensione presente per quest'opera. Sii il primo a commentare!",
             modalTitle: 'Scrivi una Recensione',
             yourRating: 'Il tuo Voto',
@@ -423,7 +423,7 @@ export const translations = {
         },
         actor: {
             acting: 'Acting',
-            popularity: 'Popularity: {value}',
+            popularity: 'Popularity',
             age: '{age} years old'
         },
         // Media Status
@@ -449,7 +449,6 @@ export const translations = {
             friends: 'Friends',
             searchPlaceholder: 'Search media or series...',
             searchPlaceholderDesktop: 'Search media or TV series...',
-            searchAriaLabel: 'Search media or TV series',
             login: 'Log In',
             logout: 'Logout',
             user: 'User'
@@ -593,7 +592,6 @@ export const translations = {
             goBack: 'Go back',
             relatedMedia: 'You might also like',
             alsoKnownAs: 'Also known as',
-            episodePlotLoading: 'Detailed episode plot loading...',
             loadingEpisodes: 'Loading episodes...',
             votes: 'votes',
             voteSingle: 'vote',
@@ -677,6 +675,8 @@ export const translations = {
         reviews: {
             sectionTitle: 'Community Reviews',
             writeReviewBtn: 'Write a Review',
+            entireSeries: 'Entire series',
+            entireSeason: 'Entire season',
             noReviewsNotice: 'No reviews for this title yet. Be the first to comment!',
             modalTitle: 'Write a Review',
             yourRating: 'Your Rating',

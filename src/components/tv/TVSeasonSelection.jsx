@@ -5,17 +5,7 @@ import { useHorizontalSwipe } from '../../utils/dom/domUtils.js';
 import '../../css/common/carouselControls.css';
 import '../../css/tv/tvSeasonsSection.css';
 
-/**
- * Measure rendered season pills and compute an exact integer-pill viewport width so no pill is ever clipped in half.
- * When navigation is required, visible pills expand evenly to span the full available track width inside the margins.
- * @param {HTMLDivElement|null} wrapper
- * @param {HTMLDivElement|null} track
- * @param {HTMLDivElement|null} container
- * @param {HTMLButtonElement|null} leftBtn
- * @param {HTMLButtonElement|null} rightBtn
- * @param {number} [overrideContentWidth=0]
- * @returns {{ needsNavigation: boolean, viewportWidth: number, pillWidth: number|null }|null}
- */
+// Calcola una larghezza che mostri solo pillole intere senza tagliarne nessuna a metà.
 function computePillViewport(wrapper, track, container, leftBtn, rightBtn, overrideContentWidth = 0) {
   if (!wrapper || !track) return null;
 
@@ -31,7 +21,6 @@ function computePillViewport(wrapper, track, container, leftBtn, rightBtn, overr
   const children = Array.from(track.children);
   if (children.length === 0 || availableContentWidth <= 0) return null;
 
-  /** @type {number[]} */
   let widths;
   track.dataset.measuring = 'true';
   try {
@@ -55,14 +44,10 @@ function computePillViewport(wrapper, track, container, leftBtn, rightBtn, overr
   const maxViewportWidth = Math.max(0, Math.floor(availableContentWidth - buttonsSpace));
   const maxPillWidth = Math.max(...widths);
 
-  let visibleCount = 1;
-  for (let k = widths.length - 1; k >= 1; k -= 1) {
-    if (k * maxPillWidth + (k - 1) * trackGap <= maxViewportWidth) {
-      visibleCount = k;
-      break;
-    }
-  }
-
+  const visibleCount = Math.max(
+    1,
+    Math.floor((maxViewportWidth + trackGap) / (maxPillWidth + trackGap))
+  );
   const totalGaps = (visibleCount - 1) * trackGap;
   const pillWidth = Math.max(
     visibleCount === 1 ? Math.min(maxPillWidth, maxViewportWidth) : maxPillWidth,
@@ -74,17 +59,12 @@ function computePillViewport(wrapper, track, container, leftBtn, rightBtn, overr
 }
 
 /**
- * TVSeasonSelection
- * Barra di navigazione delle stagioni per Desktop e Tablet:
- * - Pulsanti di navigazione adiacenti alla sequenza di pillole
- * - Adattamento dinamico del numero di pillole per evitare tagli a metà
- * - Supporto touch swipe e scorrimento a pagina
+ * Barra orizzontale di selezione delle stagioni per desktop e tablet.
  * @param {Object} props
  * @param {number} props.seasonsCount
  * @param {number} [props.selectedSeasonNumber=1]
  * @param {(seasonNumber: number) => void} props.onSelectSeason
  * @param {string} [props.className='']
- * @returns {import('react').ReactElement|null}
  */
 export default function TVSeasonSelection({
   seasonsCount,
@@ -98,7 +78,6 @@ export default function TVSeasonSelection({
   const leftBtnRef = useRef(/** @type {HTMLButtonElement|null} */ (null));
   const rightBtnRef = useRef(/** @type {HTMLButtonElement|null} */ (null));
   const trackRef = useRef(/** @type {HTMLDivElement|null} */ (null));
-  const scrollTimerRef = useRef(/** @type {ReturnType<typeof setTimeout>|null} */ (null));
 
   const [viewportWidth, setViewportWidth] = useState(/** @type {number|null} */ (null));
   const [pillWidth, setPillWidth] = useState(/** @type {number|null} */ (null));
@@ -133,10 +112,6 @@ export default function TVSeasonSelection({
     updateScrollState();
   }, [updateScrollState]);
 
-  useEffect(() => () => {
-    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
-  }, []);
-
   useLayoutEffect(() => {
     updatePillGeometry();
   }, [updatePillGeometry, seasonsCount, langKey, needsNavigation]);
@@ -144,10 +119,8 @@ export default function TVSeasonSelection({
   useEffect(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper) return undefined;
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.target === wrapper) updatePillGeometry(entry.contentRect.width);
-      }
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) updatePillGeometry(entry.contentRect.width);
     });
     observer.observe(wrapper);
     return () => observer.disconnect();
@@ -163,8 +136,7 @@ export default function TVSeasonSelection({
       const btnRight = btnLeft + selectedBtn.offsetWidth;
       if (btnLeft < track.scrollLeft || btnRight > track.scrollLeft + track.clientWidth) {
         const targetLeft = Math.max(0, btnLeft - Math.max(0, (track.clientWidth - selectedBtn.offsetWidth) / 2));
-        if (typeof track.scrollTo === 'function') track.scrollTo({ left: targetLeft, behavior: 'smooth' });
-        else track.scrollLeft = targetLeft;
+        track.scrollTo({ left: targetLeft, behavior: 'smooth' });
       }
     }
     updateScrollState();
@@ -174,15 +146,8 @@ export default function TVSeasonSelection({
     const track = trackRef.current;
     if (!track) return;
     const trackGap = parseFloat(window.getComputedStyle(track).gap) || 8;
-    const scrollAmount = (viewportWidth || track.clientWidth || 240) + trackGap;
-    if (typeof track.scrollBy === 'function') {
-      track.scrollBy({ left: direction * scrollAmount, behavior: 'smooth' });
-    }
-    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
-    scrollTimerRef.current = setTimeout(() => {
-      updateScrollState();
-      scrollTimerRef.current = null;
-    }, 350);
+    const scrollAmount = (viewportWidth || track.clientWidth) + trackGap;
+    track.scrollBy({ left: direction * scrollAmount, behavior: 'smooth' });
   };
 
   const swipeHandlers = useHorizontalSwipe({
@@ -195,7 +160,7 @@ export default function TVSeasonSelection({
   const seasonNumbers = Array.from({ length: seasonsCount }, (_, idx) => idx + 1);
 
   return (
-    <div ref={wrapperRef} className={`tv-season-selection-wrapper w-100 d-flex justify-content-center align-items-center ${className}`.trim()}>
+    <div ref={wrapperRef} className={`tv-season-selection-wrapper d-flex ${className}`.trim()}>
       <div ref={containerRef} className="tv-season-selection-container d-inline-flex align-items-center justify-content-center gap-2 mw-100">
         {needsNavigation && (
           <button
@@ -224,7 +189,7 @@ export default function TVSeasonSelection({
               <button
                 key={seasonNum}
                 type="button"
-                onClick={() => onSelectSeason?.(seasonNum)}
+                onClick={() => onSelectSeason(seasonNum)}
                 aria-pressed={selectedSeasonNumber === seasonNum}
                 style={pillWidth ? { width: `${pillWidth}px` } : undefined}
                 className={`btn rounded-pill px-3 px-lg-4 py-2 text-nowrap fw-semibold small flex-shrink-0 tv-season-pill ${
