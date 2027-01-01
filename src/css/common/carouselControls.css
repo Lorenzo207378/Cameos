@@ -4,31 +4,32 @@
    ========================================================================== */
 
 .carousel-nav-btn {
+  --carousel-nav-size: clamp(1.375rem, 2.5vw, 2rem);
   position: relative;
   appearance: none;
   -webkit-appearance: none;
-  width: clamp(1.375rem, 2.5vw, 2rem) !important;
-  height: clamp(1.375rem, 2.5vw, 2rem) !important;
-  min-width: clamp(1.375rem, 2.5vw, 2rem) !important;
-  min-height: clamp(1.375rem, 2.5vw, 2rem) !important;
-  padding: 0 !important;
+  width: var(--carousel-nav-size);
+  height: var(--carousel-nav-size);
+  min-width: var(--carousel-nav-size);
+  min-height: var(--carousel-nav-size);
+  padding: 0;
   flex: 0 0 auto;
   aspect-ratio: 1;
-  font-size: clamp(0.625rem, 1vw, 0.8125rem) !important;
-  line-height: 1 !important;
-  color: rgba(255, 255, 255, 0.85) !important;
-  background-color: rgba(30, 30, 36, 0.58) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  outline: none !important;
-  box-shadow: none !important;
-  transform: none !important;
+  font-size: clamp(0.625rem, 1vw, 0.8125rem);
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.85);
+  background-color: rgba(30, 30, 36, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  outline: none;
+  box-shadow: none;
+  transform: none;
   opacity: 0.72;
   cursor: pointer;
   user-select: none;
   transition:
     background-color 200ms ease,
     border-color 200ms ease,
-    transform 220ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform 220ms var(--ios-ease-spring),
     opacity 200ms ease;
 }
 
@@ -41,7 +42,7 @@
 
 /* Keep keyboard navigation visible without retaining touch focus styling. */
 .carousel-nav-btn:focus-visible {
-  outline: 2px solid var(--app-primary-emphasis-color, #10b981) !important;
+  outline: 2px solid var(--app-primary-emphasis-color);
   outline-offset: 3px;
 }
 
@@ -52,37 +53,34 @@
 /* Hover feedback applies only to devices with a precise hovering pointer. */
 @media (hover: hover) and (pointer: fine) {
   .carousel-nav-btn:hover:not(:disabled) {
-    background-color: var(--app-primary-color, #065f46) !important;
-    border-color: var(--app-primary-emphasis-color, #10b981) !important;
-    transform: scale(1.08) !important;
-    opacity: 1 !important;
+    background-color: var(--app-primary-color);
+    border-color: var(--app-primary-emphasis-color);
+    transform: scale(1.08);
+    opacity: 1;
   }
 }
 
 .carousel-nav-btn:not(:disabled):active {
-  background-color: var(--app-primary-emphasis-color, #10b981) !important;
-  border-color: var(--app-primary-emphasis-color, #10b981) !important;
-  transform: scale(0.92) !important;
-  opacity: 1 !important;
+  background-color: var(--app-primary-emphasis-color);
+  border-color: var(--app-primary-emphasis-color);
+  transform: scale(0.92);
+  opacity: 1;
 }
 
 .carousel-nav-btn:disabled {
-  opacity: 0.25 !important;
+  opacity: 0.25;
   pointer-events: none;
-  background-color: rgba(30, 30, 36, 0.35) !important;
-  border-color: rgba(255, 255, 255, 0.07) !important;
-  box-shadow: none !important;
-  transform: none !important;
+  background-color: rgba(30, 30, 36, 0.35);
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+  transform: none;
   transition: none;
 }
 
 @media (max-width: 575.98px), (hover: none) and (pointer: coarse) {
   .carousel-nav-btn {
-    width: 1.5rem !important;
-    height: 1.5rem !important;
-    min-width: 1.5rem !important;
-    min-height: 1.5rem !important;
-    font-size: 0.6875rem !important;
+    --carousel-nav-size: 1.5rem;
+    font-size: 0.6875rem;
     opacity: 0.65;
   }
 }
@@ -129,7 +127,7 @@
 }
 
 .media-carousel-title-link:focus-visible {
-  outline: 2px solid var(--app-primary-emphasis-color, #10b981);
+  outline: 2px solid var(--app-primary-emphasis-color);
   outline-offset: 2px;
 }
 
@@ -143,19 +141,19 @@
   color: rgba(255, 255, 255, 0.65);
   font-size: clamp(0.75rem, 1.15vw, 0.95rem);
   transform: translateY(1px);
-  transition: transform 0.25s var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1)), color 0.2s ease;
+  transition: transform 0.25s var(--ios-ease-spring), color 0.2s ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .media-carousel-title-link:hover .media-carousel-title {
-    color: var(--app-primary-emphasis-color, #10b981) !important;
+    color: var(--app-primary-emphasis-color) !important;
     text-decoration: underline;
     text-underline-offset: 4px;
   }
 
   .media-carousel-title-link:hover .media-carousel-title-arrow {
     transform: translate(4px, 1px);
-    color: var(--app-primary-emphasis-color, #10b981) !important;
+    color: var(--app-primary-emphasis-color);
   }
 }
 
@@ -231,9 +229,9 @@
 .catalog-placeholder {
   background: linear-gradient(
     110deg,
-    var(--app-card-bg, #14161f) 28%,
+    var(--app-card-bg) 28%,
     rgba(255, 255, 255, 0.055) 48%,
-    var(--app-card-bg, #14161f) 68%
+    var(--app-card-bg) 68%
   );
   background-size: 220% 100%;
   animation: catalogPlaceholderShimmer 1.6s ease-in-out infinite;

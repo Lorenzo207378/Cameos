@@ -42,7 +42,7 @@ export default function SearchUsers({ social, onSearch, onSend, onCancel, onRemo
 
         {showResults && (
           <div
-            className="friends-search-results scrollbar-none"
+            className="friends-search-results"
             role="region"
             aria-label={t('search.title')}
           >

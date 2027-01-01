@@ -27,13 +27,13 @@
 /* Al click / tap / hover (solo puntatore preciso) si colora unicamente l'icona interna */
 @media (hover: hover) and (pointer: fine) {
   .media-icon-button:hover i {
-    color: var(--app-primary-emphasis-color, #10b981) !important;
+    color: var(--app-primary-emphasis-color) !important;
     transform: scale(1.1);
   }
 }
 
 .media-icon-button:active i {
-  color: var(--app-primary-emphasis-color, #10b981) !important;
+  color: var(--app-primary-emphasis-color) !important;
   transform: scale(1.1);
 }
 
@@ -43,6 +43,6 @@
 }
 
 .media-icon-button:focus-visible {
-  outline: 2px solid var(--app-primary-emphasis-color, #10b981);
+  outline: 2px solid var(--app-primary-emphasis-color);
   outline-offset: 2px;
 }

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import SpotlightCard from '../reactbits/SpotlightCard.jsx';
+import '../../css/pages/splitAccountPages.css';
+import '../../css/pages/profile.css';
 
 // Card mostrata nella pagina profilo quando l'utente non è autenticato.
 export default function ProfileGuestCard({ onBack, className = '' }) {
@@ -28,7 +30,7 @@ export default function ProfileGuestCard({ onBack, className = '' }) {
             spotlightSize={260}
             intensity={0.2}
             borderGlow={0.65}
-            className="profile-guest-card glass-card card-border-primary text-center text-white"
+            className="profile-guest-card glass-card text-center text-white"
           >
             <i className="bi bi-person-circle text-success d-block profile-guest-icon" aria-hidden="true" />
             <h1 className="h5 fw-bold profile-guest-title mb-2">{t('profile.notLoggedInTitle')}</h1>

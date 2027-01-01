@@ -4,7 +4,6 @@ import { isMediaUpcoming } from '../../utils/media/mediaReference.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import { buildTmdbSrcSet, IMAGE_PLACEHOLDERS, resolveImageUrl } from '../../utils/dom/imageUtils.js';
-import '../../css/common/text.css';
 import '../../css/media/mediaCard.css';
 
 const TYPE_BADGE_STYLE = {

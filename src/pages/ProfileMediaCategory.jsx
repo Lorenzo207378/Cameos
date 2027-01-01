@@ -14,7 +14,6 @@ import ProfileMediaFilter from '../components/profile/ProfileMediaFilter.jsx';
 import MediaCategoryLayout from '../components/media/MediaCategoryLayout.jsx';
 import PageNotFound from './PageNotFound.jsx';
 import '../css/media/mediaCategory.css';
-import '../css/common/elements.css';
 
 /** @type {Array<any>} */
 const EMPTY_LIST = [];

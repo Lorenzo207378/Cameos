@@ -1,4 +1,12 @@
-/* actorFilmography.css - 2-row Grid Filmography for Actor Detail View */
+/* actorCarousels.css - Shared cameo and filmography carousels for Actor Detail View */
+
+.actor-cameos-track,
+.actor-filmography-track-single-row {
+  display: flex !important;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: clamp(0.45rem, 1.2vw, 1.25rem) !important;
+}
 
 .actor-filmography-track {
   display: grid !important;
@@ -9,17 +17,11 @@
   row-gap: clamp(0.75rem, 2vw, 1.5rem) !important;
 }
 
-.actor-filmography-track-single-row {
-  display: flex !important;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  gap: clamp(0.45rem, 1.2vw, 1.25rem) !important;
-}
-
 .actor-filmography-track.carousel-edge-track > :nth-child(-n+2) {
   scroll-margin-inline-start: var(--carousel-page-gutter, 0px);
 }
 
+.actor-cameo-item,
 .actor-filmography-item {
   width: var(--media-card-width);
   min-width: var(--media-card-width);
@@ -30,29 +32,32 @@
   scroll-snap-align: start;
 }
 
+.actor-cameo-item,
 .actor-filmography-track-single-row > .actor-filmography-item {
   flex: 0 0 var(--media-card-width);
 }
 
 @media (min-width: 768px) {
+  .actor-cameos-track,
+  .actor-filmography-track-single-row {
+    gap: 1.25rem !important;
+  }
+
   .actor-filmography-track {
     column-gap: 1.25rem !important;
     row-gap: 1.5rem !important;
-  }
-
-  .actor-filmography-track-single-row {
-    gap: 1.25rem !important;
   }
 }
 
 @media (min-width: 768px) and (max-width: 1199.98px),
        (min-width: 768px) and (max-width: 1366px) and (hover: none) and (pointer: coarse) {
+  .actor-cameos-track,
+  .actor-filmography-track-single-row {
+    gap: 0.95rem !important;
+  }
+
   .actor-filmography-track {
     column-gap: 0.95rem !important;
     row-gap: 1.15rem !important;
-  }
-
-  .actor-filmography-track-single-row {
-    gap: 0.95rem !important;
   }
 }

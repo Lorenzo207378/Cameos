@@ -8,8 +8,7 @@ import { APP_ROUTES } from '../utils/appRoutes.js';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import ProfileGuestCard from '../components/profile/ProfileGuestCard.jsx';
 import ProfileReviewsList from '../components/profile/ProfileReviewsList.jsx';
-import '../css/common/text.css';
-import '../css/common/elements.css';
+import '../css/pages/splitAccountPages.css';
 import '../css/pages/profile.css';
 
 /** @type {Array<any>} */

@@ -10,7 +10,6 @@ import MediaCarousel from '../components/media/MediaCarousel.jsx';
 import CastCarousel from '../components/media/CastCarousel.jsx';
 import LoadingScreen from '../components/LoadingScreen.jsx';
 import '../css/pages/searchPage.css';
-import '../css/common/text.css';
 
 /** @type {Array<Object>} */
 const EMPTY_ITEMS = [];

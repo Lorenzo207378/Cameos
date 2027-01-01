@@ -16,13 +16,13 @@ import React, { StrictMode, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import 'bootstrap/dist/css/bootstrap.min.css';
+import '/src/index.css';
 import Carousel from '/src/components/Carousel.jsx';
 import MediaCarousel from '/src/components/media/MediaCarousel.jsx';
 import CastCarousel from '/src/components/media/CastCarousel.jsx';
 import TVSeasonSelection from '/src/components/tv/TVSeasonSelection.jsx';
 import TVSeasonsSection from '/src/components/tv/TVSeasonsSection.jsx';
 import { DeviceProvider } from '/src/contexts/DeviceContext.jsx';
-import '/src/css/common/elements.css';
 import TrendingMediaCardSlider from '/src/components/media/TrendingMediaCardSlider.jsx';
 import { Movie } from '/src/models/Movie.js';
 import { Season } from '/src/models/Season.js';
@@ -2111,6 +2111,9 @@ try {
   for (const width of [2048, 1024, 375]) {
     const isMobileWidth = width < 768;
     await viewport(width);
+    const rootFontSize = await evaluate('parseFloat(getComputedStyle(document.documentElement).fontSize)');
+    const expectedSeasonGap = Math.round(3 * rootFontSize);
+    const expectedMinLoadingHeight = Math.round(12 * rootFontSize);
     for (const count of [8, 30]) {
       await evaluate(`window.mountSeason(${count})`);
       await until(`document.querySelectorAll('.tv-episode-card').length === ${count}`, 'Season episodes must render');
@@ -2130,7 +2133,7 @@ try {
         assert.equal(geometry.scrollable, count === 30, 'Long seasons must retain internal scrolling');
       }
       assert.ok(geometry.unused <= 1, 'No reserved empty space may remain below a short season');
-      assert.equal(geometry.gap, 48, 'The caller must control the margin between episodes and cast');
+      assert.equal(geometry.gap, expectedSeasonGap, 'The caller must control the margin between episodes and cast');
       if (count === 8) {
         await evaluate(`document.querySelector('.tv-episode-collapse-btn').click()`);
         await sleep(300);
@@ -2194,7 +2197,7 @@ try {
         }
         const expanded = await evaluate('window.seasonGeometry()');
         assert.ok(expanded.unused <= 1, 'Expanding an episode must keep the section fitted to its content');
-        assert.equal(expanded.gap, 48);
+        assert.equal(expanded.gap, expectedSeasonGap);
       } else if (isMobileWidth) {
         assert.ok(
           await evaluate(`(()=>{const area=document.querySelector('.tv-episodes-content-area').getBoundingClientRect();const last=document.querySelector('.tv-episodes-scroll-container').lastElementChild.getBoundingClientRect();return area.bottom>=last.bottom-1;})()`),
@@ -2208,7 +2211,7 @@ try {
     await until(`Boolean(document.querySelector('.tv-episodes-loading-placeholder'))`, 'Season loading indicator must render');
     const loading = await evaluate('window.seasonGeometry()');
     assert.ok(
-      loading.height >= 192 && (isMobileWidth ? loading.height < 400 : loading.height < loading.limit),
+      loading.height >= expectedMinLoadingHeight && (isMobileWidth ? loading.height < 400 : loading.height < loading.limit),
       'Loading must use a visible, compact placeholder'
     );
     await evaluate('window.mountSeason(0)');
@@ -2219,9 +2222,10 @@ try {
 
   for (const width of [1024, 375]) {
     await viewport(width);
+    const expectedSeasonGap = Math.round(3 * (await evaluate('parseFloat(getComputedStyle(document.documentElement).fontSize)')));
     await evaluate('window.mountSeriesDetail()');
     await until(`document.querySelector('.tv-episode-card .tv-episode-title')?.textContent === 'Stagione 1' && !document.querySelector('.tv-episodes-loading-placeholder')`, 'The actual series detail page must leave loading after season data arrives');
-    assert.equal((await evaluate('window.seasonGeometry()')).gap, 48, 'The series detail page must supply its own margin');
+    assert.equal((await evaluate('window.seasonGeometry()')).gap, expectedSeasonGap, 'The series detail page must supply its own margin');
     assert.equal(
       await evaluate(`document.querySelectorAll('.film-detail-info-section .media-preferences-bar .media-pref-icon-btn--plain').length`),
       width < 768 ? 3 : 0,

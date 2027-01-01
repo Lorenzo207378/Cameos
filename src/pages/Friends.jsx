@@ -14,9 +14,7 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import SearchUsers from '../components/friends/SearchUsers.jsx';
 import FriendsList from '../components/friends/FriendsList.jsx';
 import FriendRequestList from '../components/friends/FriendRequestList.jsx';
-import '../css/common/text.css';
-import '../css/common/elements.css';
-import '../css/common/carouselControls.css';
+import '../css/pages/splitAccountPages.css';
 import '../css/pages/friends.css';
 
 export default function Friends() {
@@ -35,7 +33,7 @@ export default function Friends() {
           spotlightSize={260}
           intensity={0.2}
           borderGlow={0.65}
-          className="friends-guest-card glass-card card-border-primary text-center"
+          className="friends-guest-card glass-card text-center"
         >
           <div className="card border-0 bg-transparent text-white">
             <div className="card-body p-0">
@@ -244,7 +242,7 @@ function FriendsContent({ uid }) {
       style={splitStyle}
     >
       <div className="friends-split-layout w-100">
-        <div className="friends-main-column scrollbar-none">
+        <div className="friends-main-column">
           <div className="friends-top-bar d-flex align-items-center justify-content-between gap-3 mb-3">
             <button
               type="button"
@@ -272,7 +270,7 @@ function FriendsContent({ uid }) {
           {status}
           {ready && (
             <>
-              <div className="friends-tabs-bar overflow-x-auto scrollbar-none border-bottom border-secondary border-opacity-25">
+              <div className="friends-tabs-bar overflow-x-auto border-bottom border-secondary border-opacity-25">
                 {tabs.map((tab) => (
                   <button
                     key={tab.id}

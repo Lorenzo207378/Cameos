@@ -6,7 +6,6 @@ import { APP_ROUTES } from '../../utils/appRoutes.js';
 import { formatDate } from '../../utils/formatters/itemFormatters.js';
 import { filterByMediaType } from '../../utils/media/mediaLabels.js';
 import ProfileMediaFilter from './ProfileMediaFilter.jsx';
-import '../../css/common/mediaIconButton.css';
 
 const REVIEWS_PAGE_SIZE = 20;
 
@@ -180,7 +179,7 @@ export default function ProfileReviewsList({
         </div>
       </div>
 
-      <div className="profile-reviews-scroll-list scrollbar-none">
+      <div className="profile-reviews-scroll-list">
         {listContent}
       </div>
     </aside>

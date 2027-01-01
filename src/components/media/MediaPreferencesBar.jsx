@@ -9,7 +9,6 @@ import { createMediaReference } from '../../utils/media/mediaReference.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
 import ClickSpark from '../reactbits/ClickSpark/ClickSpark.jsx';
-import '../../css/common/text.css';
 import '../../css/media/mediaPreferencesBar.css';
 
 const PREFERENCE_ITEMS = [

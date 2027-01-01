@@ -18,7 +18,7 @@
   transition:
     background-color 200ms ease,
     border-color 200ms ease,
-    transform 200ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+    transform 200ms var(--ios-ease-spring);
 }
 
 .media-preferences-bar .btn:active {
@@ -32,7 +32,7 @@
 
 /* Pillole desktop standard (default) */
 .media-preferences-bar .media-pref-pill-btn {
-  background-color: var(--bs-dark, #212529);
+  background-color: var(--bs-dark);
   border: 1px solid rgba(108, 117, 125, 0.5);
   color: #fff;
 }
@@ -48,8 +48,8 @@
 }
 
 .media-preferences-bar .media-pref-pill-btn.media-pref-tone--emerald.is-active {
-  background-color: var(--bs-success, #198754);
-  border-color: var(--bs-success, #198754);
+  background-color: var(--bs-success);
+  border-color: var(--bs-success);
   color: #fff;
 }
 
@@ -77,7 +77,7 @@
   min-height: 2.35rem;
   color: #fff;
   cursor: pointer;
-  transition: transform 180ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+  transition: transform 180ms var(--ios-ease-spring);
 }
 
 .media-preferences-bar .media-pref-icon-btn--plain:active {
@@ -85,7 +85,7 @@
 }
 
 .media-preferences-bar .media-pref-icon-btn--plain:focus-visible {
-  outline: 2px solid var(--app-primary-emphasis-color, #10b981);
+  outline: 2px solid var(--app-primary-emphasis-color);
   outline-offset: 2px;
 }
 
@@ -95,7 +95,7 @@
 }
 
 .media-preferences-bar .media-pref-icon-btn--plain.media-pref-tone--emerald.is-active {
-  color: var(--bs-success, #198754);
+  color: var(--bs-success);
 }
 
 .media-preferences-bar .media-pref-icon-btn--plain.media-pref-tone--red.is-active {
@@ -107,8 +107,8 @@
   background: linear-gradient(180deg, rgba(26, 32, 48, 0.66) 0%, rgba(16, 20, 32, 0.76) 100%);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: rgba(248, 250, 252, 0.92);
-  backdrop-filter: var(--app-glass-filter, blur(8px) saturate(185%) contrast(106%));
-  -webkit-backdrop-filter: var(--app-glass-filter, blur(8px) saturate(185%) contrast(106%));
+  backdrop-filter: var(--app-glass-filter);
+  -webkit-backdrop-filter: var(--app-glass-filter);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   letter-spacing: 0.01em;
   transition:
@@ -125,7 +125,7 @@
 }
 
 .media-preferences-bar .media-pref-glass-btn:focus-visible {
-  outline: 2px solid var(--app-primary-emphasis-color, #10b981);
+  outline: 2px solid var(--app-primary-emphasis-color);
   outline-offset: 2px;
 }
 
@@ -282,7 +282,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   .media-preferences-bar {
     gap: 0.35rem;
     overflow-x: auto;

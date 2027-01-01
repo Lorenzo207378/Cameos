@@ -7,7 +7,6 @@ import { useNetwork } from '../../contexts/NetworkContext.jsx';
 import { useModal } from '../../utils/dom/domUtils.js';
 import { getDetailBackdropSize } from '../../utils/dom/imageUtils.js';
 import '../../css/media/mediaTrailer.css';
-import '../../css/common/mediaIconButton.css';
 
 // Anteprima trailer (o pill mobile) che apre il player video in una modale.
 export default function MediaTrailerCard({

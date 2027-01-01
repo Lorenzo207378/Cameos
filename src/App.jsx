@@ -23,7 +23,7 @@ function App() {
     const { pathname } = useLocation();
 
     return (
-        <div className="app background-color d-flex flex-column w-100 min-vh-100">
+        <div className="app background-color d-flex flex-column w-100">
             <Navbar className="sticky-top w-100" />
             <main className="flex-grow-1 d-flex flex-column w-100">
                 <Routes>

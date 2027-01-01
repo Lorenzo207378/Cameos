@@ -2,7 +2,6 @@ import PropTypes from 'prop-types';
 import { motion, useReducedMotion } from 'motion/react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { Link } from 'react-router-dom';
-import '../../css/common/text.css';
 
 const FLIP_SPRING = { type: 'spring', duration: 0.72, bounce: 0.12 };
 const INSTANT_FLIP = { duration: 0 };

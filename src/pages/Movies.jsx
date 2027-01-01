@@ -7,8 +7,6 @@ import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { MOVIE_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
 import { getMovieCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
 import { useMovieViewModel } from '../viewmodel/useViewModel.js';
-import '../css/common/carouselControls.css';
-import '../css/common/text.css';
 import '../css/common/moviesAndSeries.css';
 
 const MOVIE_CATEGORY_KEYS = Object.keys(MOVIE_CATEGORY_CONFIG);

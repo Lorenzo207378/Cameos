@@ -11,7 +11,7 @@
 .friend-avatar-sm {
   width: clamp(2rem, 5vw, 2.375rem);
   height: clamp(2rem, 5vw, 2.375rem);
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.8vw, 0.875rem);
+  font-size: clamp(var(--text-min-size), 1.8vw, 0.875rem);
 }
 
 .friend-avatar-md {

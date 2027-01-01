@@ -5,7 +5,6 @@ import { useModal } from '../../utils/dom/domUtils.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import MediaProviders from './MediaProviders.jsx';
 import '../../css/media/mediaProvidersSection.css';
-import '../../css/common/mediaIconButton.css';
 
 // Sezione piattaforme streaming: inline su desktop/tablet, pulsante con modale su mobile.
 export default function MediaProvidersSection({ media, isModal = false, className = '' }) {

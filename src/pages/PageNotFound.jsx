@@ -44,7 +44,7 @@ export default function PageNotFound({ onRetry = undefined } = {}) {
           spotlightSize={280}
           intensity={0.2}
           borderGlow={0.65}
-          className={`page-not-found-card glass-card card-border-primary text-center${isErrorState ? ' is-error' : ''}`}
+          className={`page-not-found-card glass-card text-center${isErrorState ? ' is-error' : ''}`}
         >
           <div
             className="d-flex flex-column align-items-center"

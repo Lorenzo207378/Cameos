@@ -82,7 +82,7 @@ export default function MediaCategoryLayout({
         </div>
       </header>
 
-      <div className="media-category-scroll-container scrollbar-none">
+      <div className="media-category-scroll-container">
         <div className="container-fluid px-2 px-sm-4 px-md-5">
           <h2 className="visually-hidden">{countLabel}</h2>
           {items.length > 0 && (

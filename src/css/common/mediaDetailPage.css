@@ -5,9 +5,9 @@
    ========================================================================== */
 
 .film-detail-page {
-  background-color: var(--app-background-color, #05070a);
+  background-color: var(--app-background-color);
   overflow-x: clip;
-  animation: iosPageEnter 380ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+  animation: iosPageEnter 380ms var(--ios-ease-spring);
 }
 
 /* --------------------------------------------------------------------------
@@ -28,7 +28,7 @@
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
-  background-color: var(--app-background-color, #05070a);
+  background-color: var(--app-background-color);
 }
 
 .film-detail-backdrop-image {
@@ -65,7 +65,7 @@
     rgba(5, 7, 10, 0.42) 55%,
     rgba(5, 7, 10, 0.68) 88%,
     rgba(5, 7, 10, 0.9) 95%,
-    var(--app-background-color, #05070a) 100%
+    var(--app-background-color) 100%
   );
 }
 
@@ -115,12 +115,6 @@
   font-size: clamp(var(--text-min-size), 2.2vw, 1.15rem) !important;
 }
 
-.tv-seasons-title {
-  font-size: clamp(1.1rem, 2.5vw, 1.4rem) !important;
-  line-height: 1.35 !important;
-  padding-bottom: 0.15rem !important;
-}
-
 /* Safe area and responsive layout adjustments */
 @media (max-width: 767.98px) {
   .film-detail-page {
@@ -130,11 +124,6 @@
   .film-detail-page .glass-card {
     padding: clamp(0.75rem, 3vw, 1.25rem) !important;
     border-radius: 1rem !important;
-  }
-
-  .film-detail-page .row.g-4 {
-    --bs-gutter-y: 1rem;
-    --bs-gutter-x: 1rem;
   }
 
   .film-detail-heading {

@@ -26,7 +26,7 @@
   color: #fff;
   min-width: 0;
   border-radius: clamp(0.55rem, 1.2vw, 0.85rem);
-  transition: transform 300ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+  transition: transform 300ms var(--ios-ease-spring);
 }
 
 .media-card-link:focus-visible {
@@ -34,7 +34,7 @@
 }
 
 .media-card-link:focus-visible .media-card-poster {
-  box-shadow: 0 0 0 2px var(--app-background-color, #05070a), 0 0 0 4px var(--app-primary-emphasis-color, #10b981);
+  box-shadow: 0 0 0 2px var(--app-background-color), 0 0 0 4px var(--app-primary-emphasis-color);
 }
 
 .media-card-badge-slot {
@@ -48,8 +48,8 @@
   font-variant-numeric: tabular-nums;
   border-radius: 9999px !important;
   background: rgba(18, 22, 34, 0.55) !important;
-  backdrop-filter: var(--app-glass-filter, blur(6px) saturate(185%) contrast(106%));
-  -webkit-backdrop-filter: var(--app-glass-filter, blur(6px) saturate(185%) contrast(106%));
+  backdrop-filter: var(--app-glass-filter);
+  -webkit-backdrop-filter: var(--app-glass-filter);
   border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
@@ -98,14 +98,14 @@
 }
 
 .media-card-episode-series {
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.8vw, 0.875rem);
+  font-size: clamp(var(--text-min-size), 1.8vw, 0.875rem);
   line-height: 1.25;
   min-height: 1.25em;
   margin-bottom: 0.08rem;
 }
 
 .media-card-episode-title {
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.6vw, 0.8125rem);
+  font-size: clamp(var(--text-min-size), 1.6vw, 0.8125rem);
   font-weight: 500;
   color: rgba(255, 255, 255, 0.78);
   line-height: 1.25;
@@ -125,7 +125,7 @@
 .media-card-upcoming-season {
   display: block;
   font-size: clamp(0.65rem, 1.4vw, 0.72rem);
-  color: var(--app-primary-emphasis-color, #10b981);
+  color: var(--app-primary-emphasis-color);
   line-height: 1.45;
   padding-bottom: 0.1rem;
   white-space: nowrap;
@@ -163,9 +163,9 @@
   position: relative;
   border-radius: clamp(0.55rem, 1.2vw, 0.85rem);
   overflow: hidden;
-  background-color: var(--app-surface-elevated, #1A1D27);
+  background-color: var(--app-surface-elevated);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-  transition: box-shadow 300ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+  transition: box-shadow 300ms var(--ios-ease-spring);
 }
 
 /* Overlay border preserves the exact 2:3 image box and prevents horizontal compositor snap on hover exit. */
@@ -184,5 +184,5 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 300ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+  transition: transform 300ms var(--ios-ease-spring);
 }

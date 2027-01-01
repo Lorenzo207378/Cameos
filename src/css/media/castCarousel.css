@@ -25,7 +25,7 @@
 }
 
 .cast-card-link:focus-visible .cast-card-avatar {
-  box-shadow: 0 0 0 2px var(--app-background-color, #05070a), 0 0 0 4px var(--app-primary-emphasis-color, #10b981) !important;
+  box-shadow: 0 0 0 2px var(--app-background-color), 0 0 0 4px var(--app-primary-emphasis-color) !important;
 }
 
 .cast-card-avatar {
@@ -72,7 +72,7 @@
   border: 1px solid rgba(16, 185, 129, 0.2);
   border-radius: 999px;
   background-color: rgba(16, 185, 129, 0.06);
-  color: var(--app-primary-emphasis-color, #10b981);
+  color: var(--app-primary-emphasis-color);
   font-size: 0.6875rem;
   font-weight: 500;
   cursor: pointer;
@@ -80,7 +80,7 @@
 }
 
 .cast-card-roles-toggle .media-card-collapse-icon {
-  transition: transform 220ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+  transition: transform 220ms var(--ios-ease-spring);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -113,7 +113,7 @@
   }
 
   .cast-card:hover .cast-card-name {
-    color: var(--app-primary-emphasis-color, #10b981) !important;
+    color: var(--app-primary-emphasis-color) !important;
     transition: color 200ms ease;
   }
 }
@@ -132,5 +132,5 @@
 .cast-card-uncredited {
   font-size: 0.6875rem !important;
   line-height: 1.4;
-  color: var(--bs-warning, #ffc107) !important;
+  color: var(--bs-warning) !important;
 }

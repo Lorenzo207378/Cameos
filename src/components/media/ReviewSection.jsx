@@ -11,7 +11,6 @@ import { APP_ROUTES } from '../../utils/appRoutes.js';
 import { formatDate } from '../../utils/formatters/itemFormatters.js';
 import CountUp from '../reactbits/CountUp/CountUp.jsx';
 import ConfirmDialog from '../ConfirmDialog.jsx';
-import '../../css/common/text.css';
 import '../../css/components/reviewSection.css';
 
 // Restituisce la classe icona Bootstrap per la stella (piena, mezza o vuota).
@@ -320,7 +319,7 @@ export default function ReviewSection({
               <p className="mb-0 review-empty-notice">{t('reviews.noReviewsNotice')}</p>
             </div>
           ) : (
-            <div className="d-flex gap-2 gap-md-3 overflow-x-auto pb-3 scrollbar-none review-track">
+            <div className="d-flex gap-2 gap-md-3 overflow-x-auto pb-3 review-track">
               {reviews.map(/** @returns {import('react').JSX.Element} */ (review) => {
                 const isLikedByMe = (review.likes || []).includes(user?.uid || '');
                 const reviewLikes = review.likes || [];

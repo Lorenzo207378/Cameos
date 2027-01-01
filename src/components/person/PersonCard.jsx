@@ -5,7 +5,6 @@ import { IMAGE_PLACEHOLDERS, getProfileSrc } from '../../utils/dom/imageUtils.js
 import { mergeCharacterRoles } from '../../utils/formatters/personFormatters.js';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
-import '../../css/common/text.css';
 import '../../css/media/castCarousel.css';
 
 // Scheda persona per carosello orizzontale (varianti "cast" e "cameo").

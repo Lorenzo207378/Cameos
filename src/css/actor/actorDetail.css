@@ -6,7 +6,7 @@
 .actor-detail-page {
   min-height: 100dvh;
   position: relative;
-  background-color: var(--app-background-color, #05070a);
+  background-color: var(--app-background-color);
   background-image:
     /* Ambient hero aura glowing behind actor header */
     radial-gradient(ellipse 90% 55% at 25% 6%, rgba(16, 185, 129, 0.11) 0%, rgba(6, 95, 70, 0.05) 35%, transparent 70%),
@@ -19,5 +19,5 @@
     /* Deep black gradient foundation */
     linear-gradient(180deg, rgba(5, 7, 10, 0.35) 0%, rgba(3, 4, 6, 0.85) 60%, #030406 100%);
   overflow-x: hidden;
-  animation: iosPageEnter 380ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+  animation: iosPageEnter 380ms var(--ios-ease-spring);
 }

@@ -11,7 +11,6 @@ import LoadingScreen from '../components/LoadingScreen.jsx';
 import PageNotFound from './PageNotFound.jsx';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { usePersonViewModel } from '../viewmodel/useViewModel.js';
-import '../css/common/carouselControls.css';
 import '../css/actor/actorDetail.css';
 
 export default function PersonDetail() {

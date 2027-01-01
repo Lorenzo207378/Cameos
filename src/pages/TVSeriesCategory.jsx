@@ -10,7 +10,6 @@ import { useSeriesViewModel } from '../viewmodel/useViewModel.js';
 import { SERIES_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
 import { getSeriesCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
 import '../css/media/mediaCategory.css';
-import '../css/common/elements.css';
 
 /** @type {Array<import('../models/Series.js').Series>} */
 const EMPTY_SERIES = [];

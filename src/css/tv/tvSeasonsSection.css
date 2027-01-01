@@ -3,6 +3,12 @@
    ========================================================================== */
 
 /* Box contenitore generale episodi (trasparente) */
+.tv-seasons-title {
+  font-size: clamp(1.1rem, 2.5vw, 1.4rem) !important;
+  line-height: 1.35 !important;
+  padding-bottom: 0.15rem !important;
+}
+
 .tv-episodes-container {
   background: transparent;
   border: none;
@@ -86,13 +92,13 @@
   transition:
     background-color 260ms ease,
     border-color 260ms ease,
-    box-shadow 300ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1)),
-    transform 300ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+    box-shadow 300ms var(--ios-ease-spring),
+    transform 300ms var(--ios-ease-spring);
   position: relative;
-  background-color: var(--app-glass-bg, rgba(18, 22, 34, 0.44)) !important;
-  border: 1px solid var(--app-glass-border, rgba(255, 255, 255, 0.12)) !important;
-  backdrop-filter: var(--app-glass-filter, blur(6px) saturate(185%) contrast(106%));
-  -webkit-backdrop-filter: var(--app-glass-filter, blur(6px) saturate(185%) contrast(106%));
+  background-color: var(--app-glass-bg) !important;
+  border: 1px solid var(--app-glass-border) !important;
+  backdrop-filter: var(--app-glass-filter);
+  -webkit-backdrop-filter: var(--app-glass-filter);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   cursor: pointer;
 }
@@ -150,7 +156,7 @@
 
 /* Pill numero episodio compatto (rispetta il pavimento minimo 11px e contrasto AA) */
 .tv-episode-pill {
-  font-size: var(--text-min-size, 0.6875rem) !important;
+  font-size: var(--text-min-size) !important;
   padding: 0.14rem 0.42rem !important;
   line-height: 1.2;
   border-radius: 4px;
@@ -183,7 +189,7 @@
 
 .tv-episode-details-btn {
   font-size: 0.75rem !important;
-  color: var(--app-primary-emphasis-color, #10b981) !important;
+  color: var(--app-primary-emphasis-color) !important;
   transition: opacity 0.2s ease, transform 0.2s ease;
   cursor: pointer;
 }

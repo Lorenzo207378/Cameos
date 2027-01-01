@@ -7,8 +7,6 @@ import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { SERIES_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
 import { getSeriesCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
 import { useSeriesViewModel } from '../viewmodel/useViewModel.js';
-import '../css/common/carouselControls.css';
-import '../css/common/text.css';
 import '../css/common/moviesAndSeries.css';
 
 const SERIES_CATEGORY_KEYS = Object.keys(SERIES_CATEGORY_CONFIG);

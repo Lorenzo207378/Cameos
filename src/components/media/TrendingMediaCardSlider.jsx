@@ -6,8 +6,6 @@ import TrendingMediaCardLateral from './TrendingMediaCardLateral.jsx';
 import TrendingMediaCardMain from './TrendingMediaCardMain.jsx';
 import { useHorizontalSwipe } from '../../utils/dom/domUtils.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
-import '../../css/common/carouselControls.css';
-import '../../css/common/text.css';
 import '../../css/media/trendingMediaCardSlider.css';
 
 // Estrae dal modello i soli dati visualizzati dalle card dello slider.

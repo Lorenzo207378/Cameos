@@ -17,9 +17,7 @@ import ProfileMediaFilter from '../components/profile/ProfileMediaFilter.jsx';
 import ProfileReviewsList from '../components/profile/ProfileReviewsList.jsx';
 import ProfileMediaGrid from '../components/profile/ProfileMediaGrid.jsx';
 import PageNotFound from './PageNotFound.jsx';
-import '../css/common/text.css';
-import '../css/common/elements.css';
-import '../css/common/carouselControls.css';
+import '../css/pages/splitAccountPages.css';
 import '../css/pages/profile.css';
 
 /** @type {Array<any>} */
@@ -241,7 +239,7 @@ export default function Profile() {
       style={splitStyle}
     >
       <div className={`profile-split-layout w-100${!isMobile && isSplitReviewsCollapsed ? ' is-reviews-collapsed' : ''}`}>
-        <div ref={mainColumnRef} className="profile-main-column scrollbar-none">
+        <div ref={mainColumnRef} className="profile-main-column">
           <div className="profile-top-bar d-flex align-items-center justify-content-between gap-3 mb-3">
             {backButton}
 

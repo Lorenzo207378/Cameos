@@ -10,7 +10,6 @@ import { useMovieViewModel } from '../viewmodel/useViewModel.js';
 import { MOVIE_CATEGORY_CONFIG } from '../utils/media/mediaCategoryConfig.js';
 import { getMovieCarouselSections } from '../utils/media/mediaCategoryPresentation.js';
 import '../css/media/mediaCategory.css';
-import '../css/common/elements.css';
 
 /** @type {Array<import('../models/Movie.js').Movie>} */
 const EMPTY_MOVIES = [];

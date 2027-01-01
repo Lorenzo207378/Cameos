@@ -5,7 +5,6 @@ import { formatDate } from '../../utils/formatters/itemFormatters.js';
 import { buildTmdbSrcSet, IMAGE_PLACEHOLDERS } from '../../utils/dom/imageUtils.js';
 import GlareHover from '../reactbits/GlareHover.jsx';
 import '../../css/media/mediaDetail.css';
-import '../../css/common/mediaIconButton.css';
 
 // Prepara le righe della scheda tecnica per film, serie o episodio.
 function buildDetailRows(media, title, langKey, locale, unavailable) {

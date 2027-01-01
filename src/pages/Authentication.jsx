@@ -49,7 +49,7 @@ export default function Authentication() {
                 spotlightSize={280}
                 intensity={0.22}
                 borderGlow={0.7}
-                className="auth-spotlight-card glass-card card-border-primary rounded-4 p-0"
+                className="auth-spotlight-card glass-card rounded-4 p-0"
             >
                 <BsCard className={"auth-card border-0 bg-transparent"}>
                     <BsCard.Body>
@@ -76,7 +76,7 @@ export default function Authentication() {
 
                             <BsButton
                                 variant="primary"
-                                className="auth-submit-button centered-content d-block mx-auto p-2 ps-3 pe-3"
+                                className="auth-submit-button d-block mx-auto p-2 ps-3 pe-3"
                                 type={requiresUsername ? "submit" : "button"}
                                 onClick={requiresUsername
                                     ? undefined

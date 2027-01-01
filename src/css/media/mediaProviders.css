@@ -23,7 +23,7 @@
 
 /* Category Badge - translucent tinted glass pills matching Cameos dark surfaces */
 .provider-category-badge {
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.2vw, 0.72rem) !important;
+  font-size: clamp(var(--text-min-size), 1.2vw, 0.72rem) !important;
   padding: 0.2rem 0.55rem !important;
   font-weight: 600 !important;
   text-transform: uppercase;
@@ -57,7 +57,7 @@
 .provider-category-count {
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
-  color: var(--app-text-secondary, #94a3b8);
+  color: var(--app-text-secondary);
 }
 
 .provider-pills-list {
@@ -114,37 +114,12 @@
 }
 
 /* ==========================================================================
-   Mobile & Modal layout:
+   Modal layout (used on mobile by both movie and TV detail pages):
    1) Option badge and provider list on the same row (align-items: flex-start)
    2) Only icon + text (no pill background/border)
    3) Multiple providers stacked vertically one below the other
    4) Generous spacing preventing badge and provider list from overlapping
    ========================================================================== */
-@media (max-width: 767.98px) {
-  .provider-category-group {
-    align-items: flex-start;
-    flex-wrap: nowrap;
-    gap: clamp(1rem, 3.5vw, 1.5rem);
-    padding-bottom: 0.65rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  }
-
-  .provider-category-header {
-    min-width: 8.5rem;
-    max-width: 10.5rem;
-    white-space: nowrap;
-    padding-top: 0.1rem;
-  }
-
-  .provider-pills-list {
-    flex-direction: column;
-    align-items: flex-start;
-    flex-wrap: nowrap;
-    gap: 0.45rem;
-    min-width: 0;
-  }
-}
-
 .media-providers-modal-body .provider-category-group {
   align-items: flex-start;
   flex-wrap: nowrap;

@@ -1,6 +1,6 @@
 /* Authentication page only. */
 .auth-spotlight-card.glass-card {
-    background-color: var(--app-glass-bg, rgba(10, 12, 18, 0.24));
+    background-color: var(--app-glass-bg);
     border-radius: 1rem;
 }
 

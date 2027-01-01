@@ -1,0 +1,173 @@
+/* Shared split-column layout, guest card, mobile CTA states, and status text for Profile and Friends pages. */
+
+.profile-page,
+.friends-page {
+  flex: 1 0 auto;
+  min-height: 100%;
+  background-color: var(--app-background-color);
+  overflow-x: clip;
+  animation: iosPageEnter 380ms var(--ios-ease-spring) forwards;
+}
+
+.profile-container,
+.friends-container {
+  max-width: min(100%, 76rem);
+}
+
+.profile-split-layout,
+.friends-split-layout {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1rem, 2.5vw, 1.75rem);
+}
+
+.profile-main-column,
+.friends-main-column {
+  min-width: 0;
+}
+
+.profile-top-bar,
+.friends-top-bar {
+  min-height: 2.375rem;
+}
+
+@media (min-width: 768px) {
+  .profile-page.profile-page--split,
+  .friends-page.friends-page--split {
+    flex: 0 0 auto;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .profile-page.profile-page--split .profile-split-layout,
+  .friends-page.friends-page--split .friends-split-layout {
+    --split-sidebar-width: 18rem;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    grid-template-columns: minmax(0, 1fr) var(--split-sidebar-width);
+    column-gap: 0;
+    row-gap: 0;
+    align-items: stretch;
+  }
+
+  .profile-page.profile-page--split .profile-main-column,
+  .friends-page.friends-page--split .friends-main-column {
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: clamp(1rem, 2.5vw, 2rem) clamp(0.85rem, 2.5vw, 2.25rem) clamp(2rem, 5vh, 3.5rem);
+  }
+}
+
+@media (min-width: 992px) {
+  .profile-page.profile-page--split .profile-split-layout,
+  .friends-page.friends-page--split .friends-split-layout {
+    --split-sidebar-width: clamp(20rem, 26vw, 24.5rem);
+  }
+}
+
+@media (min-width: 1200px) {
+  .profile-page.profile-page--split .profile-split-layout,
+  .friends-page.friends-page--split .friends-split-layout {
+    --split-sidebar-width: clamp(21.5rem, 26vw, 26.5rem);
+  }
+}
+
+.profile-reviews-column,
+.friends-search-column {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.profile-reviews-panel,
+.friends-search-panel {
+  min-height: 0;
+}
+
+@media (min-width: 768px) {
+  .profile-reviews-column .profile-reviews-panel,
+  .friends-search-column .friends-search-panel {
+    width: var(--split-sidebar-width);
+    min-width: var(--split-sidebar-width);
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    padding: clamp(1rem, 2.5vw, 2rem) clamp(0.85rem, 2.2vw, 2rem) clamp(1.25rem, 3vh, 2rem) clamp(1rem, 2vw, 1.5rem);
+  }
+}
+
+.profile-reviews-header,
+.friends-search-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.profile-reviews-title,
+.friends-search-title {
+  font-size: clamp(1.05rem, 2.2vw, 1.35rem);
+  font-weight: 700;
+  color: var(--app-text-primary);
+}
+
+.profile-mobile-reviews-btn:focus-visible,
+.friends-mobile-search-btn:focus-visible {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profile-mobile-reviews-btn:hover,
+  .friends-mobile-search-btn:hover {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.55);
+    color: #ffffff;
+  }
+}
+
+.profile-guest-card,
+.friends-guest-card {
+  width: 100%;
+  max-width: min(100%, 26rem);
+  border-radius: clamp(1rem, 2.5vw, 1.25rem);
+  padding: clamp(1.25rem, 3.5vw, 2rem);
+}
+
+.profile-guest-icon,
+.friends-guest-icon {
+  font-size: clamp(2.25rem, 6vw, 3rem);
+  margin-bottom: clamp(0.65rem, 2vw, 1rem);
+}
+
+.profile-guest-title,
+.friends-guest-title {
+  font-size: clamp(1.1rem, 3vw, 1.35rem);
+}
+
+.profile-guest-text,
+.friends-guest-text {
+  font-size: clamp(var(--text-min-size), 1.8vw, 0.9375rem);
+  line-height: 1.5;
+  margin-bottom: clamp(1rem, 3vw, 1.5rem);
+}
+
+.profile-guest-btn,
+.friends-guest-btn {
+  font-size: clamp(var(--text-min-size), 1.8vw, 0.9rem);
+  padding: clamp(0.4rem, 1vw, 0.55rem) clamp(1.1rem, 3vw, 1.75rem);
+  min-height: 2.375rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.profile-state-text,
+.friends-state-text {
+  font-size: clamp(var(--text-min-size), 1.7vw, 0.9375rem);
+  line-height: 1.45;
+}

@@ -1,18 +1,18 @@
 .actor-biography-card {
-  padding: clamp(1rem, 3.2vw, 1.75rem) !important;
-  background: linear-gradient(145deg, rgba(16, 20, 30, 0.55) 0%, rgba(8, 10, 16, 0.42) 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  padding: clamp(1rem, 3.2vw, 1.75rem);
+  background: linear-gradient(145deg, rgba(16, 20, 30, 0.55) 0%, rgba(8, 10, 16, 0.42) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 1.25rem !important;
-  backdrop-filter: var(--app-glass-filter, blur(6px) saturate(185%) contrast(106%)) !important;
-  -webkit-backdrop-filter: var(--app-glass-filter, blur(6px) saturate(185%) contrast(106%)) !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 24px rgba(16, 185, 129, 0.06) !important;
-  transition: border-color 280ms ease, box-shadow 280ms ease, transform 280ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+  backdrop-filter: var(--app-glass-filter);
+  -webkit-backdrop-filter: var(--app-glass-filter);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 24px rgba(16, 185, 129, 0.06);
+  transition: border-color 280ms ease, box-shadow 280ms ease, transform 280ms var(--ios-ease-spring);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .actor-biography-card:hover {
-    border-color: rgba(16, 185, 129, 0.35) !important;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 0 32px rgba(16, 185, 129, 0.12) !important;
+    border-color: rgba(16, 185, 129, 0.35);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 0 32px rgba(16, 185, 129, 0.12);
     transform: translateY(-2px);
   }
 }
@@ -48,7 +48,7 @@
 
 .actor-biography-toggle {
   font-size: clamp(0.6875rem, 1.4vw, 0.75rem) !important;
-  color: var(--app-primary-emphasis-color, #10b981) !important;
+  color: var(--app-primary-emphasis-color) !important;
   opacity: 0.88;
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
@@ -61,5 +61,5 @@
 
 .actor-biography-toggle i {
   font-size: 0.65rem;
-  transition: transform 220ms var(--ios-ease-spring, cubic-bezier(0.16, 1, 0.3, 1));
+  transition: transform 220ms var(--ios-ease-spring);
 }

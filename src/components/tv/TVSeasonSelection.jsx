@@ -2,7 +2,6 @@ import { useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react
 import PropTypes from 'prop-types';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { useHorizontalSwipe } from '../../utils/dom/domUtils.js';
-import '../../css/common/carouselControls.css';
 import '../../css/tv/tvSeasonsSection.css';
 
 // Calcola una larghezza che mostri solo pillole intere senza tagliarne nessuna a metà.
@@ -183,7 +182,7 @@ export default function TVSeasonSelection({
           <div
             ref={trackRef}
             onScroll={needsNavigation ? updateScrollState : undefined}
-            className={`tv-season-selection-track position-relative d-flex gap-2 overflow-x-auto scrollbar-none py-1 ${needsNavigation ? 'tv-season-scroll-snap' : ''}`}
+            className={`tv-season-selection-track position-relative d-flex gap-2 overflow-x-auto py-1 ${needsNavigation ? 'tv-season-scroll-snap' : ''}`}
           >
             {seasonNumbers.map((seasonNum) => (
               <button

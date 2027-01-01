@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import MediaRatingPill from './MediaRatingPill.jsx';
 import '../../css/media/mediaOverview.css';
-import '../../css/common/mediaIconButton.css';
 
 // Trama, generi e voti TMDB/Cameos per film, serie o episodio.
 export default function MediaOverview({ media, className = '' }) {

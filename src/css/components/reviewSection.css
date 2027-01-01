@@ -32,7 +32,7 @@
 }
 
 .review-section-toggle:focus-visible {
-  outline: 2px solid var(--app-primary-emphasis-color, #10b981);
+  outline: 2px solid var(--app-primary-emphasis-color);
   outline-offset: 2px;
 }
 
@@ -41,16 +41,16 @@
 }
 
 .review-section-title {
-  font-size: clamp(var(--text-min-size, 0.6875rem), 3.4vw, 1.5rem);
+  font-size: clamp(var(--text-min-size), 3.4vw, 1.5rem);
   line-height: 1.3;
-  color: var(--app-text-primary, #F8FAFC);
+  color: var(--app-text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .review-section-counter {
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.5vw, 0.8125rem);
+  font-size: clamp(var(--text-min-size), 1.5vw, 0.8125rem);
   font-variant-numeric: tabular-nums;
 }
 
@@ -133,20 +133,20 @@
 .review-author-avatar {
   width: clamp(1.9rem, 5vw, 2.25rem);
   height: clamp(1.9rem, 5vw, 2.25rem);
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.6vw, 0.875rem);
+  font-size: clamp(var(--text-min-size), 1.6vw, 0.875rem);
   flex-shrink: 0;
 }
 
 .review-author-name {
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.6vw, 0.9rem);
+  font-size: clamp(var(--text-min-size), 1.6vw, 0.9rem);
   line-height: 1.25;
-  color: var(--app-text-primary, #F8FAFC);
+  color: var(--app-text-primary);
 }
 
 .review-date {
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.4vw, 0.75rem);
+  font-size: clamp(var(--text-min-size), 1.4vw, 0.75rem);
   line-height: 1.25;
-  color: var(--app-text-secondary, #94A3B8);
+  color: var(--app-text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -154,7 +154,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.12rem;
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.4vw, 0.8125rem);
+  font-size: clamp(var(--text-min-size), 1.4vw, 0.8125rem);
   line-height: 1.2;
 }
 
@@ -170,18 +170,18 @@
   margin-left: 0.3rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--app-text-primary, #F8FAFC);
+  color: var(--app-text-primary);
 }
 
 .review-text {
   --text-max-lines: 4;
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.6vw, 0.875rem);
+  font-size: clamp(var(--text-min-size), 1.6vw, 0.875rem);
   line-height: 1.5;
   color: rgba(248, 250, 252, 0.84);
 }
 
 .review-card-footer {
-  border-top: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.14));
+  border-top: 1px solid var(--app-border-subtle);
 }
 
 .review-state-card {
@@ -193,27 +193,27 @@
 }
 
 .review-empty-notice {
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.8vw, 0.9375rem);
+  font-size: clamp(var(--text-min-size), 1.8vw, 0.9375rem);
   line-height: 1.45;
-  color: var(--app-text-secondary, #94A3B8);
+  color: var(--app-text-secondary);
 }
 
 .review-badge-verified {
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.3vw, 0.75rem);
+  font-size: clamp(var(--text-min-size), 1.3vw, 0.75rem);
   font-weight: 500;
   padding: 0.2rem 0.6rem;
-  color: var(--app-primary-soft-color, #34d399);
+  color: var(--app-primary-soft-color);
   background: rgba(16, 185, 129, 0.12);
   border: 1px solid rgba(16, 185, 129, 0.32);
 }
 
 .review-target-badge {
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.3vw, 0.75rem);
+  font-size: clamp(var(--text-min-size), 1.3vw, 0.75rem);
   font-weight: 600;
   padding: 0.2rem 0.6rem;
-  color: var(--app-text-primary, #f8fafc);
+  color: var(--app-text-primary);
   background: rgba(255, 255, 255, 0.08);
-  border: 1px solid var(--app-border-subtle, rgba(255, 255, 255, 0.16));
+  border: 1px solid var(--app-border-subtle);
 }
 
 .review-target-menu {
@@ -221,10 +221,10 @@
 }
 
 .review-like-btn {
-  font-size: clamp(var(--text-min-size, 0.6875rem), 1.5vw, 0.8125rem);
+  font-size: clamp(var(--text-min-size), 1.5vw, 0.8125rem);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: var(--app-text-secondary, #94A3B8);
+  color: var(--app-text-secondary);
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -235,11 +235,11 @@
 
 .review-like-btn:hover:not(:disabled),
 .review-like-btn:focus-visible {
-  color: var(--app-text-primary, #F8FAFC);
+  color: var(--app-text-primary);
 }
 
 .review-like-btn:focus-visible {
-  outline: 2px solid var(--app-primary-emphasis-color, #10b981);
+  outline: 2px solid var(--app-primary-emphasis-color);
   outline-offset: 2px;
 }
 
@@ -271,7 +271,7 @@
 }
 
 .review-star-btn:focus-visible {
-  outline: 2px solid var(--app-primary-emphasis-color, #10b981);
+  outline: 2px solid var(--app-primary-emphasis-color);
   outline-offset: 2px;
 }
 

@@ -110,7 +110,7 @@
 .actor-cameo-character {
   font-size: clamp(0.6875rem, 1.5vw, 0.75rem);
   font-weight: bold;
-  color: var(--app-primary-emphasis-color, #10b981);
+  color: var(--app-primary-emphasis-color);
   line-height: 1.22;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -126,51 +126,7 @@
 }
 
 /* ==========================================================================
-   4. TRENDING HERO SLIDER (Main Active Card & Lateral Preview Cards)
-   ========================================================================== */
-
-.trending-card-title {
-  --text-max-lines: 2;
-  font-size: clamp(0.95rem, 3vw, 1.95rem) !important;
-  line-height: 1.28 !important;
-  padding-block: 0.08em;
-  text-wrap: balance;
-}
-
-.trending-card-badges .badge,
-.trending-side-badge {
-  font-size: clamp(var(--text-min-size), 1.2vw, 0.75rem) !important;
-  line-height: 1.15;
-  white-space: nowrap;
-}
-
-.trending-card-action .btn {
-  font-size: clamp(var(--text-min-size), 1.6vw, 0.9rem) !important;
-  line-height: 1.25;
-}
-
-.trending-side-title {
-  font-size: clamp(var(--text-min-size), 1.3vw, 1.2rem) !important;
-  font-weight: 700;
-  color: #fff;
-  line-height: 1.3;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
-}
-
-.trending-side-snippet {
-  font-size: clamp(var(--text-min-size), 0.95vw, 0.8125rem) !important;
-  color: rgba(226, 232, 240, 0.78);
-  line-height: 1.4;
-}
-
-.trending-side-action {
-  font-size: clamp(var(--text-min-size), 0.95vw, 0.8rem) !important;
-  font-weight: 600;
-  color: var(--app-primary-emphasis-color, #10b981);
-}
-
-/* ==========================================================================
-   5. TABLET PROPORTIONAL TYPOGRAPHY TUNING
+   4. TABLET PROPORTIONAL TYPOGRAPHY TUNING
    Preserves 11px minimum legibility floor at 13.5px root while reigning in
    vw-driven headings that would otherwise hit full desktop caps on tablet.
    ========================================================================== */
@@ -195,13 +151,5 @@
 
   .media-card-title {
     font-size: clamp(var(--text-min-size), 1.25vw, 0.9rem);
-  }
-
-  .trending-side-title {
-    font-size: clamp(var(--text-min-size), 1.15vw, 1.05rem) !important;
-  }
-
-  .trending-side-snippet {
-    font-size: clamp(var(--text-min-size), 0.9vw, 0.82rem) !important;
   }
 }

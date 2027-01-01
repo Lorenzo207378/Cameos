@@ -4,7 +4,7 @@ import Carousel from '../Carousel.jsx';
 import MediaCard from '../media/MediaCard.jsx';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { getMediaTargetKey } from '../../utils/media/mediaReference.js';
-import '../../css/actor/actorFilmography.css';
+import '../../css/actor/actorCarousels.css';
 
 // Prepara l'oggetto media e la didascalia localizzata del ruolo per MediaCard.
 function buildFilmographyCard(item, roleLabels, t, formatTranslation) {

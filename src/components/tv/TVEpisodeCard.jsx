@@ -7,7 +7,6 @@ import MediaPreferencesBar from '../media/MediaPreferencesBar.jsx';
 import { formatDate } from '../../utils/formatters/itemFormatters.js';
 import { buildTmdbSrcSet, IMAGE_PLACEHOLDERS } from '../../utils/dom/imageUtils.js';
 import { APP_ROUTES } from '../../utils/appRoutes.js';
-import '../../css/common/mediaIconButton.css';
 import '../../css/tv/tvSeasonsSection.css';
 
 /**

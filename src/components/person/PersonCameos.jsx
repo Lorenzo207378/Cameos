@@ -4,7 +4,7 @@ import Carousel from '../Carousel.jsx';
 import MediaCard from '../media/MediaCard.jsx';
 import { useTranslation } from '../../contexts/LanguageContext.jsx';
 import { getMediaTargetKey } from '../../utils/media/mediaReference.js';
-import '../../css/actor/actorCameos.css';
+import '../../css/actor/actorCarousels.css';
 
 // Carosello dei camei di carriera associati a una persona.
 export default function PersonCameos({ cameos = [], className = '' }) {

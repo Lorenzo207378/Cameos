@@ -18,8 +18,6 @@ import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useDevice } from '../contexts/DeviceContext.jsx';
 import { getDetailBackdropSize } from '../utils/dom/imageUtils.js';
 import { useSeriesViewModel } from '../viewmodel/useViewModel.js';
-import '../css/common/text.css';
-import '../css/common/carouselControls.css';
 import '../css/common/mediaDetailPage.css';
 
 export default function TVSeriesEpisodeDetail() {
@@ -99,7 +97,7 @@ function TVSeriesEpisodeDetailContent({ id = undefined, seasonNumber = undefined
   const writers = episode.getWriters();
 
   return (
-    <div className="film-detail-page episode-detail-page position-relative w-100 min-vh-100 pb-5">
+    <div className="film-detail-page episode-detail-page position-relative w-100 flex-grow-1 pb-5">
       <DetailBackdrop src={backdropSrc} />
 
       {/* CONTENUTO DELLA PAGINA SOPRA LO SFONDO */}

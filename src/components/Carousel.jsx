@@ -1,7 +1,6 @@
 import PropTypes from 'prop-types';
 import { useTranslation } from '../contexts/LanguageContext.jsx';
 import { useCarouselNavigation } from '../utils/use/useCarouselNavigation.js';
-import '../css/common/carouselControls.css';
 
 /**
  * Layout, scorrimento e controlli di navigazione condivisi dai caroselli orizzontali.
@@ -68,7 +67,7 @@ export default function Carousel({
 
       <div
         ref={scrollRef}
-        className={`carousel-track d-flex overflow-x-auto scrollbar-none ${trackClassName}`}
+        className={`carousel-track d-flex overflow-x-auto ${trackClassName}`}
       >
         {children}
         {isLoadingMore && (

@@ -1,6 +1,5 @@
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
-import '../css/common/text.css';
 
 /**
  * Intestazione condivisa per i caroselli, con eventuale link alla categoria.

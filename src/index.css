@@ -4,8 +4,6 @@
 @import './css/common/carouselControls.css';
 @import './css/common/text.css';
 @import './css/common/mediaIconButton.css';
-@import './css/common/moviesAndSeries.css';
-@import './css/common/mediaDetailPage.css';
 
 /* Application shell. Component and page styles are imported by their owners. */
 html {
@@ -75,7 +73,8 @@ label {
     /* Prevent iOS/iPadOS Safari viewport auto-zoom when focusing inputs narrower than 16px. */
     input,
     textarea,
-    select {
+    select,
+    .form-control {
         font-size: max(1rem, 16px);
     }
 }
